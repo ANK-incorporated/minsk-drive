@@ -137,3 +137,15 @@ export const roundaboutSign = () => canvas(128, 128, (c) => {
     c.beginPath(); c.moveTo(x + Math.cos(t) * 17, y + Math.sin(t) * 17); c.lineTo(x + Math.cos(b) * 14, y + Math.sin(b) * 14); c.lineTo(x - Math.cos(b) * 14, y - Math.sin(b) * 14); c.fill();
   }
 }, false);
+/** Тротуарная брусчатка 20×10 см вперевязку: плитка 1,6 м, повёрнутая вдоль улицы. UV — метры. */
+export const pavers = (angle: number) => {
+  const t = canvas(512, 512, (c) => {
+    c.fillStyle = '#8b857c'; c.fillRect(0, 0, 512, 512);
+    for (let j = 0; j < 16; j++) for (let i = 0; i < 8; i++) {
+      const h = Math.sin(j * 91.7 + i * 47.3) * 43758.5, k = h - Math.floor(h), v = 205 + k * 46, x = i * 64 + (j % 2) * 32;
+      for (const q of [x, x - 512]) { c.fillStyle = `rgb(${v},${v - 3},${v - 8})`; c.fillRect(q + 1.5, j * 32 + 1.5, 61, 29); c.fillStyle = '#fff3'; c.fillRect(q + 1.5, j * 32 + 1.5, 61, 2); c.fillStyle = '#0002'; c.fillRect(q + 1.5, j * 32 + 28, 61, 2.5); }
+    }
+    grain(c, 512, 512, 16);
+  });
+  t.repeat.setScalar(1 / 1.6); t.rotation = angle; return t;
+};

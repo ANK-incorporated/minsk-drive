@@ -3,7 +3,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { detailAsphalt } from './asphalt';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
-import { buildPassport, finishPassports, passportFront, passportMeshers, passportPlants, passports } from './passport';
+import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportPlants, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
 import { StreetKit, avenuePlants, inQuarter, lampKinds, lampPaint, plantTrees, type Plant } from './street';
 import * as tex from './textures';
@@ -54,6 +54,10 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   for (const p of map.paths) if (p.area) pave.flat(p.pts.slice(0, -1), [], 0, slab); else pave.ribbon(p.pts, p.w, 0, slab);
   for (const r of map.roads) if (r.cls >= 2) pave.ribbon(r.pts, r.width + 7, 0, slab);
   layer(pave, tex.pbr('paving', 0.4), 1, 1.5);
+  // Тротуары проспекта — мелкая брусчатка с красной полосой у бордюра
+  const brick = new Mesher(), avenue = map.roads.filter((r) => r.cls >= 4 && /Независимости|Незалежнасці/.test(r.name));
+  for (const r of avenue) brick.ribbon(r.pts, r.width + 7, 0, C('#d8cbb8')); for (const r of avenue) brick.ribbon(r.pts, r.width + 3, 0, C('#b9776a')); for (const r of avenue) brick.ribbon(r.pts, r.width + 1.6, 0, C('#d8cbb8'));
+  if (avenue.length) { const [dx, dz] = avenue.flatMap((r) => r.pts.slice(1).map((p, i) => [p[0] - r.pts[i][0], p[1] - r.pts[i][1]])).reduce((x, y) => (Math.hypot(...y) > Math.hypot(...x) ? y : x)); layer(brick, null, 0.9).map = tex.pavers(Math.atan2(dz, dx)); }
   const curb = new Mesher(); for (const r of map.roads) if (r.cls >= 1) curb.ribbon(r.pts, r.width + 0.6, 0, C('#8f8d88')); layer(curb, null);
   const road = new Mesher(), asphalt = C('#4d4f53');
   for (const r of map.roads) road.ribbon(r.pts, r.width, 0, asphalt);
@@ -182,7 +186,7 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
   const fronts = new Map(map.buildings.flatMap((b) => { const p = passports.get(b.id); return p ? [[b.id, passportFront(b.outer, p)] as [number, V2[]]] : []; }));
   const levels = buildingLevels(map, fronts), lift = lifter([classic, modern, shop, plain, fm.wall, fm.rust, fm.glass, fm.lit, ...passportMeshers]), stone = C('#8d877e');
   for (const b of map.buildings) {
-    const level = levels.get(b)!; lift(level);
+    if (covered.has(b.id)) continue; const level = levels.get(b)!; lift(level);
     if (b.min < 0.5 && b.kind !== 'roof' && !passports.has(b.id)) for (const r of [b.outer, ...b.holes]) r.forEach((p, i) => { // цоколь вниз по склону
       const q = r[(i + 1) % r.length], low = Math.min(groundAt(p[0], p[1]), groundAt(q[0], q[1])) - level - 0.6; plain.wall(p, q, low, p, q, 0, stone);
     });

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Edge, quad } from './facade';
 import { Mesher, offsetRing, sameShape } from './geom';
+import { block, buildTemple, pinnacle, templeWalls, type Temple } from './ornament';
 import { finish, pane, parts, shade } from './passportLook';
 import type { Plant, TreeKind } from './street';
 import { pbr } from './textures';
@@ -26,10 +27,15 @@ export interface Passport {
   /** откос с гранитной подпорной стенкой: wall — у тротуара, crest — верх склона, back — где он сходит на нет */
   berms?: { edge: number; s: V2; wall: number; crest: number; back: number; h: V2 }[];
   plants?: { kind: TreeKind; edge: number; at: V2[] }[];
+  /** здание-храм с колоннадами; части OSM, которые этот паспорт заменяет */ temple?: Temple; covers?: number[];
+  /** балюстрада по краю крыши и каменные шпили на ней */ rail?: number[]; pinnacles?: [edge: number, s: number][];
   stairs?: { edge: number; landing: number; run: number; from: number; to: number };
   tower?: Tower | Tower[];
 }
-export const passports = new Map(Object.values(import.meta.glob<Passport>('./passports/*.json', { eager: true, import: 'default' })).map((p) => [p.id, p]));
+const entries = Object.values(import.meta.glob<Passport>('./passports/*.json', { eager: true, import: 'default' }));
+export const passports = new Map(entries.map((p) => [p.id, p]));
+/** Части зданий OSM, уже учтённые в чужом паспорте. */
+export const covered = new Set(entries.flatMap((p) => p.covers ?? []));
 
 type P3 = [number, number, number];
 type Ground = (x: number, z: number) => number;
@@ -41,11 +47,6 @@ export const passportFront = (outer: V2[], p: Passport) => Object.keys(p.edges).
 export const passportPlants = (outer: V2[], p: Passport): Plant[] => (p.plants ?? []).flatMap(({ kind, edge, at }) => { const e = new Edge(outer[edge], outer[(edge + 1) % outer.length]); return at.map(([s, o]): Plant => { const q = e.pt(s, 0, o); return { p: [q[0], q[2]], kind }; }); });
 const METAL = new THREE.Color('#8d9194'), REVEAL = 0.2;
 
-/** Брусок с задней стенкой: колонны, парапеты. */
-function block(e: Edge, m: Mesher, s0: number, s1: number, y0: number, y1: number, o0: number, o1: number, c: THREE.Color) {
-  e.box(m, s0, s1, y0, y1, o0, o1, c);
-  quad(m, [e.pt(s0, y0, o0), e.pt(s1, y0, o0), e.pt(s1, y1, o0), e.pt(s0, y1, o0)], [-e.n[0], 0, -e.n[1]], c, [[s0 / 3, y0 / 3], [s1 / 3, y0 / 3], [s1 / 3, y1 / 3], [s0 / 3, y1 / 3]]);
-}
 /** Тонкий прямой прут между двумя точками. */
 function bar(m: Mesher, a: P3, b: P3, r: number, c: THREE.Color) {
   const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), x = new THREE.Vector3(0, 1, 0).cross(d);
@@ -55,10 +56,10 @@ function bar(m: Mesher, a: P3, b: P3, r: number, c: THREE.Color) {
     quad(m, [p(a, -1), p(b, -1), p(b, 1), p(a, 1)], [n.x, n.y, n.z], c, [[0, 0], [1, 0], [1, 1], [0, 1]]);
   }
 }
-function balustrade(e: Edge, m: Mesher, s0: number, s1: number, y: number, o: number, c: THREE.Color) {
+function balustrade(e: Edge, m: Mesher, s0: number, s1: number, y: number, o: number, c: THREE.Color, step = 0.26) {
   if (s1 - s0 < 0.3) return;
   block(e, m, s0, s1, y, y + 0.12, o - 0.2, o, c); block(e, m, s0, s1, y + 0.78, y + 0.92, o - 0.2, o, c);
-  const n = Math.max(1, Math.round((s1 - s0) / 0.26));
+  const n = Math.max(1, Math.round((s1 - s0) / step));
   for (let i = 0; i < n; i++) { const s = s0 + ((i + 0.5) * (s1 - s0)) / n; block(e, m, s - 0.05, s + 0.05, y + 0.12, y + 0.78, o - 0.15, o - 0.05, c); }
 }
 
@@ -172,6 +173,7 @@ function buildSides(sides: Side[], p: Passport, base: number, floorH: number, se
   });
 
   // Невысокая вальмовая крыша: фальцевая кровля, швы идут по скату
+  if (p.temple) return end;
   const roof = parts.roof, d = [5, 4, 3, 2, 1].find((k) => sameShape(ring, offsetRing(ring, -k)));
   if (d && base < 5) { const t = offsetRing(ring, -d), y = end + d * (p.roofRise ?? 0.33); ring.forEach((q, i) => { const j = (i + 1) % ring.length; roof.wall(q, ring[j], end + 0.05, t[i], t[j], y, col.roof, [0, Math.hypot(ring[j][0] - q[0], ring[j][1] - q[1]) / 0.6]); }); roof.flat(t, [], y, col.roof); }
   else roof.flat(ring, [], end + 0.05, col.roof);
@@ -207,8 +209,10 @@ function buildStairs(e: Edge, p: Passport, ground: Ground) {
 export function buildPassport(outer: V2[], p: Passport, seed: number, ground: Ground) {
   // Контур OSM с выступами из паспорта
   const pts: { p: V2; face: Face; mirror: boolean }[] = [], side = p.faces.side;
-  outer.forEach((a, i) => {
-    const e = new Edge(a, outer[(i + 1) % outer.length]), list = p.edges[i] ?? [{ part: 1, face: 'side' }]; let s = 0;
+  if (p.temple) buildTemple(outer, p.temple, p.plinth, p.colors, ground);
+  const line = p.temple ? templeWalls(outer, p.temple) : outer;
+  line.forEach((a, i) => {
+    const e = new Edge(a, line[(i + 1) % line.length]), list = p.edges[i] ?? [{ part: 1, face: 'side' }]; let s = 0;
     for (const { part, face, out = 0, mirror = false } of list) {
       const s1 = s + part * e.len, at = (x: number, o: number): V2 => { const q = e.pt(x, 0, o); return [q[0], q[2]]; };
       if (out && s > 0) pts.push({ p: at(s, 0), face: side, mirror: false }); // уступ в начале выступа
@@ -245,6 +249,12 @@ export function buildPassport(outer: V2[], p: Passport, seed: number, ground: Gr
     quad(parts.wall, [P(-h, mid, O), P(h, mid, O), P(0, g.height, O), P(0, g.height, O)], n, c, z);
     for (const k of [-1, 1]) { quad(parts.roof, [P(k * (h + 0.2), mid - 0.1, O + 0.15), P(k * (h + 0.2), mid - 0.1, -1.6), P(0, g.height + 0.1, -4), P(0, g.height + 0.1, O + 0.15)], [e.u[0] * k * 0.6, 0.8, e.u[1] * k * 0.6], new THREE.Color(p.colors.roof), z); quad(parts.wall, [P(k * (h + 0.2), mid - 0.35, O + 0.12), P(k * (h + 0.2), mid - 0.08, O + 0.12), P(0, g.height + 0.12, O + 0.12), P(0, g.height - 0.22, O + 0.12)], n, tr, z); }
   }
+  for (const i of p.rail ?? []) {
+    const e = edge(i), c = new THREE.Color(p.colors.trim), n = Math.max(1, Math.round(e.len / 4.2)), step = e.len / n;
+    for (let k = 0; k <= n; k++) block(e, parts.wall, Math.max(0, k * step - 0.32), Math.min(e.len, k * step + 0.32), top, top + 1.15, -0.45, 0.2, c);
+    for (let k = 0; k < n; k++) balustrade(e, parts.wall, k * step + 0.32, (k + 1) * step - 0.32, top, 0, c, 0.42);
+  }
+  for (const [i, s] of p.pinnacles ?? []) { const e = edge(i); pinnacle(parts.wall, e.pt(s < 0 ? e.len + s : s, 0, -0.12), top + 1.15, new THREE.Color(p.colors.trim)); }
   for (const [i, s, o] of p.pillars ?? []) {
     const e = edge(i), q = e.pt(s, 0, o), y = ground(q[0], q[2]), m = parts.granite, c = new THREE.Color('#5b5048'), w = new THREE.Color('#a9a195');
     block(e, m, s - 0.5, s + 0.5, y - 0.6, y + 0.5, o - 0.5, o + 0.5, c); block(e, m, s - 0.42, s + 0.42, y + 0.5, y + 2.7, o - 0.42, o + 0.42, c); block(e, m, s - 0.56, s + 0.56, y + 2.7, y + 2.95, o - 0.56, o + 0.56, c);

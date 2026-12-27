@@ -5,7 +5,7 @@ import { pbr } from './textures';
 import type { V2 } from './types';
 
 /** Материалы домов с паспортом: штукатурка с подтёками, гранит, кровля, стёкла и мягкие тени. */
-export const parts = { wall: new Mesher(), granite: new Mesher(), roof: new Mesher(), glass: new Mesher(), lit: new Mesher(), shade: new Mesher(), lawn: new Mesher() };
+export const parts = { wall: new Mesher(), granite: new Mesher(), roof: new Mesher(), glass: new Mesher(), lit: new Mesher(), shade: new Mesher(), lawn: new Mesher(), sign: new Mesher() };
 const WHITE = new THREE.Color('#ffffff');
 
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, srgb = true) {
@@ -58,6 +58,17 @@ const shadeMap = () => canvas(512, 128, (c) => {
   c.putImageData(d, 0, 0);
 });
 
+// ---------- Надписи на фасадах: строки одного полотна ----------
+const labels: string[] = [], ROWS = 8;
+export function label(e: Edge, s0: number, s1: number, y0: number, y1: number, o: number, text: string) {
+  let k = labels.indexOf(text); if (k < 0) k = labels.push(text) - 1; if (k >= ROWS) throw new Error('Слишком много надписей');
+  quad(parts.sign, [e.pt(s0, y0, o), e.pt(s1, y0, o), e.pt(s1, y1, o), e.pt(s0, y1, o)], [e.n[0], 0, e.n[1]], WHITE, [[1, 1 - (k + 1) / ROWS], [0, 1 - (k + 1) / ROWS], [0, 1 - k / ROWS], [1, 1 - k / ROWS]]); // снаружи начало стены справа
+}
+const labelMap = () => canvas(2048, 1024, (c) => {
+  c.font = '600 100px "PT Serif", Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  labels.forEach((t, k) => [...t].forEach((ch, i) => { const x = ((i + 0.5) / t.length) * 2048, y = (k + 0.54) * 128; c.fillStyle = '#5d5138'; c.fillText(ch, x + 4, y + 4); c.fillStyle = '#efe6cd'; c.fillText(ch, x, y); }));
+});
+
 /** Неровный тон: крупные пятна и вертикальные потёки, чтобы стена не выглядела пластиковой. */
 function weathered(m: THREE.MeshStandardMaterial, amount: number) {
   m.onBeforeCompile = (s) => {
@@ -91,6 +102,7 @@ export function finish(scene: THREE.Scene, plaster: { normalMap: THREE.Texture; 
   const day = atlas(false), glass = { map: day, roughness: 0.06, metalness: 0.35, envMapIntensity: 2.6 };
   add(parts.glass, new THREE.MeshStandardMaterial(glass));
   const lit = new THREE.MeshStandardMaterial({ ...glass, emissive: 0xffd09a, emissiveMap: atlas(true), emissiveIntensity: 0 }); add(parts.lit, lit);
+  add(parts.sign, new THREE.MeshStandardMaterial({ map: labelMap(), alphaTest: 0.4, roughness: 0.9 }), false);
   const sh = add(parts.shade, new THREE.MeshBasicMaterial({ map: shadeMap(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false); sh.renderOrder = 1;
   return (k: number) => { lit.emissiveIntensity = k * 1.4; };
 }
