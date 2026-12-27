@@ -192,15 +192,24 @@ function step(dt: number) {
 }
 
 async function start() {
+  // Полоса загрузки: перед каждым этапом отдаём кадр браузеру, иначе она не сдвинется
+  const STAGES = ['Карта города', 'Рельеф', 'Дороги и разметка', 'Здания', 'Деревья, знаки, фонари', 'Светофоры и рельеф улиц', 'Материалы и свет'];
+  const stage = async (name: string) => {
+    $('#load-text').textContent = `${name}…`; $('#load-bar').style.width = `${Math.round(((STAGES.indexOf(name) + 0.5) / STAGES.length) * 100)}%`;
+    await new Promise<void>((done) => { requestAnimationFrame(() => setTimeout(done, 0)); setTimeout(done, 120); }); // таймер — на случай вкладки в фоне
+  };
+  await stage('Карта города');
   const res = await fetch(`${import.meta.env.BASE_URL}minsk.json`); if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  map = await res.json(); await loadTerrain(); city = buildCity(map, scene); signals = new Signals(map.signals, scene, (x, z) => city.roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.3)); car.mesh.userData.level = true; drape(scene, map.bounds); rules = new Rules(map, city, signals, toast); mini = buildMini();
+  map = await res.json(); await stage('Рельеф'); await loadTerrain(); city = await buildCity(map, scene, stage); await stage('Светофоры и рельеф улиц'); signals = new Signals(map.signals, scene, (x, z) => city.roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.3)); car.mesh.userData.level = true; drape(scene, map.bounds); rules = new Rules(map, city, signals, toast); mini = buildMini();
   // Старт за рулём: проспект Независимости, перед площадью Победы; ?x=&z= — другая точка
   const q = new URLSearchParams(location.search); car.x = Number(q.get('x') ?? map.victory[0] - 190); car.z = Number(q.get('z') ?? map.victory[1] + 150); car.heading = Number(q.get('h') ?? 2.2); view = Number(q.get('view') ?? 0); respawn();
   let saved: string | null = null; try { saved = localStorage.getItem('quality'); } catch { /* без сохранённой настройки */ }
   const pick = <T extends string>(all: Record<T, unknown>, v: string | null, def: T) => (v && v in all ? (v as T) : def);
   setQuality(pick(QUALITY, q.get('q') ?? saved, 'medium')); setTime(pick(TIMES, q.get('time'), 'day')); setWet(q.has('wet'));
   setOverview(!q.has('drive')); if (overview) fly(q.get('place') ?? 'Весь район', true);
-  $('#load').remove();
+  // Материалы готовятся заранее, чтобы первый кадр не подвисал; если это затянется, не ждём дольше 20 секунд
+  await stage('Материалы и свет'); await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise((done) => setTimeout(done, 20000))]);
+  $('#load-bar').style.width = '100%'; $('#load').classList.add('done'); setTimeout(() => $('#load').remove(), 500);
   let last = performance.now(), acc = 0; const H = 1 / 120;
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt;

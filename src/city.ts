@@ -25,12 +25,13 @@ const color = (s: string | undefined, fallback: THREE.Color) => {
 export interface City { roads: SegGrid<Road>; walls: SegGrid<Building>; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void }
 const nightHooks: ((k: number) => void)[] = [];
 
-export function buildCity(map: CityMap, scene: THREE.Scene): City {
+/** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
+export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: string) => Promise<void> = async () => {}): Promise<City> {
   const roads = new SegGrid<Road>(), walls = new SegGrid<Building>(10);
   for (const r of map.roads) for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1], r.pts[i], r, r.width / 2 + 12);
-  buildGround(map, scene, roads);
-  buildBuildings(map, scene, walls);
-  buildProps(map, scene, roads);
+  await stage('Дороги и разметка'); buildGround(map, scene, roads);
+  await stage('Здания'); buildBuildings(map, scene, walls);
+  await stage('Деревья, знаки, фонари'); buildProps(map, scene, roads);
   nightHooks.push(buildVictory(map, scene));
   for (const r of victoryWalls(map)) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }, 3));
   return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)) };

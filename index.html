@@ -14,7 +14,8 @@ canvas{display:block}.p{position:fixed;background:#10161ecc;border-radius:12px;p
 #toast{position:fixed;top:150px;left:50%;transform:translateX(-50%);background:#c3202b;padding:12px 22px;border-radius:12px;font-size:18px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center}
 #toast.on{opacity:1}#help{left:50%;bottom:16px;transform:translateX(-50%);font-size:13px;white-space:nowrap;transition:opacity .6s}
 #osm{position:fixed;left:16px;bottom:10px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000}#osm a{color:inherit}
-#load{position:fixed;inset:0;display:grid;place-items:center;background:#10161e;font-size:20px}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:#10161e;transition:opacity .45s;z-index:10}#load.done{opacity:0;pointer-events:none}
+#load b{font-size:26px}#load-track{width:min(420px,76vw);height:10px;border-radius:5px;background:#2a3542;overflow:hidden}#load-bar{width:0;height:100%;background:#3d8bfd;border-radius:5px;transition:width .25s}#load-text{font-size:15px;opacity:.8;min-height:20px}
 #bar button,#places button{font:600 14px system-ui,sans-serif;color:#fff;background:#10161ecc;border:0;border-radius:10px;padding:11px 16px;cursor:pointer}
 #bar button:hover,#places button:hover{background:#2b3a4a}button:focus-visible{outline:3px solid #ffd257}
 #bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:8px;width:max-content}#mode{background:#1769c2!important}
@@ -31,7 +32,7 @@ canvas{display:block}.p{position:fixed;background:#10161ecc;border-radius:12px;p
 <div id="help" class="p"><span class="d">WASD / стрелки — езда · Пробел — ручник · C — камера · R — вернуться на дорогу</span><span class="o">Левая кнопка мыши или WASD — двигаться · Правая — вращать · Колесо — ближе и дальше</span></div>
 <div id="speed" class="p"><div id="limit"></div><div><span id="kmh">0</span> <small>км/ч</small></div></div>
 <div id="osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Участники OpenStreetMap</a> · Машина: Car Concept, Darmstadt Graphics Group, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · Рельеф: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen, AWS Open Data)</div>
-<div id="load">Загружаем Минск…</div>
+<div id="load" role="status"><b>Загружаем Минск</b><div id="load-track"><div id="load-bar"></div></div><div id="load-text">Карта города…</div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
