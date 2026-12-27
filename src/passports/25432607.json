@@ -1,0 +1,459 @@
+{
+ "id": 25432607,
+ "name": "пр. Независимости, 29 — угол с улицей Янки Купалы",
+ "sources": [
+  {
+   "file": "Проспект Независимости - panoramio (4).jpg",
+   "author": "Natalia Semenova",
+   "license": "CC BY 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:%D0%9F%D1%80%D0%BE%D1%81%D0%BF%D0%B5%D0%BA%D1%82_%D0%9D%D0%B5%D0%B7%D0%B0%D0%B2%D0%B8%D1%81%D0%B8%D0%BC%D0%BE%D1%81%D1%82%D0%B8_-_panoramio_(4).jpg"
+  },
+  {
+   "file": "Мінск. У час Еўрагульняў (46).jpg",
+   "author": "Чаховіч Уладзіслаў",
+   "license": "CC BY-SA 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:%D0%9C%D1%96%D0%BD%D1%81%D0%BA._%D0%A3_%D1%87%D0%B0%D1%81_%D0%95%D1%9E%D1%80%D0%B0%D0%B3%D1%83%D0%BB%D1%8C%D0%BD%D1%8F%D1%9E_(46).jpg"
+  },
+  {
+   "file": "Circus in Minsk.jpg",
+   "author": "Unomano",
+   "license": "CC BY-SA 4.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Circus_in_Minsk.jpg"
+  }
+ ],
+ "guessed": [
+  "дворовые фасады",
+  "точное число окон и балконов"
+ ],
+ "plinth": 0.5,
+ "floor": 3.45,
+ "cornice": 0.9,
+ "colors": {
+  "light": "#c2a391",
+  "dark": "#a88c7c",
+  "rust": "#7a6758",
+  "plinth": "#655549",
+  "trim": "#d0c0b0",
+  "frame": "#e4e1da",
+  "roof": "#8a4a42",
+  "pipe": "#8f8f8d",
+  "iron": "#4a4a48"
+ },
+ "faces": {
+  "side": {
+   "pitch": 3.5,
+   "belt": [
+    2,
+    5
+   ],
+   "rows": [
+    {
+     "wall": "rust",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "rust",
+     "win": [
+      1.3,
+      1.6,
+      0.9
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    }
+   ]
+  },
+  "blank": {
+   "bays": 1,
+   "belt": [
+    2,
+    5
+   ],
+   "pipe": 0.5,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    }
+   ]
+  },
+  "street": {
+   "pitch": 3.4,
+   "belt": [
+    2,
+    5,
+    6
+   ],
+   "pipes": 4,
+   "pilasters": {
+    "width": 0.7,
+    "out": 0.2,
+    "from": 2,
+    "rows": 5,
+    "color": "trim"
+   },
+   "rows": [
+    {
+     "wall": "rust",
+     "win": [
+      2.0,
+      2.5,
+      0.35
+     ]
+    },
+    {
+     "wall": "rust",
+     "win": [
+      1.3,
+      1.6,
+      0.9
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "pediment": [
+      4,
+      1
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "iron": true,
+     "balcony": 2.3,
+     "balconyAt": [
+      2,
+      1
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "hood": true
+    }
+   ]
+  },
+  "end": {
+   "bays": 5,
+   "belt": [
+    2,
+    5,
+    6
+   ],
+   "pipe": 0.4,
+   "pilasters": {
+    "width": 0.8,
+    "out": 0.24,
+    "from": 2,
+    "rows": 5,
+    "color": "trim"
+   },
+   "rows": [
+    {
+     "wall": "rust",
+     "win": [
+      2.0,
+      2.5,
+      0.35
+     ]
+    },
+    {
+     "wall": "rust",
+     "win": [
+      1.3,
+      1.6,
+      0.9
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "pediment": [
+      5,
+      2
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "iron": true,
+     "balcony": 2.3,
+     "balconyAt": [
+      2,
+      0
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "hood": true
+    }
+   ]
+  }
+ },
+ "edges": {
+  "3": [
+   {
+    "part": 1,
+    "face": "street"
+   }
+  ],
+  "5": [
+   {
+    "part": 1,
+    "face": "street"
+   }
+  ],
+  "6": [
+   {
+    "part": 1,
+    "face": "street"
+   }
+  ],
+  "9": [
+   {
+    "part": 1,
+    "face": "end"
+   }
+  ],
+  "11": [
+   {
+    "part": 1,
+    "face": "blank"
+   }
+  ]
+ },
+ "chimneys": [
+  [
+   3,
+   14,
+   -6
+  ],
+  [
+   3,
+   40,
+   -6
+  ],
+  [
+   5,
+   18,
+   -6
+  ],
+  [
+   14,
+   14,
+   -6
+  ]
+ ]
+}

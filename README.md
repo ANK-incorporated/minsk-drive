@@ -14,6 +14,7 @@ npm run map      # пересобрать public/minsk.json из data/minsk.osm.
 - `src/city.ts` — 3D-город, `src/rules.ts` — нарушения ПДД, `src/signals.ts` — светофоры, `src/car.ts` — машина.
 - `src/passports/*.json` — паспорта зданий, снятые с фотографий (номер файла — id в OSM); `src/passport.ts` строит по ним фасады;
 - `docs/nezavisimosti-27.jpg` — сравнение фото и модели. Фото: Anna Chervonets, Wikimedia Commons, CC BY-SA 3.0.
+- `docs/kvartal-27.jpg` — фото (слева) и модель (справа) домов 29, 26 и 24; внизу — та же улица днём и ночью. Фото: Чаховіч Уладзіслаў и Anna Chervonets, Wikimedia Commons, CC BY-SA 3.0.
 
 Картографические данные © участники OpenStreetMap, лицензия ODbL. Указание авторства в игре обязательно.
 
@@ -34,6 +35,7 @@ npm run map      # пересобрать public/minsk.json из data/minsk.osm.
 
 **Сессия «Здания»** — точные модели домов по фотографиям:
 - `src/passport.ts` — сборка здания по паспорту;
+- `src/street.ts` — фонари, скамейки, урны, остановки и подробные деревья; подробные деревья ставятся в радиусе 175 м от дома 27 (`inQuarter`), дальше — облегчённые;
 - `src/passportLook.ts` — материалы этих домов: штукатурка с подтёками, гранит, стёкла, мягкие тени;
 - `src/passports/<id здания в OSM>.json` — один файл на здание;
 - `docs/` — сравнения «фото / модель».

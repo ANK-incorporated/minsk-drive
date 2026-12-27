@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { quad, type Edge } from './facade';
 import { Mesher, hash } from './geom';
+import { pbr } from './textures';
 import type { V2 } from './types';
 
 /** Материалы домов с паспортом: штукатурка с подтёками, гранит, кровля, стёкла и мягкие тени. */
-export const parts = { wall: new Mesher(), granite: new Mesher(), roof: new Mesher(), glass: new Mesher(), lit: new Mesher(), shade: new Mesher() };
+export const parts = { wall: new Mesher(), granite: new Mesher(), roof: new Mesher(), glass: new Mesher(), lit: new Mesher(), shade: new Mesher(), lawn: new Mesher() };
 const WHITE = new THREE.Color('#ffffff');
 
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, srgb = true) {
@@ -22,7 +23,7 @@ function interior(c: CanvasRenderingContext2D, k: number, light: boolean) {
   if (light) { g.addColorStop(0, '#ffe0ae'); g.addColorStop(1, '#a86a32'); } else { g.addColorStop(0, '#6f8496'); g.addColorStop(0.45, '#3a4650'); g.addColorStop(1, '#1e2428'); }
   c.fillStyle = g; c.fillRect(x, y, CW, CH);
   if (!light && k % 3 === 1) { // отражение освещённого дома напротив
-    c.fillStyle = '#b99a6c'; c.fillRect(x, y + 62 + r(1) * 20, CW, CH); c.fillStyle = '#5c5145'; for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) c.fillRect(x + 8 + i * 32, y + 90 + j * 34, 13, 19);
+    c.filter = 'blur(3px)'; c.fillStyle = ['#a88c66', '#8f8271', '#b39a78'][k % 3]; c.fillRect(x - 10, y + 40 + r(1) * 50, CW * (0.55 + r(2) * 0.6), CH); c.fillStyle = '#5c5145'; for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) c.fillRect(x + 12 + i * 52 + r(3) * 14, y + 100 + j * 56, 22, 34); c.filter = 'none';
     const f = c.createLinearGradient(x, y, x, y + CH); f.addColorStop(0, '#0000'); f.addColorStop(1, '#0008'); c.fillStyle = f; c.fillRect(x, y, CW, CH);
   }
   const cloth = light ? '#ffe9c4' : '#c9c5ba';
@@ -74,7 +75,7 @@ float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return m
 }
 const granite = () => tiled(canvas(512, 512, (c) => { // плитка 3 м: ряды по 0,6 м
   c.fillStyle = '#e8e4e0'; c.fillRect(0, 0, 512, 512);
-  for (let r = 0; r < 5; r++) for (let i = 0; i < 3; i++) { const v = 205 + hash(r * 7 + i) * 45; c.fillStyle = `rgb(${v},${v - 3},${v - 6})`; const x = i * 171 + (r % 2) * 85; for (const q of [x, x - 512]) c.fillRect(q, r * 102.4, 169, 100.5); }
+  for (let r = 0; r < 5; r++) for (let i = 0; i < 3; i++) { const v = 218 + hash(r * 7 + i) * 18; c.fillStyle = `rgb(${v},${v - 3},${v - 6})`; const x = i * 171 + (r % 2) * 85; for (const q of [x, x - 512]) c.fillRect(q, r * 102.4, 169, 100.5); }
   const d = c.getImageData(0, 0, 512, 512); for (let i = 0; i < d.data.length; i += 4) { const n = (hash(i * 0.37) - 0.5) * 46; for (let k = 0; k < 3; k++) d.data[i + k] += n; } c.putImageData(d, 0, 0);
   c.fillStyle = '#0007'; for (let r = 0; r < 5; r++) { c.fillRect(0, r * 102.4 - 1, 512, 2); for (let i = 0; i < 3; i++) c.fillRect((i * 171 + (r % 2) * 85 - 1) % 512, r * 102.4, 2, 102.4); }
 }));
@@ -86,6 +87,7 @@ export function finish(scene: THREE.Scene, plaster: { normalMap: THREE.Texture; 
   add(parts.wall, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, ...plaster, normalScale: new THREE.Vector2(0.6, 0.6) }), 0.2));
   add(parts.granite, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: granite(), roughness: 0.62 }), 0.22));
   add(parts.roof, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: seams(), roughness: 0.55, metalness: 0.25 }), 0.3));
+  add(parts.lawn, new THREE.MeshStandardMaterial({ vertexColors: true, ...pbr('grass', 0.17) }));
   const day = atlas(false), glass = { map: day, roughness: 0.06, metalness: 0.35, envMapIntensity: 2.6 };
   add(parts.glass, new THREE.MeshStandardMaterial(glass));
   const lit = new THREE.MeshStandardMaterial({ ...glass, emissive: 0xffd09a, emissiveMap: atlas(true), emissiveIntensity: 0 }); add(parts.lit, lit);

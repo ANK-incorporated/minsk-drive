@@ -1,0 +1,307 @@
+{
+ "id": 25327580,
+ "name": "пр. Независимости, 26 — Юбилейный дом",
+ "sources": [
+  {
+   "file": "Незалежнасти, 26 - 1.JPG",
+   "author": "Anna Chervonets",
+   "license": "CC BY-SA 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:%D0%9D%D0%B5%D0%B7%D0%B0%D0%BB%D0%B5%D0%B6%D0%BD%D0%B0%D1%81%D1%82%D0%B8,_26_-_1.JPG"
+  },
+  {
+   "file": "Мінск.Юбілейны дом, красавік 2020.jpg",
+   "author": "Чаховіч Уладзіслаў",
+   "license": "CC BY-SA 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:%D0%9C%D1%96%D0%BD%D1%81%D0%BA.%D0%AE%D0%B1%D1%96%D0%BB%D0%B5%D0%B9%D0%BD%D1%8B_%D0%B4%D0%BE%D0%BC,_%D0%BA%D1%80%D0%B0%D1%81%D0%B0%D0%B2%D1%96%D0%BA_2020.jpg"
+  },
+  {
+   "file": "Minsk, Belarus - panoramio (70).jpg",
+   "author": "Dmitrij M",
+   "license": "CC BY 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Minsk,_Belarus_-_panoramio_(70).jpg"
+  }
+ ],
+ "guessed": [
+  "форма узорных наличников упрощена",
+  "дворовые фасады",
+  "размеры главки, шпиля и фронтона сняты с фото на глаз"
+ ],
+ "plinth": 0.9,
+ "floor": 4.5,
+ "cornice": 0.7,
+ "plainEaves": true,
+ "roofRise": 0.62,
+ "colors": {
+  "light": "#e6e0cb",
+  "dark": "#dbd5c0",
+  "rust": "#e6e0cb",
+  "plinth": "#a8a49a",
+  "trim": "#efece2",
+  "frame": "#50453c",
+  "roof": "#3f8f45",
+  "pipe": "#d2d0c8"
+ },
+ "faces": {
+  "side": {
+   "pitch": 3.7,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.25,
+      2.1,
+      1.0
+     ],
+     "arch": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.25,
+      2.6,
+      1.0
+     ],
+     "arch": true
+    }
+   ]
+  },
+  "end": {
+   "bays": 1,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.0,
+      1.9,
+      1.0
+     ],
+     "arch": true,
+     "n": 2,
+     "gap": 1.7
+    },
+    {
+     "wall": "light",
+     "win": [
+      2.2,
+      2.4,
+      1.0,
+      2
+     ],
+     "arch": true
+    }
+   ]
+  },
+  "portal": {
+   "bays": 1,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.8,
+      3.0,
+      0.1
+     ],
+     "arch": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.5,
+      2.9,
+      0.9
+     ],
+     "arch": true
+    }
+   ]
+  },
+  "wing": {
+   "bays": 4,
+   "pipes": 2,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.25,
+      2.1,
+      1.0
+     ],
+     "arch": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.5,
+      2.5,
+      1.0
+     ],
+     "arch": true
+    }
+   ]
+  }
+ },
+ "edges": {
+  "0": [
+   {
+    "part": 0.2,
+    "face": "end"
+   },
+   {
+    "part": 0.17,
+    "face": "portal",
+    "out": 0.45
+   },
+   {
+    "part": 0.63,
+    "face": "wing"
+   }
+  ]
+ },
+ "turrets": [
+  {
+   "edge": 0,
+   "s": 21.6,
+   "o": -0.6,
+   "r": 1.7,
+   "height": 11.4
+  },
+  {
+   "edge": 0,
+   "s": 0.3,
+   "o": -0.3,
+   "r": 0.95,
+   "height": 12.6,
+   "spire": true
+  }
+ ],
+ "berms": [
+  {
+   "edge": 0,
+   "s": [
+    3,
+    42
+   ],
+   "wall": 18.6,
+   "crest": 12,
+   "back": 0.7,
+   "h": [
+    1.0,
+    2.3
+   ]
+  },
+  {
+   "edge": 0,
+   "s": [
+    -31,
+    -3.5
+   ],
+   "wall": 18.6,
+   "crest": 12,
+   "back": 0.7,
+   "h": [
+    1.0,
+    2.3
+   ]
+  }
+ ],
+ "plants": [
+  {
+   "kind": "spruce",
+   "edge": 0,
+   "at": [
+    [
+     9.3,
+     14
+    ],
+    [
+     14.2,
+     13
+    ],
+    [
+     18,
+     14.8
+    ],
+    [
+     22.5,
+     12.4
+    ],
+    [
+     27,
+     12
+    ],
+    [
+     31,
+     14.6
+    ],
+    [
+     36,
+     12.2
+    ],
+    [
+     40,
+     14
+    ],
+    [
+     -6,
+     12.5
+    ],
+    [
+     -11,
+     14.6
+    ],
+    [
+     -15,
+     11.8
+    ],
+    [
+     -20,
+     14
+    ],
+    [
+     -26,
+     12.5
+    ]
+   ]
+  },
+  {
+   "kind": "linden",
+   "edge": 0,
+   "at": [
+    [
+     33,
+     8
+    ],
+    [
+     -23,
+     8.5
+    ]
+   ]
+  }
+ ],
+ "gables": [
+  {
+   "edge": 0,
+   "s": 6.3,
+   "width": 3.75,
+   "height": 2.6,
+   "out": 0.45
+  }
+ ],
+ "dormers": [
+  [
+   0,
+   3
+  ],
+  [
+   0,
+   10.5
+  ],
+  [
+   0,
+   14.5
+  ],
+  [
+   0,
+   18.2
+  ]
+ ]
+}

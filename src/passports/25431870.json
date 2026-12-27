@@ -1,0 +1,441 @@
+{
+ "id": 25431870,
+ "name": "Угол проспекта Независимости и улицы Янки Купалы, южная сторона",
+ "sources": [
+  {
+   "file": "Circus in Minsk.jpg",
+   "author": "Unomano",
+   "license": "CC BY-SA 4.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Circus_in_Minsk.jpg"
+  }
+ ],
+ "guessed": [
+  "фасад повторяет парный дом 29: своих фото крупным планом нет"
+ ],
+ "plinth": 0.5,
+ "floor": 3.45,
+ "cornice": 0.9,
+ "colors": {
+  "light": "#c8b49c",
+  "dark": "#a88c7c",
+  "rust": "#7a6758",
+  "plinth": "#655549",
+  "trim": "#d8ccba",
+  "frame": "#e4e1da",
+  "roof": "#7d4a44",
+  "pipe": "#8f8f8d",
+  "iron": "#4a4a48"
+ },
+ "faces": {
+  "side": {
+   "pitch": 3.5,
+   "belt": [
+    2,
+    5
+   ],
+   "rows": [
+    {
+     "wall": "rust",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "rust",
+     "win": [
+      1.3,
+      1.6,
+      0.9
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    }
+   ]
+  },
+  "blank": {
+   "bays": 1,
+   "belt": [
+    2,
+    5
+   ],
+   "pipe": 0.5,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "cells": [
+      "blank"
+     ]
+    }
+   ]
+  },
+  "street": {
+   "pitch": 3.4,
+   "belt": [
+    2,
+    5,
+    6
+   ],
+   "pipes": 4,
+   "pilasters": {
+    "width": 0.7,
+    "out": 0.2,
+    "from": 2,
+    "rows": 5,
+    "color": "trim"
+   },
+   "rows": [
+    {
+     "wall": "rust",
+     "win": [
+      2.0,
+      2.5,
+      0.35
+     ]
+    },
+    {
+     "wall": "rust",
+     "win": [
+      1.3,
+      1.6,
+      0.9
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "pediment": [
+      4,
+      1
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "iron": true,
+     "balcony": 2.3,
+     "balconyAt": [
+      2,
+      1
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "hood": true
+    }
+   ]
+  },
+  "end": {
+   "bays": 5,
+   "belt": [
+    2,
+    5,
+    6
+   ],
+   "pipe": 0.4,
+   "pilasters": {
+    "width": 0.8,
+    "out": 0.24,
+    "from": 2,
+    "rows": 5,
+    "color": "trim"
+   },
+   "rows": [
+    {
+     "wall": "rust",
+     "win": [
+      2.0,
+      2.5,
+      0.35
+     ]
+    },
+    {
+     "wall": "rust",
+     "win": [
+      1.3,
+      1.6,
+      0.9
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "pediment": [
+      5,
+      2
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "iron": true,
+     "balcony": 2.3,
+     "balconyAt": [
+      2,
+      0
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.75,
+      0.85
+     ],
+     "hood": true
+    }
+   ]
+  }
+ },
+ "edges": {
+  "0": [
+   {
+    "part": 1,
+    "face": "street"
+   }
+  ],
+  "8": [
+   {
+    "part": 1,
+    "face": "end"
+   }
+  ],
+  "10": [
+   {
+    "part": 1,
+    "face": "street"
+   }
+  ],
+  "11": [
+   {
+    "part": 1,
+    "face": "street"
+   }
+  ],
+  "12": [
+   {
+    "part": 1,
+    "face": "street"
+   }
+  ]
+ },
+ "chimneys": [
+  [
+   0,
+   18,
+   -7
+  ],
+  [
+   0,
+   46,
+   -7
+  ],
+  [
+   12,
+   16,
+   -7
+  ]
+ ]
+}

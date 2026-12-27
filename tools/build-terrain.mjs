@@ -1,10 +1,10 @@
 // Рельеф: открытые высоты AWS Terrain Tiles (terrarium, z14) → public/terrain.json, сетка в координатах игры.
-// Исходные данные содержат крыши и деревья, поэтому сглаживаются гауссом (σ = 40 м).
+// Исходные данные содержат крыши и деревья, поэтому сглаживаются гауссом (σ = 85 м: при меньшей крыши домов дают ложные склоны круче 15 %).
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 
 const { bounds: [bx0, bz0, bx1, bz1] } = JSON.parse(fs.readFileSync(new URL('../public/minsk.json', import.meta.url)));
-const LAT0 = 53.906, LON0 = 27.5685, KX = 111320 * Math.cos((LAT0 * Math.PI) / 180), KZ = 111250, Z = 14, N = 2 ** Z, STEP = 12.5, PAD = 250, SIGMA = 40;
+const LAT0 = 53.906, LON0 = 27.5685, KX = 111320 * Math.cos((LAT0 * Math.PI) / 180), KZ = 111250, Z = 14, N = 2 ** Z, STEP = 12.5, PAD = 250, SIGMA = 85;
 const px = (x, z) => { const la = ((LAT0 - z / KZ) * Math.PI) / 180, lo = LON0 + x / KX; return [((lo + 180) / 360) * N * 256, ((1 - Math.asinh(Math.tan(la)) / Math.PI) / 2) * N * 256]; };
 const PX = (KX * 360) / N / 256;
 

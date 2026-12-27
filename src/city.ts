@@ -3,8 +3,9 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { detailAsphalt } from './asphalt';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
-import { buildPassport, finishPassports, passportFront, passportMeshers, passportTrees, passports } from './passport';
+import { buildPassport, finishPassports, passportFront, passportMeshers, passportPlants, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
+import { StreetKit, avenuePlants, inQuarter, lampKinds, lampPaint, plantTrees, type Plant } from './street';
 import * as tex from './textures';
 import type { Area, Building, CityMap, Road, V2 } from './types';
 
@@ -253,7 +254,8 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const boxes = map.buildings.map((b) => { const xs = b.outer.map((p) => p[0]), zs = b.outer.map((p) => p[1]); return { b, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; });
   const water = map.areas.filter((a) => a.kind === 'water');
   const blocked = (x: number, z: number) => onRoad(x, z, 1.5) || Math.hypot(x - map.victory[0], z - map.victory[1]) < 22 || water.some((a) => inRing(x, z, a.outer)) || boxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
-  const spots: V2[] = [...map.trees, ...map.buildings.flatMap((b) => { const p = passports.get(b.id); return p ? passportTrees(b.outer, p) : []; })].filter((t) => !onRoad(t[0], t[1], 0.3));
+  const spots: V2[] = map.trees.filter((t) => !onRoad(t[0], t[1], 0.3));
+  const plants: Plant[] = map.buildings.flatMap((b) => { const p = passports.get(b.id); return p ? passportPlants(b.outer, p) : []; });
   // Деревья в парках: в OSM отмечен только контур зелени, поэтому расставляем их случайно, но всегда одинаково
   const scatter = (a: Area, step: number) => {
     const xs = a.outer.map((p) => p[0]), zs = a.outer.map((p) => p[1]);
@@ -263,6 +265,8 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     }
   };
   for (const a of map.areas) if (a.kind === 'wood') scatter(a, 8); else if (a.kind === 'park') scatter(a, 14);
+  // Вокруг дома 27 — подробные деревья из street.ts, дальше — облегчённые
+  for (let i = spots.length - 1; i >= 0; i--) if (inQuarter(spots[i])) plants.push({ p: spots.splice(i, 1)[0], kind: 'linden' });
   const trunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 4, 5, 1, true).translate(0, 2, 0), trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b4a3a, roughness: 1 });
   const blob = (x: number, y: number, z: number, r: number) => {
     const raw = new THREE.IcosahedronGeometry(r, 1); raw.deleteAttribute('uv'); raw.deleteAttribute('normal');
@@ -286,23 +290,27 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   }
   leafGeo.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); leafGeo.setAttribute('normal', new THREE.Float32BufferAttribute(ln, 3)); leafGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lu, 2)); leafGeo.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
   const leafMat = new THREE.MeshStandardMaterial({ map: tex.leaves(), alphaTest: 0.5, roughness: 1, vertexColors: true });
+  // Издалека дерево — четыре простых объёма цвета листвы
+  const farGeo = mergeGeometries([[0, 5.6, 0, 2.3], [1.1, 4.7, 0.5, 1.7], [-0.9, 4.8, -0.8, 1.8], [0.1, 7, 0.2, 1.6]].map(([x, y, z, r]) => { const g = new THREE.IcosahedronGeometry(r, 0); g.deleteAttribute('uv'); const k = mergeVertices((g.deleteAttribute('normal'), g), 0.01); k.computeVertexNormals(); return k.translate(x, y, z); }));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
   // Деревья разбиты на квадраты 120 м, чтобы не рисовать те, что вне кадра
   const cells = new Map<string, V2[]>();
   for (const p of spots) { const k = `${Math.floor(p[0] / 120)},${Math.floor(p[1] / 120)}`; const l = cells.get(k); if (l) l.push(p); else cells.set(k, [p]); }
   for (const list of cells.values()) {
-  const trunk = new THREE.InstancedMesh(trunkGeo, trunkMat, list.length), crown = new THREE.InstancedMesh(crownGeo, crownMat, list.length), leaf = new THREE.InstancedMesh(leafGeo, leafMat, list.length);
+  const trunk = new THREE.InstancedMesh(trunkGeo, trunkMat, list.length), crown = new THREE.InstancedMesh(crownGeo, crownMat, list.length), leaf = new THREE.InstancedMesh(leafGeo, leafMat, list.length), far = new THREE.InstancedMesh(farGeo, crownMat, list.length);
   list.forEach((p, n) => {
     const i = n + Math.round(p[0] * 7);
     const s = 0.8 + hash(i) * 0.7; q.setFromAxisAngle(up, hash(i + 0.5) * 6.28); m.compose(new THREE.Vector3(p[0], 0, p[1]), q, new THREE.Vector3(s, s * (0.9 + hash(i + 9) * 0.3), s));
     trunk.setMatrixAt(n, m); crown.setMatrixAt(n, m); leaf.setMatrixAt(n, m); const hue = 0.23 + hash(i + 3) * 0.06, lum = 0.3 + hash(i + 7) * 0.1;
-    crown.setColorAt(n, c.setHSL(hue, 0.4, lum * 0.5)); leaf.setColorAt(n, c.setHSL(hue, 0.45, lum));
+    crown.setColorAt(n, c.setHSL(hue, 0.4, lum * 0.5)); leaf.setColorAt(n, c.setHSL(hue, 0.38, lum * 0.8)); far.setMatrixAt(n, m); far.setColorAt(n, c.setHSL(hue, 0.36, lum * 0.55));
   });
-  trunk.castShadow = crown.castShadow = crown.receiveShadow = leaf.receiveShadow = true; scene.add(trunk, crown, leaf);
+  trunk.castShadow = crown.castShadow = crown.receiveShadow = leaf.receiveShadow = true;
+  const lod = new THREE.LOD(), near = new THREE.Group(), cx = list.reduce((s, p) => s + p[0], 0) / list.length, cz = list.reduce((s, p) => s + p[1], 0) / list.length;
+  near.add(trunk, crown, leaf); lod.position.set(cx, 0, cz); near.position.set(-cx, 0, -cz); far.position.copy(near.position); lod.addLevel(near, 0); lod.addLevel(far, 190, 0.08); scene.add(lod);
   }
 
   // Фонари вдоль главных улиц
-  const lamps: { p: V2; a: number }[] = map.lamps.map((p) => ({ p, a: 0 }));
+  const lamps: { p: V2; a: number }[] = map.lamps.filter((p) => !onRoad(p[0], p[1], 0)).map((p) => ({ p, a: 0 }));
   for (const r of map.roads) {
     if (r.cls < 4) continue; let next = 12;
     for (let i = 1, s = 0; i < r.pts.length; i++) {
@@ -311,19 +319,23 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       s += len;
     }
   }
-  const lampGeo = mergeGeometries([new THREE.CylinderGeometry(0.07, 0.13, 8.5, 8).translate(0, 4.25, 0), new THREE.BoxGeometry(0.08, 0.08, 2.2).translate(0, 8.5, 1), new THREE.BoxGeometry(0.28, 0.12, 0.7).translate(0, 8.5, 2.2)]);
-  const lampMesh = new THREE.InstancedMesh(lampGeo, new THREE.MeshStandardMaterial({ color: 0x4a5054, roughness: 0.6 }), lamps.length), one = new THREE.Vector3(1, 1, 1);
-  lamps.forEach((l, i) => lampMesh.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one)));
-  lampMesh.castShadow = true; scene.add(lampMesh);
+  // На проспекте — старые фонари с четырьмя рожками, на остальных улицах — обычные
+  const one = new THREE.Vector3(1, 1, 1), kindsOf = lampKinds(), paint = lampPaint(), old = (p: V2) => /Независимости|Незалежнасці/.test(roads.near(p[0], p[1]).filter((e) => e.o.cls >= 2).sort((a, b) => a.dist - b.dist)[0]?.o.name ?? '');
+  const lampSets = [{ g: kindsOf.old, list: lamps.filter((l) => old(l.p)) }, { g: kindsOf.new, list: lamps.filter((l) => !old(l.p)) }].filter((e) => e.list.length);
+  const placeLamps = (g: THREE.BufferGeometry, mat: THREE.Material, list: typeof lamps) => { const o = new THREE.InstancedMesh(g, mat, list.length); list.forEach((l, i) => o.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one))); scene.add(o); return o; };
+  for (const e of lampSets) placeLamps(e.g.post, paint, e.list).castShadow = true;
+  const free = (x: number, z: number) => !onRoad(x, z, 0.9) && !boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1);
+  plants.push(...avenuePlants(map, lamps.map((l) => l.p), free)); plantTrees(scene, plants);
   // Плафоны и пятна света под фонарями: включаются в сумерках
-  const bulbMat = new THREE.MeshBasicMaterial({ color: 0x3a3d40 }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
-  const bulbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 0.05, 0.6).translate(0, 8.42, 2.2), bulbMat, lamps.length), pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2).translate(0, 0.04, 2.2), glowMat, lamps.length);
-  for (let i = 0; i < lamps.length; i++) { lampMesh.getMatrixAt(i, m); bulbs.setMatrixAt(i, m); pools.setMatrixAt(i, m); }
-  pools.visible = false; pools.userData.tilt = true; scene.add(bulbs, pools);
-  nightHooks.push((k) => { bulbMat.color.set(0x3a3d40).lerp(C(0xffe2b0), Math.min(1, k * 2)).multiplyScalar(1 + k * 2); bulbMat.toneMapped = k < 0.1; bulbMat.needsUpdate = true; glowMat.opacity = k * 0.5; pools.visible = k > 0.02; });
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xe4e4dc }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+  for (const e of lampSets) placeLamps(e.g.bulb, bulbMat, e.list);
+  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2).translate(0, 0.04, 2.2), glowMat, lamps.length);
+  lamps.forEach((l, i) => pools.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one)));
+  pools.visible = false; pools.userData.tilt = true; scene.add(pools);
+  nightHooks.push((k) => { bulbMat.color.set(0xe4e4dc).lerp(C(0xffe2b0), Math.min(1, k * 2)).multiplyScalar(k < 0.1 ? 2.4 : 1 + k * 2); bulbMat.toneMapped = k < 0.1; bulbMat.needsUpdate = true; glowMat.opacity = k * 0.5; pools.visible = k > 0.02; });
 
   // Скамейки и урны вдоль тротуаров проспекта
-  const wood: THREE.BufferGeometry[] = [], iron: THREE.BufferGeometry[] = [];
+  const kit = new StreetKit();
   for (const r of map.roads) {
     if (r.cls < 4 || !r.name || r.round) continue; let s0 = 0;
     for (let i = 1; i < r.pts.length; i++) {
@@ -332,16 +344,11 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
         const x = a[0] + d[0] * s - d[1] * off, z = a[1] + d[1] * s + d[0] * off;
         if (onRoad(x, z, 2) || water.some((w) => inRing(x, z, w.outer)) || boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1)) continue;
         m.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, Math.atan2(d[1], -d[0]) + Math.PI), new THREE.Vector3(1, 1, 1));
-        const part = (list: THREE.BufferGeometry[], g: THREE.BufferGeometry) => list.push(g.applyMatrix4(m));
-        for (const k of [0, 1, 2]) part(wood, new THREE.BoxGeometry(1.8, 0.04, 0.12).translate(0, 0.46, -0.16 + k * 0.15)); // сиденье
-        for (const k of [0, 1]) part(wood, new THREE.BoxGeometry(1.8, 0.12, 0.035).translate(0, 0.66 + k * 0.17, 0.24)); // спинка
-        for (const px of [-0.78, 0.78]) { part(iron, new THREE.BoxGeometry(0.05, 0.46, 0.42).translate(px, 0.23, 0)); part(iron, new THREE.BoxGeometry(0.05, 0.5, 0.05).translate(px, 0.66, 0.25)); }
-        part(iron, new THREE.CylinderGeometry(0.19, 0.15, 0.62, 10).translate(1.45, 0.31, 0)); // урна
+        kit.bench(m); kit.bin(m.clone().multiply(new THREE.Matrix4().makeTranslation(1.5, 0, 0.05)));
       }
       s0 += len;
     }
   }
-  if (wood.length) for (const [g, mat] of [[wood, new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.8 })], [iron, new THREE.MeshStandardMaterial({ color: 0x24272a, roughness: 0.5, metalness: 0.6 })]] as const) { const mesh = new THREE.Mesh(mergeGeometries(g), mat); mesh.castShadow = true; scene.add(mesh); }
   // ---------- Дорожные знаки: щитки одного вида собраны в одну сетку ----------
   const kinds = new Map<string, { t: THREE.Texture; m: Mesher; back: Mesher }>(), white = C('#ffffff');
   const poles: { x: number; z: number; n: number }[] = [], placed: { k: string; x: number; z: number }[] = [];
@@ -363,23 +370,15 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     sign('lanes' + mine, () => tex.lanesSign(mine), [s.p[0] - s.d[0] * 45, s.p[1] - s.d[1] * 45], s.d, s.w, 30);
   }
   // Остановки: павильон со скамейкой стоит лицом к дороге, рядом знак
-  const frame: THREE.BufferGeometry[] = [], panes: THREE.BufferGeometry[] = [];
   for (const st of map.stops) {
     const s = roads.near(st.p[0], st.p[1]).filter((e) => e.o.cls >= 2 && e.t > 0 && e.t < e.len).sort((a, b) => a.dist - b.dist)[0]; if (!s || s.dist > s.o.width / 2 + 12) continue;
     const k = s.side > 0 ? 1 : -1, d: V2 = s.o.oneway ? s.d : [s.d[0] * k, s.d[1] * k], out: V2 = [-s.d[1] * k, s.d[0] * k], off = s.o.width / 2 + 3;
     const x = s.q[0] + out[0] * off, z = s.q[1] + out[1] * off; if (onRoad(x, z, 1) || boxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1)) continue;
     m.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, Math.atan2(-out[0], -out[1])), new THREE.Vector3(1, 1, 1)); // местная ось z смотрит на дорогу
-    const part = (list: THREE.BufferGeometry[], w: number, h: number, dp: number, px: number, py: number, pz: number) => list.push(new THREE.BoxGeometry(w, h, dp).translate(px, py, pz).applyMatrix4(m));
-    part(frame, 4.4, 0.1, 1.7, 0, 2.55, 0.1); part(frame, 2.6, 0.07, 0.42, 0, 0.5, -0.4); part(frame, 4.2, 0.08, 0.08, 0, 0.9, -0.7);
-    for (const px of [-2.1, 2.1]) { part(frame, 0.08, 2.5, 0.08, px, 1.25, -0.7); part(frame, 0.08, 2.5, 0.08, px, 1.25, 0.6); }
-    for (const px of [-1.1, 1.1]) part(frame, 0.06, 0.5, 0.3, px, 0.25, -0.4);
-    part(panes, 4.1, 1.6, 0.03, 0, 1.72, -0.7); part(panes, 0.03, 1.6, 1.2, -2.1, 1.72, -0.05);
+    kit.shelter(m); kit.bin(m.clone().multiply(new THREE.Matrix4().makeTranslation(2.9, 0, 0.3)));
     sign('bus', tex.busStopSign, [s.q[0] + s.d[0] * 4, s.q[1] + s.d[1] * 4], s.side > 0 ? s.d : d, s.o.width);
   }
-  if (frame.length) {
-    const f = new THREE.Mesh(mergeGeometries(frame), new THREE.MeshStandardMaterial({ color: 0x3c4348, metalness: 0.6, roughness: 0.4 })); f.castShadow = true;
-    scene.add(f, new THREE.Mesh(mergeGeometries(panes), new THREE.MeshStandardMaterial({ color: 0x9fc4d6, transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.2 })));
-  }
+  kit.flush(scene);
   const unit = (a: V2, b: V2): V2 => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
   const same = (a: V2, b: V2) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.6, move = (p: V2, d: V2, k: number): V2 => [p[0] + d[0] * k, p[1] + d[1] * k];
   const oneways = map.roads.filter((r) => r.oneway && r.name && r.cls >= 2 && !r.round), circles = map.roads.filter((r) => r.round);

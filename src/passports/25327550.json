@@ -1,40 +1,381 @@
 {
-  "id": 25327550,
-  "name": "пр. Независимости, 27 — бывшая гостиница Белорусского военного округа",
-  "sources": [
-    { "file": "Незалежнасти - 27 - 1.JPG", "author": "Anna Chervonets", "license": "CC BY-SA 3.0", "url": "https://commons.wikimedia.org/wiki/File:Незалежнасти_-_27_-_1.JPG" },
-    { "file": "Niezaliežnasci avenue (Minsk), November 2019 p5.jpg", "author": "Homoatrox", "license": "CC BY-SA 3.0", "url": "https://commons.wikimedia.org/wiki/File:Niezaliežnasci_avenue_(Minsk),_November_2019_p5.jpg" }
+ "id": 25327550,
+ "name": "пр. Независимости, 27 — бывшая гостиница Белорусского военного округа",
+ "sources": [
+  {
+   "file": "Незалежнасти - 27 - 1.JPG",
+   "author": "Anna Chervonets",
+   "license": "CC BY-SA 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Незалежнасти_-_27_-_1.JPG"
+  },
+  {
+   "file": "Niezaliežnasci avenue (Minsk), November 2019 p5.jpg",
+   "author": "Homoatrox",
+   "license": "CC BY-SA 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Niezaliežnasci_avenue_(Minsk),_November_2019_p5.jpg"
+  }
+ ],
+ "guessed": [
+  "столбы ограды: положение",
+  "размеры по высоте измерены по фото с точностью около метра",
+  "задний и боковые фасады: ритм окон",
+  "глубина и точное место башни",
+  "ширина лестниц"
+ ],
+ "plinth": 1.1,
+ "floor": 3.75,
+ "cornice": 0.8,
+ "colors": {
+  "light": "#b3aba0",
+  "dark": "#7f756a",
+  "rust": "#7b7064",
+  "plinth": "#66554c",
+  "trim": "#a89e91",
+  "frame": "#43342b",
+  "roof": "#84463c",
+  "pipe": "#99938b"
+ },
+ "faces": {
+  "side": {
+   "pitch": 3.4,
+   "rows": [
+    {
+     "wall": "rust",
+     "joints": true,
+     "win": [
+      1.45,
+      1.95,
+      0.8
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.45,
+      1.95,
+      0.85
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.45,
+      1.95,
+      0.85
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.45,
+      1.95,
+      0.85
+     ]
+    }
+   ]
+  },
+  "wing": {
+   "bays": 1,
+   "parapet": 1.0,
+   "rows": [
+    {
+     "wall": "rust",
+     "joints": true,
+     "win": [
+      1.5,
+      2.0,
+      0.8
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.5,
+      1.95,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.5,
+      1.95,
+      0.85
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.5,
+      1.95,
+      0.85
+     ],
+     "balcony": 2.7
+    }
+   ]
+  },
+  "porticoFront": {
+   "split": [
+    0,
+    1.9
+   ],
+   "belt": 3,
+   "pipe": 0.3,
+   "rows": [
+    {
+     "wall": "rust",
+     "joints": true,
+     "win": [
+      1.5,
+      2.0,
+      0.8
+     ],
+     "cells": [
+      null,
+      [
+       0.9,
+       2.0,
+       0.8
+      ]
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.5,
+      1.95,
+      0.85
+     ],
+     "panel": true,
+     "cells": [
+      null,
+      "open"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.5,
+      1.95,
+      0.85
+     ],
+     "panel": true,
+     "cells": [
+      null,
+      "open"
+     ]
+    },
+    {
+     "wall": "dark",
+     "win": [
+      1.5,
+      1.95,
+      0.85
+     ],
+     "cells": [
+      null,
+      "blank"
+     ]
+    }
+   ]
+  },
+  "porticoSide": {
+   "bays": 3,
+   "belt": 3,
+   "loggia": {
+    "from": 1,
+    "to": 2,
+    "depth": 1.9,
+    "columns": 4,
+    "width": 0.8
+   },
+   "rows": [
+    {
+     "wall": "rust",
+     "win": [
+      1.4,
+      2.9,
+      0.02
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.1,
+      1.95,
+      0.85
+     ],
+     "panel": true
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.1,
+      1.95,
+      0.85
+     ],
+     "panel": true
+    },
+    {
+     "wall": "dark",
+     "win": [
+      0.7,
+      1.8,
+      0.95
+     ]
+    }
+   ]
+  },
+  "court": {
+   "bays": 9,
+   "ac": [
+    [
+     7,
+     1
+    ],
+    [
+     4,
+     2
+    ]
+   ],
+   "belt": 3,
+   "pilasters": {
+    "width": 0.85,
+    "out": 0.25,
+    "rows": 3
+   },
+   "pipe": 13.85,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.45,
+      2.0,
+      0.75
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.45,
+      1.95,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.45,
+      1.95,
+      0.85
+     ],
+     "panel": true
+    },
+    {
+     "wall": "dark",
+     "win": [
+      0.6,
+      1.7,
+      1.0
+     ],
+     "n": 2,
+     "gap": 0.95
+    }
+   ]
+  }
+ },
+ "edges": {
+  "11": [
+   {
+    "part": 0.51,
+    "out": 0.35,
+    "face": "wing"
+   },
+   {
+    "part": 0.49,
+    "face": "porticoFront"
+   }
   ],
-  "guessed": ["размеры по высоте измерены по фото с точностью около метра", "задний и боковые фасады: ритм окон", "глубина и точное место башни", "ширина лестниц"],
-  "plinth": 2.2, "floor": 3.75, "cornice": 0.8,
-  "colors": { "light": "#c9c1b7", "dark": "#a3978a", "rust": "#978a7e", "plinth": "#8b776d", "trim": "#c0b6a9", "frame": "#4a3a30", "roof": "#8c4240" },
-  "faces": {
-    "side": { "pitch": 3.4, "rows": [
-      { "wall": "rust", "joints": true, "win": [1.45, 1.95, 0.8] }, { "wall": "light", "win": [1.45, 1.95, 0.85], "panel": true },
-      { "wall": "light", "win": [1.45, 1.95, 0.85], "panel": true }, { "wall": "light", "win": [1.45, 1.95, 0.85] } ] },
-    "wing": { "bays": 1, "parapet": 1.0, "rows": [
-      { "wall": "rust", "joints": true, "win": [1.5, 2.0, 0.8] }, { "wall": "light", "win": [1.5, 1.95, 0.85] },
-      { "wall": "light", "win": [1.5, 1.95, 0.85], "panel": true }, { "wall": "light", "win": [1.5, 1.95, 0.85], "balcony": 2.7 } ] },
-    "porticoFront": { "split": [0, 1.9], "belt": 3, "pipe": 0.3, "rows": [
-      { "wall": "rust", "joints": true, "win": [1.5, 2.0, 0.8], "cells": [null, [0.9, 2.0, 0.8]] },
-      { "wall": "light", "win": [1.5, 1.95, 0.85], "panel": true, "cells": [null, "open"] },
-      { "wall": "light", "win": [1.5, 1.95, 0.85], "panel": true, "cells": [null, "open"] },
-      { "wall": "dark", "win": [1.5, 1.95, 0.85], "cells": [null, "blank"] } ] },
-    "porticoSide": { "bays": 3, "belt": 3, "loggia": { "from": 1, "to": 2, "depth": 1.9, "columns": 4, "width": 0.8 }, "rows": [
-      { "wall": "rust", "win": [1.4, 2.9, 0.02] }, { "wall": "light", "win": [1.1, 1.95, 0.85], "panel": true },
-      { "wall": "light", "win": [1.1, 1.95, 0.85], "panel": true }, { "wall": "dark", "win": [0.7, 1.8, 0.95] } ] },
-    "court": { "bays": 9, "ac": [[7, 1], [4, 2]], "belt": 3, "pilasters": { "width": 0.85, "out": 0.25, "rows": 3 }, "pipe": 13.85, "rows": [
-      { "wall": "light", "win": [1.45, 2.0, 0.75] }, { "wall": "light", "win": [1.45, 1.95, 0.85] },
-      { "wall": "light", "win": [1.45, 1.95, 0.85], "panel": true }, { "wall": "dark", "win": [0.6, 1.7, 1.0], "n": 2, "gap": 0.95 } ] }
-  },
-  "edges": {
-    "11": [{ "part": 0.51, "out": 0.35, "face": "wing" }, { "part": 0.49, "face": "porticoFront" }],
-    "12": [{ "part": 1, "face": "porticoSide" }],
-    "13": [{ "part": 1, "face": "court" }],
-    "14": [{ "part": 1, "face": "porticoSide", "mirror": true }],
-    "15": [{ "part": 0.49, "face": "porticoFront", "mirror": true }, { "part": 0.51, "out": 0.35, "face": "wing" }]
-  },
-  "stairs": { "edge": 13, "landing": 2.4, "run": 6, "from": 4.6, "to": 6.8 },
-  "tower": { "edge": 11, "s": 5, "o": -8.5, "size": 6.6, "height": 6.4, "antenna": 9, "face": {
-    "bays": 1, "parapet": 0.8, "rows": [{ "wall": "dark", "win": [4.4, 1.9, 3.3, 5] }] } }
+  "12": [
+   {
+    "part": 1,
+    "face": "porticoSide"
+   }
+  ],
+  "13": [
+   {
+    "part": 1,
+    "face": "court"
+   }
+  ],
+  "14": [
+   {
+    "part": 1,
+    "face": "porticoSide",
+    "mirror": true
+   }
+  ],
+  "15": [
+   {
+    "part": 0.49,
+    "face": "porticoFront",
+    "mirror": true
+   },
+   {
+    "part": 0.51,
+    "out": 0.35,
+    "face": "wing"
+   }
+  ]
+ },
+ "stairs": {
+  "edge": 13,
+  "landing": 2.4,
+  "run": 6,
+  "from": 4.6,
+  "to": 6.8
+ },
+ "tower": {
+  "edge": 11,
+  "s": 5,
+  "o": -8.5,
+  "size": 6.6,
+  "height": 6.4,
+  "antenna": 9,
+  "face": {
+   "bays": 1,
+   "parapet": 0.8,
+   "rows": [
+    {
+     "wall": "dark",
+     "win": [
+      4.4,
+      1.9,
+      3.3,
+      5
+     ]
+    }
+   ]
+  }
+ },
+ "pillars": [
+  [
+   11,
+   -1.7,
+   -1.2
+  ],
+  [
+   11,
+   -6.2,
+   -1.2
+  ],
+  [
+   11,
+   -8.2,
+   -1.2
+  ]
+ ]
 }

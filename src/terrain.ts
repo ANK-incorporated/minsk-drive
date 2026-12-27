@@ -66,16 +66,20 @@ function tessellate(g: THREE.BufferGeometry, limit: (x: number, z: number) => nu
 export function drape(scene: THREE.Scene, [bx0, bz0, bx1, bz1]: CityMap['bounds']) {
   if (!grid) return;
   const limit = (x: number, z: number) => 14 + 0.3 * Math.max(0, bx0 - 200 - x, x - bx1 - 200, bz0 - 200 - z, z - bz1 - 200), m = new THREE.Matrix4(), t = new THREE.Matrix4();
+  const lift = (o: THREE.InstancedMesh) => {
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m); const x = m.elements[12], z = m.elements[14], y = groundAt(x, z);
+      if (o.userData.tilt) { const [a, b] = slopeAt(x, z, 8); t.set(1, 0, 0, 0, a, 1, b, y - a * x - b * z, 0, 0, 1, 0, 0, 0, 0, 1); m.premultiply(t); } else m.elements[13] += y;
+      o.setMatrixAt(i, m);
+    }
+    o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere();
+  };
   for (const o of scene.children) {
     if (o.userData.level || o instanceof THREE.Light) continue;
-    if (o instanceof THREE.InstancedMesh) {
-      for (let i = 0; i < o.count; i++) {
-        o.getMatrixAt(i, m); const x = m.elements[12], z = m.elements[14], y = groundAt(x, z);
-        if (o.userData.tilt) { const [a, b] = slopeAt(x, z, 8); t.set(1, 0, 0, 0, a, 1, b, y - a * x - b * z, 0, 0, 1, 0, 0, 0, 0, 1); m.premultiply(t); } else m.elements[13] += y;
-        o.setMatrixAt(i, m);
-      }
-      o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere();
-    } else if (o instanceof THREE.Mesh) {
+    if (o instanceof THREE.LOD) { // деревья: экземпляры лежат в мировых координатах внутри уровней
+      o.traverse((c) => { if (c instanceof THREE.InstancedMesh) lift(c); }); o.position.y = groundAt(o.position.x, o.position.z); for (const l of o.levels) l.object.position.y = -o.position.y;
+    } else if (o instanceof THREE.InstancedMesh) lift(o);
+    else if (o instanceof THREE.Mesh) {
       if (o.material instanceof THREE.ShaderMaterial) continue; // небо
       if (o.userData.ground) { const old = o.geometry; o.geometry = tessellate(old, limit); old.dispose(); }
       const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + groundAt(p.getX(i), p.getZ(i)));
