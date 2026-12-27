@@ -83,6 +83,7 @@ addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', 
 const down = (...k: string[]) => (k.some((x) => keys.has(x)) ? 1 : 0);
 
 let overview = true, view = 0, map: CityMap, city: City, rules: Rules, signals: Signals, mini: HTMLCanvasElement;
+Car.prepare = (o) => renderer.compileAsync(o, camera, scene);
 const car = new Car(); scene.add(car.mesh);
 const SC = 0.32; // пикселей миникарты на метр
 

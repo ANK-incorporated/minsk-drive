@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { groundAt, slopeAt } from './terrain';
+import { loadCarModel } from './carModel';
 import type { V2 } from './types';
 
 export interface Input { gas: number; steer: number; hand: boolean }
@@ -7,6 +8,9 @@ const BASE = 2.65;
 
 export class Car {
   x = 0; z = 0; heading = 0; v = 0; steer = 0; mesh = new THREE.Group();
+  /** Задаётся игрой: подготовить объект к показу заранее. */
+  static prepare: ((o: THREE.Object3D) => Promise<unknown>) | null = null;
+  private wheelRadius = 0.33;
   private wheels: { pivot: THREE.Group; roll: THREE.Object3D; front: boolean }[] = [];
   private lamp = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d8, emissiveIntensity: 0.7 });
   private beam = new THREE.SpotLight(0xfff0d0, 0, 90, 0.55, 0.6, 1.4);
@@ -45,6 +49,16 @@ export class Car {
       const pivot = new THREE.Group(), roll = new THREE.Group(); roll.add(new THREE.Mesh(tyre, dark), new THREE.Mesh(rim, dark), new THREE.Mesh(hub, metal)); for (let k = 0; k < 5; k++) { const sp = new THREE.Mesh(spoke, metal); sp.rotation.x = (k * Math.PI) / 5; roll.add(sp); }
       pivot.add(roll); pivot.position.set(s * 0.84, 0.33, front ? BASE / 2 : -BASE / 2); this.mesh.add(pivot); this.wheels.push({ pivot, roll, front });
     }
+    // Простая машина выше видна, пока грузится подробная модель, и остаётся, если та не загрузилась
+    const simple = this.mesh.children.filter((c) => c !== this.beam && c !== this.beam.target);
+    if (new URLSearchParams(location.search).get('car') === 'simple') return; // запасной вариант для слабых компьютеров
+    loadCarModel().then(async (model) => {
+      await Car.prepare?.(model.root); // материалы готовятся в фоне, игра в это время не замирает
+      this.mesh.remove(...simple); this.mesh.add(model.root); this.wheels = model.wheels; this.wheelRadius = model.radius;
+      if (model.head) { model.head.emissiveIntensity = this.lamp.emissiveIntensity; this.lamp = model.head; }
+      if (model.brake) this.brake = model.brake;
+      this.beam.position.set(0, 0.75, 2.2);
+    }).catch((e) => console.warn('Модель машины не загрузилась, остаётся простая', e));
   }
   /** Фары: k от 0 (день) до 1 (ночь). */
   headlights(k: number) { this.beam.intensity = k > 0.2 ? 420 * k : 0; this.lamp.emissiveIntensity = k > 0.2 ? 5 : 0.7; }
@@ -70,6 +84,6 @@ export class Car {
   sync(dt: number) {
     const [gx, gz] = slopeAt(this.x, this.z), [dx, dz] = this.dir; // кузов наклоняется вместе с дорогой
     this.mesh.position.set(this.x, groundAt(this.x, this.z), this.z); this.mesh.rotation.set(-Math.atan(gx * dx + gz * dz), this.heading, Math.atan(gx * dz - gz * dx), 'YXZ');
-    for (const w of this.wheels) { w.roll.rotation.x += (this.v / 0.33) * dt; if (w.front) w.pivot.rotation.y = -this.steer; }
+    for (const w of this.wheels) { w.roll.rotation.x += (this.v / this.wheelRadius) * dt; if (w.front) w.pivot.rotation.y = -this.steer; }
   }
 }

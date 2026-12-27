@@ -24,6 +24,8 @@ npm run map      # пересобрать public/minsk.json из data/minsk.osm.
 - Клавиши: `T` — день / закат / ночь, `G` — качество графики, `F` — обзор или езда.
 - Параметры адреса для проверки: `?drive`, `?time=night`, `?q=high`, `?x=&z=&h=&view=`.
 
+- `public/models/car-concept/CarConcept.glb` — модель машины «Car Concept», © 2024 Darmstadt Graphics Group GmbH, автор Eric Chadwick, лицензия CC BY 4.0 (из набора glTF Sample Assets от Khronos). Указание автора обязательно; номерной знак с логотипами Khronos в игре скрыт.
+
 Панорамы и 3D-карты Яндекса и Google используются только как образец для глаз: их снимки и модели в проект не копируются.
 
 ## Разделение работы между сессиями
@@ -32,9 +34,12 @@ npm run map      # пересобрать public/minsk.json из data/minsk.osm.
 
 **Сессия «Здания»** — точные модели домов по фотографиям:
 - `src/passport.ts` — сборка здания по паспорту;
+- `src/passportLook.ts` — материалы этих домов: штукатурка с подтёками, гранит, стёкла, мягкие тени;
 - `src/passports/<id здания в OSM>.json` — один файл на здание;
 - `docs/` — сравнения «фото / модель».
 - рельеф местности: `src/terrain.ts`, `public/terrain.json`, `tools/build-terrain.mjs`.
+
+**Рельеф.** Город строится на плоскости y = 0, затем `drape()` один раз поднимает всю сцену на высоту земли. Что создаётся позже или движется, само прибавляет `groundAt(x, z)`. Правила и столкновения остаются двумерными. Пересборка: `node tools/build-terrain.mjs` (нужен интернет). Высоты: AWS Terrain Tiles (Mapzen), [источники и авторство](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 
 Новое здание — это новый JSON в `src/passports/`. Он подхватывается сам, остальные файлы трогать не нужно. Дом без паспорта получает типовой фасад из `src/facade.ts`.
 
