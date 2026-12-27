@@ -10,7 +10,7 @@ import type { CityMap, V2 } from './types';
 const CENTRE: V2 = [-245, 250], RADIUS = 175;
 export const inQuarter = (p: V2) => Math.hypot(p[0] - CENTRE[0], p[1] - CENTRE[1]) < RADIUS;
 export type TreeKind = 'linden' | 'sapling' | 'spruce';
-export interface Plant { p: V2; kind: TreeKind; /** угол улицы: дерево стоит в клумбе, вытянутой вдоль неё */ bed?: number }
+export interface Plant { p: V2; kind: TreeKind; /** угол улицы: дерево стоит в клумбе, вытянутой вдоль неё */ bed?: number; /** множитель размера */ scale?: number }
 
 type G = THREE.BufferGeometry;
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), UP = v3(0, 1, 0);
@@ -203,8 +203,8 @@ export function plantTrees(scene: THREE.Scene, plants: Plant[]) {
   plants.forEach((t) => { const k = `${t.kind}:${Math.floor(hash(t.p[0] * 3.7 + t.p[1]) * models[t.kind].length)}`; groups.set(k, [...(groups.get(k) ?? []), t]); });
   for (const [key, list] of groups) {
     const [kind, i] = key.split(':') as [TreeKind, string], g = models[kind][+i], wood = new THREE.InstancedMesh(g.wood, barkMat, list.length), leaf = new THREE.InstancedMesh(g.leaf, kind === 'spruce' ? conifer : broad, list.length);
-    list.forEach(({ p }, n) => {
-      const h = hash(p[0] * 1.9 + p[1] * 5.3), s = kind === 'sapling' ? 0.85 + h * 0.4 : 0.8 + h * 0.45; m.compose(v3(p[0], 0, p[1]), q.setFromAxisAngle(UP, h * 40), v3(s, s * (0.92 + hash(h * 99) * 0.2), s)); wood.setMatrixAt(n, m); leaf.setMatrixAt(n, m);
+    list.forEach(({ p, scale = 1 }, n) => {
+      const h = hash(p[0] * 1.9 + p[1] * 5.3), s = scale * (kind === 'sapling' ? 0.85 + h * 0.4 : 0.8 + h * 0.45); m.compose(v3(p[0], 0, p[1]), q.setFromAxisAngle(UP, h * 40), v3(s, s * (0.92 + hash(h * 99) * 0.2), s)); wood.setMatrixAt(n, m); leaf.setMatrixAt(n, m);
       leaf.setColorAt(n, kind === 'spruce' ? c.setHSL(0.31 + h * 0.05, 0.24, 0.2 + h * 0.05) : c.setHSL(0.21 + h * 0.05, 0.42, 0.24 + hash(h * 7) * 0.08));
     });
     wood.castShadow = leaf.castShadow = wood.receiveShadow = leaf.receiveShadow = true; scene.add(wood, leaf);

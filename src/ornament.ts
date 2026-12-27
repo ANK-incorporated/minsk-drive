@@ -22,9 +22,9 @@ export function lathe(m: Mesher, [x, , z]: P3, y: number, prof: V2[], n: number,
 export const pinnacle = (m: Mesher, p: P3, y: number, c: THREE.Color) => lathe(m, p, y, [[0.42, 0], [0.42, 0.5], [0.28, 0.56], [0.15, 0.85], [0.35, 1.3], [0.3, 1.6], [0.12, 1.95], [0.18, 2.1], [0.07, 2.35], [0.11, 2.55], [0.02, 3]], 8, c);
 const BODY: V2[] = [[0.17, 0], [0.18, 0.08], [0.13, 0.42], [0.12, 0.55], [0.16, 0.74], [0.13, 0.82], [0.045, 0.84], [0.05, 0.87], [0.075, 0.92], [0.06, 0.98], [0.01, 1]];
 /** Фигура в плаще; lean — рука, поднятая в сторону. */
-function figure(e: Edge, s: number, o: number, y: number, h: number, c: THREE.Color, lean = 0) {
-  lathe(parts.wall, e.pt(s, 0, o), y, BODY, 9, c, h);
-  if (lean) { const a = Math.sign(lean); quad(parts.wall, [e.pt(s + a * 0.1 * h, y + 0.72 * h, o + 0.02), e.pt(s + a * 0.12 * h, y + 0.8 * h, o + 0.02), e.pt(s + a * 0.3 * h, y + (0.8 + lean * a * 0.2) * h, o + 0.05), e.pt(s + a * 0.29 * h, y + (0.73 + lean * a * 0.2) * h, o + 0.05)], [e.n[0], 0, e.n[1]], c, UNIT); }
+export function figure(e: Edge, s: number, o: number, y: number, h: number, c: THREE.Color, lean = 0, m = parts.wall) {
+  lathe(m, e.pt(s, 0, o), y, BODY, 9, c, h);
+  if (lean) { const a = Math.sign(lean); quad(m, [e.pt(s + a * 0.1 * h, y + 0.72 * h, o + 0.02), e.pt(s + a * 0.12 * h, y + 0.8 * h, o + 0.02), e.pt(s + a * 0.3 * h, y + (0.8 + lean * a * 0.2) * h, o + 0.05), e.pt(s + a * 0.29 * h, y + (0.73 + lean * a * 0.2) * h, o + 0.05)], [e.n[0], 0, e.n[1]], c, UNIT); }
 }
 /** Коринфская колонна: база, ствол с сужением, капитель с двумя рядами листьев. */
 function column(e: Edge, s: number, o: number, y: number, H: number, r: number, c: THREE.Color) {

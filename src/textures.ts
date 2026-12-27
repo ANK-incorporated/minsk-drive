@@ -149,3 +149,15 @@ export const pavers = (angle: number) => {
   });
   t.repeat.setScalar(1 / 1.6); t.rotation = angle; return t;
 };
+/** Гранитное мощение площади: плитка 12 м — серые плиты по метру и розовые прямоугольники. UV — метры. */
+export const plaza = (angle: number) => {
+  const t = canvas(1024, 1024, (c) => {
+    const n = 12, s = 1024 / n;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const h = Math.sin(j * 71.3 + i * 37.9) * 43758.5, k = (h - Math.floor(h)) * 22, pink = i % 6 > 0 && j % 6 > 1, [r, g, b] = pink ? [142, 108, 97] : [142, 139, 132];
+      c.fillStyle = `rgb(${r + k},${g + k},${b + k})`; c.fillRect(i * s, j * s, s, s); c.fillStyle = '#0003'; c.fillRect(i * s, j * s, s, 1.5); c.fillRect(i * s, j * s, 1.5, s);
+    }
+    grain(c, 1024, 1024, 14);
+  });
+  t.repeat.setScalar(1 / 12); t.rotation = angle; return t;
+};

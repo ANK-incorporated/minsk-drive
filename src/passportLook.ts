@@ -5,7 +5,7 @@ import { pbr } from './textures';
 import type { V2 } from './types';
 
 /** Материалы домов с паспортом: штукатурка с подтёками, гранит, кровля, стёкла и мягкие тени. */
-export const parts = { wall: new Mesher(), granite: new Mesher(), roof: new Mesher(), glass: new Mesher(), lit: new Mesher(), shade: new Mesher(), lawn: new Mesher(), sign: new Mesher() };
+export const parts = { wall: new Mesher(), granite: new Mesher(), roof: new Mesher(), glass: new Mesher(), lit: new Mesher(), shade: new Mesher(), lawn: new Mesher(), sign: new Mesher(), neon: new Mesher() };
 const WHITE = new THREE.Color('#ffffff');
 
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, srgb = true) {
@@ -69,8 +69,17 @@ const labelMap = () => canvas(2048, 1024, (c) => {
   labels.forEach((t, k) => [...t].forEach((ch, i) => { const x = ((i + 0.5) / t.length) * 2048, y = (k + 0.54) * 128; c.fillStyle = '#5d5138'; c.fillText(ch, x + 4, y + 4); c.fillStyle = '#efe6cd'; c.fillText(ch, x, y); }));
 });
 
+// ---------- Объёмные буквы на крыше: по букве на клетку, ночью светятся ----------
+const glyphs: string[] = [], GRID = 6;
+export function glyph(e: Edge, s: number, y: number, o: number, size: number, ch: string) {
+  let k = glyphs.indexOf(ch); if (k < 0) k = glyphs.push(ch) - 1; if (k >= GRID * GRID) throw new Error('Слишком много разных букв');
+  const u = (k % GRID) / GRID, v = 1 - Math.floor(k / GRID) / GRID, d = 1 / GRID, w = size / 2;
+  quad(parts.neon, [e.pt(s - w, y, o), e.pt(s + w, y, o), e.pt(s + w, y + size, o), e.pt(s - w, y + size, o)], [e.n[0], 0, e.n[1]], WHITE, [[u + d, v - d], [u, v - d], [u, v], [u + d, v]]);
+}
+const glyphMap = () => canvas(768, 768, (c) => { c.font = '900 118px "Arial Black", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#d3202a'; c.strokeStyle = '#d3202a'; c.lineWidth = 5; glyphs.forEach((g, k) => { const x = (k % GRID) * 128 + 64, y = Math.floor(k / GRID) * 128 + 68; c.fillText(g, x, y, 112); c.strokeText(g, x, y, 112); }); });
+
 /** Неровный тон: крупные пятна и вертикальные потёки, чтобы стена не выглядела пластиковой. */
-function weathered(m: THREE.MeshStandardMaterial, amount: number) {
+export function weathered(m: THREE.MeshStandardMaterial, amount: number) {
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz; vWn = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -84,7 +93,7 @@ float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return m
   };
   return m;
 }
-const granite = () => tiled(canvas(512, 512, (c) => { // плитка 3 м: ряды по 0,6 м
+export const granite = () => tiled(canvas(512, 512, (c) => { // плитка 3 м: ряды по 0,6 м
   c.fillStyle = '#e8e4e0'; c.fillRect(0, 0, 512, 512);
   for (let r = 0; r < 5; r++) for (let i = 0; i < 3; i++) { const v = 218 + hash(r * 7 + i) * 18; c.fillStyle = `rgb(${v},${v - 3},${v - 6})`; const x = i * 171 + (r % 2) * 85; for (const q of [x, x - 512]) c.fillRect(q, r * 102.4, 169, 100.5); }
   const d = c.getImageData(0, 0, 512, 512); for (let i = 0; i < d.data.length; i += 4) { const n = (hash(i * 0.37) - 0.5) * 46; for (let k = 0; k < 3; k++) d.data[i + k] += n; } c.putImageData(d, 0, 0);
@@ -103,6 +112,7 @@ export function finish(scene: THREE.Scene, plaster: { normalMap: THREE.Texture; 
   add(parts.glass, new THREE.MeshStandardMaterial(glass));
   const lit = new THREE.MeshStandardMaterial({ ...glass, emissive: 0xffd09a, emissiveMap: atlas(true), emissiveIntensity: 0 }); add(parts.lit, lit);
   add(parts.sign, new THREE.MeshStandardMaterial({ map: labelMap(), alphaTest: 0.4, roughness: 0.9 }), false);
+  const letters = glyphMap(), neon = new THREE.MeshStandardMaterial({ map: letters, emissiveMap: letters, emissive: 0xffffff, emissiveIntensity: 0.25, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }); add(parts.neon, neon);
   const sh = add(parts.shade, new THREE.MeshBasicMaterial({ map: shadeMap(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false); sh.renderOrder = 1;
-  return (k: number) => { lit.emissiveIntensity = k * 1.4; };
+  return (k: number) => { lit.emissiveIntensity = k * 1.4; neon.emissiveIntensity = 0.25 + k * 2.2; };
 }

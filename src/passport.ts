@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Edge, quad } from './facade';
 import { Mesher, offsetRing, sameShape } from './geom';
 import { block, buildTemple, pinnacle, templeOutline, templeWalls, type Temple } from './ornament';
-import { finish, pane, parts, shade } from './passportLook';
+import { finish, glyph, pane, parts, shade } from './passportLook';
 import type { Plant, TreeKind } from './street';
 import { pbr } from './textures';
 import type { V2 } from './types';
@@ -29,6 +29,7 @@ export interface Passport {
   plants?: { kind: TreeKind; edge: number; at: V2[] }[];
   /** здание-храм с колоннадами; части OSM, которые этот паспорт заменяет */ temple?: Temple; covers?: number[];
   /** балюстрада по краю крыши и каменные шпили на ней */ rail?: number[]; pinnacles?: [edge: number, s: number][];
+  /** буквы на крыше вдоль нескольких стен подряд */ letters?: { text: string; edges: number[]; size: number }[];
   stairs?: { edge: number; landing: number; run: number; from: number; to: number };
   tower?: Tower | Tower[];
 }
@@ -255,6 +256,10 @@ export function buildPassport(outer: V2[], p: Passport, seed: number, ground: Gr
     const e = edge(i), c = new THREE.Color(p.colors.trim), n = Math.max(1, Math.round(e.len / 4.2)), step = e.len / n;
     for (let k = 0; k <= n; k++) block(e, parts.wall, Math.max(0, k * step - 0.32), Math.min(e.len, k * step + 0.32), top, top + 1.15, -0.45, 0.2, c);
     for (let k = 0; k < n; k++) balustrade(e, parts.wall, k * step + 0.32, (k + 1) * step - 0.32, top, 0, c, 0.42);
+  }
+  for (const { text, edges, size } of p.letters ?? []) { // снаружи начало стены справа, поэтому идём с конца
+    const E = edges.map(edge), all = E.reduce((s, e) => s + e.len, 0);
+    [...text].forEach((ch, k) => { if (ch === ' ') return; let s = all * (1 - (k + 1) / (text.length + 1)), i = 0; while (s > E[i].len && i < E.length - 1) s -= E[i++].len; const c = new THREE.Color('#6b6660'); glyph(E[i], s, top + 1.5, -0.7, size, ch); for (const d of [-0.5, 0.5]) block(E[i], parts.wall, s + d - 0.04, s + d + 0.04, top, top + 1.5 + size * 0.6, -0.86, -0.78, c); });
   }
   for (const [i, s] of p.pinnacles ?? []) { const e = edge(i); pinnacle(parts.wall, e.pt(s < 0 ? e.len + s : s, 0, -0.12), top + 1.15, new THREE.Color(p.colors.trim)); }
   for (const [i, s, o] of p.pillars ?? []) {

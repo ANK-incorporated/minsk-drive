@@ -5,6 +5,7 @@ import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
 import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportOutline, passportPlants, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
+import { buildVictory, victoryBeds, victoryIsland, victoryPlants, victoryWalls } from './victory';
 import { StreetKit, avenuePlants, inQuarter, lampKinds, lampPaint, plantTrees, type Plant } from './street';
 import * as tex from './textures';
 import type { Area, Building, CityMap, Road, V2 } from './types';
@@ -30,7 +31,8 @@ export function buildCity(map: CityMap, scene: THREE.Scene): City {
   buildGround(map, scene, roads);
   buildBuildings(map, scene, walls);
   buildProps(map, scene, roads);
-  buildVictory(map.victory, scene);
+  nightHooks.push(buildVictory(map, scene));
+  for (const r of victoryWalls(map)) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }, 3));
   return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)) };
 }
 
@@ -58,6 +60,12 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const brick = new Mesher(), avenue = map.roads.filter((r) => r.cls >= 4 && /Независимости|Незалежнасці/.test(r.name));
   for (const r of avenue) brick.ribbon(r.pts, r.width + 7, 0, C('#d8cbb8')); for (const r of avenue) brick.ribbon(r.pts, r.width + 3, 0, C('#b9776a')); for (const r of avenue) brick.ribbon(r.pts, r.width + 1.6, 0, C('#d8cbb8'));
   if (avenue.length) { const [dx, dz] = avenue.flatMap((r) => r.pts.slice(1).map((p, i) => [p[0] - r.pts[i][0], p[1] - r.pts[i][1]])).reduce((x, y) => (Math.hypot(...y) > Math.hypot(...x) ? y : x)); layer(brick, null, 0.9).map = tex.pavers(Math.atan2(dz, dx)); }
+  // Островок площади Победы: гранитные плиты, газоны, цветники
+  const island = victoryIsland(map);
+  if (island.length) {
+    const plaza = new Mesher(), beds = new Mesher(); plaza.flat(island, [], 0, C('#ffffff')); layer(plaza, null, 0.55).map = tex.plaza(0.694);
+    for (const b of victoryBeds(map)) beds.flat(b.pts, [], 0, C(b.color)); layer(beds, tex.pbr('grass', 0.3), 1, 1.5);
+  }
   const curb = new Mesher(); for (const r of map.roads) if (r.cls >= 1) curb.ribbon(r.pts, r.width + 0.6, 0, C('#8f8d88')); layer(curb, null);
   const road = new Mesher(), asphalt = C('#4d4f53');
   for (const r of map.roads) road.ribbon(r.pts, r.width, 0, asphalt);
@@ -257,11 +265,12 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
 
 // ---------- Деревья, фонари, знаки ----------
 function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
+  const island = victoryIsland(map);
   const onRoad = (x: number, z: number, pad: number) => roads.near(x, z).some((s) => s.dist < s.o.width / 2 + pad);
   const boxes = map.buildings.map((b) => { const xs = b.outer.map((p) => p[0]), zs = b.outer.map((p) => p[1]); return { b, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; });
   const water = map.areas.filter((a) => a.kind === 'water');
-  const blocked = (x: number, z: number) => onRoad(x, z, 1.5) || Math.hypot(x - map.victory[0], z - map.victory[1]) < 22 || water.some((a) => inRing(x, z, a.outer)) || boxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
-  const spots: V2[] = map.trees.filter((t) => !onRoad(t[0], t[1], 0.3));
+  const blocked = (x: number, z: number) => onRoad(x, z, 1.5) || inRing(x, z, island) || water.some((a) => inRing(x, z, a.outer)) || boxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+  const spots: V2[] = map.trees.filter((t) => !onRoad(t[0], t[1], 0.3) && !inRing(t[0], t[1], island));
   const plants: Plant[] = map.buildings.flatMap((b) => { const p = passports.get(b.id); return p ? passportPlants(b.outer, p) : []; });
   // Деревья в парках: в OSM отмечен только контур зелени, поэтому расставляем их случайно, но всегда одинаково
   const scatter = (a: Area, step: number) => {
@@ -332,7 +341,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const placeLamps = (g: THREE.BufferGeometry, mat: THREE.Material, list: typeof lamps) => { const o = new THREE.InstancedMesh(g, mat, list.length); list.forEach((l, i) => o.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one))); scene.add(o); return o; };
   for (const e of lampSets) placeLamps(e.g.post, paint, e.list).castShadow = true;
   const free = (x: number, z: number) => !onRoad(x, z, 0.9) && !boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1);
-  plants.push(...avenuePlants(map, lamps.map((l) => l.p), free)); plantTrees(scene, plants);
+  plants.push(...victoryPlants(map), ...avenuePlants(map, lamps.map((l) => l.p), free)); plantTrees(scene, plants);
   // Плафоны и пятна света под фонарями: включаются в сумерках
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xe4e4dc }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
   for (const e of lampSets) placeLamps(e.g.bulb, bulbMat, e.list);
@@ -409,19 +418,4 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 3.7, 6).translate(0, 1.85, 0), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 }), poles.length);
   poles.forEach((p, i) => post.setMatrixAt(i, m.makeTranslation(p.x, 0, p.z))); post.castShadow = true; scene.add(post);
   if (import.meta.env.DEV) console.info('Знаков:', placed.length);
-}
-
-// ---------- Монумент Победы: собран вручную (обелиск 38 м) ----------
-function buildVictory([x, z]: V2, scene: THREE.Scene) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = Math.PI / 4;
-  const granite = new THREE.MeshStandardMaterial({ color: 0x8b8782, roughness: 0.55 }), dark = new THREE.MeshStandardMaterial({ color: 0x4e4a48, roughness: 0.5 }), bronze = new THREE.MeshStandardMaterial({ color: 0x6b5636, metalness: 0.6, roughness: 0.5 }), gold = new THREE.MeshStandardMaterial({ color: 0xd9a52e, metalness: 0.7, roughness: 0.3 }), red = new THREE.MeshStandardMaterial({ color: 0xb01220, emissive: 0x500008 });
-  const box = (w: number, h: number, y: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), m); o.position.y = y + h / 2; o.castShadow = o.receiveShadow = true; g.add(o); };
-  box(15, 0.4, 0, granite); box(12, 0.4, 0.4, granite); box(9, 0.4, 0.8, granite); box(6.4, 1, 1.2, dark); box(5.4, 4, 2.2, granite); box(6, 0.5, 6.2, dark); box(4.2, 1.2, 6.7, granite);
-  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.6, 0.3), bronze); r.position.set(Math.sin((i * Math.PI) / 2) * 2.75, 4.3, Math.cos((i * Math.PI) / 2) * 2.75); r.rotation.y = (i * Math.PI) / 2; g.add(r); }
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.95, 25.5, 4).rotateY(Math.PI / 4), granite); shaft.position.y = 7.9 + 12.75; shaft.castShadow = true;
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 1.3, 1.6, 4).rotateY(Math.PI / 4), dark); cap.position.y = 34.2; g.add(shaft, cap);
-  const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.62 : 1.5, a = (i * Math.PI) / 5; s[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); }
-  const star = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.2, bevelSegments: 1 }), red); star.position.set(0, 36.4, -0.15); star.rotation.y = -Math.PI / 4; g.add(star);
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.3, 8), new THREE.MeshBasicMaterial({ color: 0xff8a1e, toneMapped: false })); flame.position.set(6, 1.9, 6); const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.6, 0.8, 10), gold); bowl.position.set(6, 0.8, 6); g.add(flame, bowl);
-  scene.add(g);
 }
