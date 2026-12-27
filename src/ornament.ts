@@ -49,6 +49,18 @@ export function templeWalls(outer: V2[], t: Temple): V2[] {
   return [at(t.porch, t.inset), at(L - t.porch, t.inset), at(L - t.porch, W - t.inset), at(t.porch, W - t.inset)];
 }
 
+/** Ступени торца: высота каждой и её отступ от стены, пока лестница не дойдёт до земли. */
+function treads(e: Edge, H: number, ground: (x: number, z: number) => number) {
+  const out: { y: number; o: number }[] = [];
+  for (let k = 0, y = H - 0.155; k < 40; k++, y -= 0.155) { const o = 0.9 + k * 0.34, q = e.pt(e.len / 2, 0, o + 0.3); if (y < ground(q[0], q[2]) - 0.1) break; out.push({ y, o }); }
+  return out;
+}
+/** Контур для столкновений: стилобат вместе со ступенями. */
+export function templeOutline(outer: V2[], H: number, ground: (x: number, z: number) => number): V2[] {
+  const e = new Edge(outer[0], outer[1]), W = new Edge(outer[1], outer[2]).len, [near, far] = [3, 1].map((i) => { const t = treads(new Edge(outer[i], outer[(i + 1) % 4]), H, ground); return Math.max(2.6, t.length ? t[t.length - 1].o + 0.34 : 0); });
+  return ([[-near, 1], [e.len + far, 1], [e.len + far, -W - 1], [-near, -W - 1]] as V2[]).map(([s, o]) => { const q = e.pt(s, 0, o); return [q[0], q[2]]; });
+}
+
 export function buildTemple(outer: V2[], t: Temple, H: number, colors: Record<string, string>, ground: (x: number, z: number) => number) {
   const E = outer.map((a, i) => new Edge(a, outer[(i + 1) % 4])), w = parts.wall, col = (k: string) => new THREE.Color(colors[k]), trim = col('trim'), light = col('light'), stone = col('plinth'), tread = stone.clone().lerp(new THREE.Color('#ffffff'), 0.35), roof = col('roof'), statue = new THREE.Color('#eeebe2'), dark = new THREE.Color('#4b4334');
   const yA = H + t.height, yC = yA + t.entablature, OUT = 1, at = (e: Edge, s: number, o: number) => { const q = e.pt(s, 0, o); return ground(q[0], q[2]); };
@@ -57,7 +69,7 @@ export function buildTemple(outer: V2[], t: Temple, H: number, colors: Record<st
     // Стилобат и ступени по торцам
     e.box(parts.granite, -0.9, L + 0.9, low, H - 0.12, -1, 0.9, stone); block(e, parts.granite, -1, L + 1, H - 0.12, H, -t.porch - 0.5, 1, stone);
     if (end) {
-      let y = H; for (let k = 0; k < 40; k++) { const o = 0.9 + k * 0.34; y -= 0.155; if (y < at(e, L / 2, o + 0.3) - 0.1) break; e.box(parts.granite, 3, L - 3, low - 1, y, o, o + 0.34, stone); e.front(parts.granite, 3, L - 3, y - 0.05, y, o + 0.35, tread); e.cap(parts.granite, 3, L - 3, y + 0.004, o, o + 0.35, 1, tread); }
+      for (const { y, o } of treads(e, H, ground)) { e.box(parts.granite, 3, L - 3, low - 1, y, o, o + 0.34, stone); e.front(parts.granite, 3, L - 3, y - 0.05, y, o + 0.35, tread); e.cap(parts.granite, 3, L - 3, y + 0.004, o, o + 0.35, 1, tread); }
       for (const [a, b] of [[-0.9, 3], [L - 3, L + 0.9]]) block(e, parts.granite, a, b, low, H, 0.8, 2.6, stone);
       for (let k = 0; k < t.columns; k++) column(e, 1 + ((L - 2) * k) / (t.columns - 1), -1, H, t.height, 0.78, trim);
       e.cap(w, 0, L, yA + 0.5, -t.porch - 0.6, -1.5, -1, light); // потолок портика

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Edge, quad } from './facade';
 import { Mesher, offsetRing, sameShape } from './geom';
-import { block, buildTemple, pinnacle, templeWalls, type Temple } from './ornament';
+import { block, buildTemple, pinnacle, templeOutline, templeWalls, type Temple } from './ornament';
 import { finish, pane, parts, shade } from './passportLook';
 import type { Plant, TreeKind } from './street';
 import { pbr } from './textures';
@@ -43,6 +43,8 @@ export const passportMeshers = Object.values(parts);
 export const finishPassports = (scene: THREE.Scene) => finish(scene, pbr('plaster', 1, false));
 /** Концы стен главного фасада: по ним выбирается уровень пола. */
 export const passportFront = (outer: V2[], p: Passport) => Object.keys(p.edges).flatMap((i) => [outer[+i], outer[(+i + 1) % outer.length]]);
+/** Контур, в который упирается машина, если он шире стен. */
+export const passportOutline = (outer: V2[], p: Passport, ground: Ground) => (p.temple ? templeOutline(outer, p.plinth, ground) : []);
 /** Деревья у дома, отмеченные в паспорте. */
 export const passportPlants = (outer: V2[], p: Passport): Plant[] => (p.plants ?? []).flatMap(({ kind, edge, at }) => { const e = new Edge(outer[edge], outer[(edge + 1) % outer.length]); return at.map(([s, o]): Plant => { const q = e.pt(s, 0, o); return { p: [q[0], q[2]], kind }; }); });
 const METAL = new THREE.Color('#8d9194'), REVEAL = 0.2;

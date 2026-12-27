@@ -3,7 +3,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { detailAsphalt } from './asphalt';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
-import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportPlants, passports } from './passport';
+import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportOutline, passportPlants, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
 import { StreetKit, avenuePlants, inQuarter, lampKinds, lampPaint, plantTrees, type Plant } from './street';
 import * as tex from './textures';
@@ -200,7 +200,10 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
     const total = b.h - b.min;
     if (b.min < 2.5 && !isRoof && total > 0.6) for (const r of rings) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], b, 3));
 
-    const passport = passports.get(b.id); if (passport) { buildPassport(b.outer, passport, seed * 1000, (x, z) => groundAt(x, z) - level); continue; }
+    const passport = passports.get(b.id); if (passport) {
+      const ground = (x: number, z: number) => groundAt(x, z) - level; buildPassport(b.outer, passport, seed * 1000, ground);
+      passportOutline(b.outer, passport, ground).forEach((p, i, r) => walls.add(p, r[(i + 1) % r.length], b, 3)); continue;
+    }
 
     // Форма крыши
     let roofH = 0, inset = 0;
