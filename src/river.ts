@@ -138,12 +138,37 @@ export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buil
   add(stone, new THREE.MeshStandardMaterial({ map: granite(), vertexColors: true, roughness: 0.85 }), true);
   add(iron, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), true);
   const time = { value: 0 }, wave = ripples(), surface = new THREE.MeshStandardMaterial({ color: 0x3a4630, roughness: 0.08, normalMap: wave, envMapIntensity: 1.25 });
+  // Отражение берегов: сцена, снятая камерой, перевёрнутой относительно воды. Дорого, поэтому только у реки и не на низком качестве (там нет теней)
+  const mirror = { map: { value: null as THREE.Texture | null }, on: { value: 0 }, matrix: { value: new THREE.Matrix4() } }, target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, stencilBuffer: true }), eye = new THREE.PerspectiveCamera(), size = new THREE.Vector2(), shores = rings.flat(); let turn = 0, shown = false, light: THREE.DirectionalLight | undefined;
+  mirror.map.value = target.texture;
+  const reflect = (mesh: THREE.Mesh, renderer: THREE.WebGLRenderer, camera: THREE.Camera) => {
+    if (!(camera instanceof THREE.PerspectiveCamera) || camera === eye || camera.near > 0.5) { mirror.on.value = 0; return; } // зеркала машины и отражения на кузове обходятся небом
+    light ??= scene.children.find((o): o is THREE.DirectionalLight => o instanceof THREE.DirectionalLight); const { x, y, z } = camera.position, high = (light?.shadow.mapSize.x ?? 0) > 2048;
+    if (!light?.castShadow || y - WATER > 90 || !shores.some((p) => Math.hypot(p[0] - x, p[1] - z) < 230)) { mirror.on.value = 0; shown = false; return; }
+    const fresh = !shown; shown = true; mirror.on.value = 1; if (turn++ % 2 && !high && !fresh) return;
+    renderer.getDrawingBufferSize(size).multiplyScalar(high ? 0.6 : 0.4).floor(); if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
+    // Положение и оси камеры отражаются по высоте; третий столбец меняет знак, чтобы система осталась правой
+    const e = camera.matrixWorld.elements; eye.matrixAutoUpdate = false; eye.matrixWorldAutoUpdate = false; eye.matrixWorld.set(e[0], -e[4], e[8], e[12], -e[1], e[5], -e[9], 2 * WATER - e[13], e[2], -e[6], e[10], e[14], 0, 0, 0, 1); eye.matrixWorldInverse.copy(eye.matrixWorld).invert();
+    eye.position.set(x, 2 * WATER - y, z); eye.near = camera.near; eye.far = camera.far; eye.fov = camera.fov; eye.projectionMatrix.copy(camera.projectionMatrix); eye.layers.mask = camera.layers.mask;
+    mirror.matrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER).applyMatrix4(eye.matrixWorldInverse), k = new THREE.Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant), pe = eye.projectionMatrix.elements; // всё ниже воды отсекается наклонной ближней плоскостью
+    const q = new THREE.Vector4((Math.sign(k.x) + pe[8]) / pe[0], (Math.sign(k.y) + pe[9]) / pe[5], -1, (1 + pe[10]) / pe[14]); k.multiplyScalar(2 / k.dot(q)); pe[2] = k.x; pe[6] = k.y; pe[10] = k.z + 1; pe[14] = k.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
+    const was = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate; mesh.visible = false; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(target); renderer.state.buffers.depth.setMask(true); renderer.clear(); renderer.render(scene, eye);
+    renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = shadows; mesh.visible = true;
+  };
   surface.onBeforeCompile = (s) => { // две бегущие навстречу ряби; вдали волны сглаживаются
-    s.uniforms.uTime = time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFlow; uniform float uTime;')
+    s.uniforms.uTime = time; s.uniforms.uMirror = mirror.map; s.uniforms.uMirrorOn = mirror.on; s.uniforms.uMirrorMatrix = mirror.matrix;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFlow; varying vec4 vMirror; uniform mat4 uMirrorMatrix;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = position; vMirror = uMirrorMatrix * vec4(position, 1.0);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFlow; varying vec4 vMirror; uniform float uTime; uniform float uMirrorOn; uniform sampler2D uMirror;')
+      .replace('#include <opaque_fragment>', `if (uMirrorOn > 0.5) {
+        float facing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), rim = 0.04 + 0.86 * pow(1.0 - facing, 4.0);
+        vec3 shore = texture2D(uMirror, clamp(vMirror.xy / vMirror.w + flow * 0.16, 0.002, 0.998)).rgb;
+        outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * (1.0 - rim) + reflectedLight.directSpecular + shore * rim;
+      }
+      #include <opaque_fragment>`)
       .replace('#include <normal_fragment_maps>', `vec2 w1 = texture2D(normalMap, vFlow.xz / 3.6 + vec2(uTime * 0.018, uTime * 0.011)).xy, w2 = texture2D(normalMap, vFlow.zx / 8.5 - vec2(uTime * 0.007, uTime * 0.012)).xy;
       vec2 flow = (w1 + w2 - 1.0) * 0.11 / (1.0 + length(vViewPosition) * 0.012); normal = normalize((viewMatrix * vec4(flow.x, 1.0, flow.y, 0.0)).xyz);`);
   };
-  add(water, surface, false);
+  add(water, surface, false); const sheet = scene.children.at(-1) as THREE.Mesh; sheet.onBeforeRender = (renderer, _scene, camera) => reflect(sheet, renderer as THREE.WebGLRenderer, camera);
   return (t: number) => { time.value = t % 3600; };
 }

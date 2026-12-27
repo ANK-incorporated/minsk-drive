@@ -5,6 +5,7 @@ import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
 import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportColonnades, passportOutline, passportPlants, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
+import { buildPark, parkParts } from './park';
 import { buildRiver, carveRiver, riverStencil } from './river';
 import { buildVictory, victoryBeds, victoryIsland, victoryPlants, victoryWalls } from './victory';
 import { StreetKit, avenuePlants, inQuarter, lampKinds, lampPaint, plantTrees, type Plant } from './street';
@@ -33,7 +34,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   carveRiver(map); await stage('Дороги и разметка'); buildGround(map, scene, roads);
   await stage('Здания'); buildBuildings(map, scene, walls);
   await stage('Деревья, знаки, фонари'); buildProps(map, scene, roads);
-  const flow = buildRiver(map, scene, walls), victory = buildVictory(map, scene); nightHooks.push(victory.night);
+  const flow = buildRiver(map, scene, walls), victory = buildVictory(map, scene); nightHooks.push(victory.night, buildPark(map, scene, walls));
   for (const r of victoryWalls(map)) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }, 3));
   return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow(t); } };
 }
@@ -196,7 +197,7 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
   const fronts = new Map(map.buildings.flatMap((b) => { const p = passports.get(b.id); return p ? [[b.id, passportFront(b.outer, p)] as [number, V2[]]] : []; }));
   const levels = buildingLevels(map, fronts), lift = lifter([classic, modern, shop, plain, fm.wall, fm.rust, fm.glass, fm.lit, ...passportMeshers]), stone = C('#8d877e');
   for (const b of map.buildings) {
-    if (covered.has(b.id)) continue; const level = levels.get(b)!; lift(level);
+    if (covered.has(b.id) || parkParts(b.id)) continue; const level = levels.get(b)!; lift(level);
     if (b.min < 0.5 && b.kind !== 'roof' && !passports.has(b.id)) for (const r of [b.outer, ...b.holes]) r.forEach((p, i) => { // цоколь вниз по склону
       const q = r[(i + 1) % r.length], low = Math.min(groundAt(p[0], p[1]), groundAt(q[0], q[1])) - level - 0.6; plain.wall(p, q, low, p, q, 0, stone);
     });
