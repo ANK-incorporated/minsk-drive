@@ -1,7 +1,8 @@
 # Готовит модель BMW X1 2013 (Merc_TV, Sketchfab, CC BY 4.0) для игры:
 #   blender -b --python tools/blender/prepare-x1.py -- <исходный.glb> public/models/bmw-x1/x1.glb
 # Исходник слит по материалам, колёса не отделены. Скрипт вырезает четыре колеса по их месту,
-# ставит начало координат между осями на уровне дороги и сохраняет части с именами Body, WheelFL/FR/RL/RR.
+# и руль, ставит начало координат между осями на уровне дороги и сохраняет части с именами Body, WheelFL/FR/RL/RR, Steering.
+# Местная ось y руля направлена вдоль рулевой колонки к водителю: вокруг неё игра его вращает.
 import bpy, bmesh, sys, math, mathutils
 
 src, out = sys.argv[sys.argv.index('--') + 1:][:2]
@@ -26,9 +27,21 @@ GROUND, MID = Z - 0.335, (FRONT + REAR) / 2
 def in_wheel(face, side, y0):
     return all(0.6 < v.co.x * side < 0.905 and math.hypot(v.co.y - y0, v.co.z - Z) < R for v in face.verts)
 
-parts = {k: [] for k in WHEELS}
+# Руль: обод, спицы и ступица лежат в тонком наклонённом диске перед водителем (руль слева)
+SW_C, SW_N, SW_R = mathutils.Vector((0.36, -0.335, 0.25)), mathutils.Vector((0, 0.906, 0.423)), 0.2
+def in_steering(face, side, y0):
+    if face.material_index >= 0 and mat_name[0] not in ('Material_3', 'Material_1'): return False
+    for v in face.verts:
+        d = v.co - SW_C; ax = d.dot(SW_N)
+        if not (-0.05 < ax < 0.075) or (d - SW_N * ax).length > SW_R: return False
+    return True
+mat_name = ['']
+TESTS = dict({k: (in_wheel, v) for k, v in WHEELS.items()}, Steering=(in_steering, (0, 0)))
+
+parts = {k: [] for k in TESTS}
 for o in meshes:
-    for name, (side, y0) in WHEELS.items():
+    mat_name[0] = o.material_slots[0].material.name
+    for name, (in_wheel, (side, y0)) in TESTS.items():
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
         bpy.ops.object.mode_set(mode='EDIT'); bm = bmesh.from_edit_mesh(o.data); n = 0
         for f in bm.faces:
@@ -49,6 +62,7 @@ def join(objs, name):
     objs[0].name = name; objs[0].data.name = name; return objs[0]
 
 wheel_objs = set(o for l in parts.values() for o in l)
+assert parts['Steering'], 'руль не найден'
 body = join([o for o in bpy.context.scene.objects if o.type == 'MESH' and o not in wheel_objs], 'Body')
 shift = mathutils.Vector((0, -MID, -GROUND))
 body.data.transform(mathutils.Matrix.Translation(shift))
@@ -56,6 +70,10 @@ for name, (side, y0) in WHEELS.items():
     w = join(parts[name], name); c = mathutils.Vector((0.76 * side, y0, Z))
     w.data.transform(mathutils.Matrix.Translation(-c)); w.location = c + shift  # начало координат колеса — в его центре
     print('WHEEL', name, 'tris', sum(len(p.vertices) - 2 for p in w.data.polygons), 'at', [round(v, 3) for v in w.location])
+st = join(parts['Steering'], 'Steering'); X = mathutils.Vector((1, 0, 0))
+frame = mathutils.Matrix.Translation(SW_C) @ mathutils.Matrix((X, SW_N, X.cross(SW_N))).transposed().to_4x4()
+st.data.transform(frame.inverted()); st.matrix_world = mathutils.Matrix.Translation(shift) @ frame
+print('STEERING tris', sum(len(p.vertices) - 2 for p in st.data.polygons), 'at', [round(v, 3) for v in st.matrix_world.translation])
 print('BODY tris', sum(len(p.vertices) - 2 for p in body.data.polygons), 'materials', len(body.material_slots))
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_apply=True, export_yup=True, export_image_format='AUTO')
