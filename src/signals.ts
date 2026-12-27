@@ -12,9 +12,13 @@ export class Signals {
   private lens: THREE.InstancedMesh; private heads: Signal[] = [];
   /** onAsphalt сообщает, лежит ли точка на проезжей части: туда столбы не ставятся. */
   constructor(public list: Signal[], scene: THREE.Scene, onAsphalt: (x: number, z: number) => boolean = () => false) {
-    const dark: THREE.BufferGeometry[] = [], steel: THREE.BufferGeometry[] = [], lensAt: THREE.Matrix4[] = [];
-    // Секция: корпус, экран и козырьки над каждой линзой
-    const head = mergeGeometries([new THREE.BoxGeometry(0.44, 1.32, 0.3), new THREE.BoxGeometry(0.82, 1.72, 0.03).translate(0, 0, -0.14), ...ROWS.map((y) => new THREE.BoxGeometry(0.42, 0.04, 0.3).translate(0, y + 0.19, 0.28))]);
+    const dark: THREE.BufferGeometry[] = [], steel: THREE.BufferGeometry[] = [], white: THREE.BufferGeometry[] = [], lensAt: THREE.Matrix4[] = [];
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    // Светофор спереди: корпус, экран и козырьки над каждой линзой. Сзади: три отдельные секции с крышками и петлями
+    const head = mergeGeometries([box(0.44, 1.32, 0.26, 0, 0, 0.02), box(0.82, 1.72, 0.03, 0, 0, -0.1), ...ROWS.flatMap((y) => [
+      box(0.42, 0.04, 0.3, 0, y + 0.19, 0.28), box(0.38, 0.38, 0.1, 0, y, -0.165), box(0.3, 0.3, 0.04, 0, y, -0.23), box(0.03, 0.12, 0.05, 0.2, y, -0.17)])]);
+    // Белая кайма экрана со стороны водителя
+    const border = mergeGeometries([box(0.82, 0.05, 0.012, 0, 0.835, -0.08), box(0.82, 0.05, 0.012, 0, -0.835, -0.08), box(0.05, 1.72, 0.012, 0.385, 0, -0.08), box(0.05, 1.72, 0.012, -0.385, 0, -0.08)]);
     const up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
     for (const s of list) {
       const right: V2 = [-s.d[1], s.d[0]], h = s.w / 2 + 0.9, q = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-s.d[0], -s.d[1]));
@@ -31,17 +35,18 @@ export class Signals {
         // На широких дорогах — мачта с консолью и второй секцией над полосами
         const mast = s.w > 9 && k > 0, H = mast ? 6.6 : 4.1, reach = mast ? Math.min(s.w * (s.oneway ? 0.45 : 0.3), 7) + (k - h) : 0;
         steel.push(new THREE.CylinderGeometry(0.08, 0.11, H, 8).translate(0, H / 2, 0).applyMatrix4(m));
-        const spots: V2[] = [[0, 3.3]];
-        if (mast) { steel.push(new THREE.BoxGeometry(reach + 0.3, 0.12, 0.12).translate(-reach / 2, 6.45, 0).applyMatrix4(m)); spots.push([-reach, 5.7]); }
-        for (const [x, y] of spots) {
-          dark.push(head.clone().translate(x, y, 0.12).applyMatrix4(m));
-          for (const dy of ROWS) lensAt.push(new THREE.Matrix4().makeTranslation(x, y + dy, 0.28).premultiply(m));
+        const spots: [number, number, number][] = [[0, 3.3, 0.4]]; // x, высота, вынос вперёд от стойки
+        for (const y of [2.85, 3.75]) steel.push(box(0.07, 0.05, 0.34, 0, y, 0.17).applyMatrix4(m), box(0.2, 0.09, 0.06, 0, y, 0).applyMatrix4(m)); // кронштейны с хомутами
+        if (mast) { steel.push(new THREE.BoxGeometry(reach + 0.3, 0.12, 0.12).translate(-reach / 2, 6.45, 0).applyMatrix4(m)); spots.push([-reach, 5.7, 0.12]); steel.push(box(0.06, 0.2, 0.06, -reach, 6.38, 0).applyMatrix4(m), box(0.05, 0.05, 0.14, -reach, 6.3, 0.05).applyMatrix4(m)); }
+        for (const [x, y, z] of spots) {
+          dark.push(head.clone().translate(x, y, z).applyMatrix4(m)); white.push(border.clone().translate(x, y, z).applyMatrix4(m));
+          for (const dy of ROWS) lensAt.push(new THREE.Matrix4().makeTranslation(x, y + dy, z + 0.16).premultiply(m));
           this.heads.push(s);
         }
       }
     }
     const add = (g: THREE.BufferGeometry[], mat: THREE.Material) => { const mesh = new THREE.Mesh(mergeGeometries(g), mat); mesh.castShadow = true; scene.add(mesh); };
-    add(dark, new THREE.MeshStandardMaterial({ color: 0x15181b, roughness: 0.55 })); add(steel, new THREE.MeshStandardMaterial({ color: 0x8d9498, roughness: 0.45, metalness: 0.5 }));
+    add(dark, new THREE.MeshStandardMaterial({ color: 0x15181b, roughness: 0.55 })); add(steel, new THREE.MeshStandardMaterial({ color: 0x8d9498, roughness: 0.45, metalness: 0.5 })); add(white, new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.6 }));
     this.lens = new THREE.InstancedMesh(new THREE.CircleGeometry(0.16, 20), new THREE.MeshBasicMaterial({ toneMapped: false }), lensAt.length);
     lensAt.forEach((m, i) => this.lens.setMatrixAt(i, m)); scene.add(this.lens); this.update(0);
   }

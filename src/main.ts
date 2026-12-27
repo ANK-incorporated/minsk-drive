@@ -209,6 +209,6 @@ async function start() {
     reflect(dt);
     if (time === 'night' && quality !== 'low') composer.render(); else renderer.render(scene, camera);
   });
-  if (import.meta.env.DEV) Object.assign(window, { game: { camera, orbit, scene, car, map, signals, rules, step, keys, renderer, respawn } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { camera, orbit, scene, groundAt, car, map, signals, rules, step, keys, renderer, respawn } });
 }
 start().catch((e) => { console.error(e); $('#load').textContent = 'Не удалось загрузить карту. Обновите страницу.'; });

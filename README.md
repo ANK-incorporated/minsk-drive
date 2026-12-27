@@ -7,7 +7,11 @@ npm install
 npm run dev      # запуск
 npm run build    # проверка типов и сборка в dist/
 npm run map      # пересобрать public/minsk.json из data/minsk.osm.json
+npm run check    # правила и физика в браузере (нужен сервер на порту 5199)
+npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 ```
+
+Знания о проекте для новых сессий Claude — в `CLAUDE.md`; роли помощников — в `.claude/agents/` (`proverka` проверяет, `pdd` сверяет с ПДД РБ).
 
 - `data/query.overpassql` — запрос к Overpass API, которым получены данные;
 - `tools/build-map.mjs` — превращает OSM в карту игры (дороги, полосы, светофоры, здания);

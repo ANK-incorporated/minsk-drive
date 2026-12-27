@@ -1,0 +1,53 @@
+// Проверка правил и физики в настоящем браузере: npm run check
+// Проходит все светофоры на красный и на зелёный, превышение скорости, встречную полосу, столкновение со стеной.
+import { launch, open } from './browser.mjs';
+
+const browser = await launch(), page = await open(browser, '?drive&car=simple');
+const out = await page.evaluate(() => {
+  const { car, map, signals, rules, step, keys, renderer } = game; renderer.setAnimationLoop(null);
+  const out = {}, H = 1/120, toast = () => document.querySelector('#toast').textContent;
+  const run = (sec, f) => { for (let t = 0; t < sec; t += H) { f?.(); step(H); } };
+  const fresh = () => { rules.reset(); rules.count = 0; rules.quiet = {}; document.querySelector('#toast').textContent = ''; };
+  // Разгон до 60 и тормозной путь
+  const r = map.roads.filter(r => r.cls === 5 && r.oneway && !r.round).filter(r => r.pts.every(q => q[0] > map.bounds[0]+5 && q[0] < map.bounds[2]-5 && q[1] > map.bounds[1]+5 && q[1] < map.bounds[3]-5)).map(r => { let L = 0; for (let i = 1; i < r.pts.length; i++) L = Math.max(L, Math.hypot(r.pts[i][0]-r.pts[i-1][0], r.pts[i][1]-r.pts[i-1][1])); return { r, L }; }).sort((a, b) => b.L - a.L)[0];
+  let k = 1, bl = 0; r.r.pts.forEach((q, i) => { if (i) { const l = Math.hypot(q[0]-r.r.pts[i-1][0], q[1]-r.r.pts[i-1][1]); if (l > bl) { bl = l; k = i; } } });
+  const a = r.r.pts[k-1], c = r.r.pts[k], d = [(c[0]-a[0])/bl, (c[1]-a[1])/bl]; out.street = [r.r.name, r.L | 0];
+  car.place([a[0]+d[0]*5, a[1]+d[1]*5], d); fresh(); keys.add('KeyW'); let t = 0; while (car.v < 60/3.6 && t < 20) { step(H); t += H; } out.to60 = +t.toFixed(1); keys.clear();
+  const s0 = [car.x, car.z]; keys.add('KeyS'); while (car.v > 0.2) step(H); keys.clear(); out.brake60 = +Math.hypot(car.x-s0[0], car.z-s0[1]).toFixed(1); out.normalCount = rules.count;
+  // Поворот: направо должно увеличивать смещение вправо
+  car.place([a[0]+d[0]*20, a[1]+d[1]*20], d); car.v = 8; keys.add('KeyD'); run(0.7); keys.clear(); out.rightTurn = +((car.z-a[1])*d[0]-(car.x-a[0])*d[1]).toFixed(2);
+  car.place([a[0]+d[0]*bl*.3, a[1]+d[1]*bl*.3], d); fresh(); run(1.5, () => car.v = 24); out.speed = [rules.count, toast()];
+  car.place([a[0]+d[0]*bl*.6, a[1]+d[1]*bl*.6], [-d[0], -d[1]]); fresh(); run(1.5, () => car.v = 8); out.wrong = [rules.count, toast()];
+  // Каждый светофор: на красный — нарушение, на зелёный — нет
+  const res = { redOk: 0, greenOk: 0, bad: [] };
+  for (const s of map.signals) for (const want of ['red', 'green']) {
+    let g = 0; signals.time = 0; while (!(signals.state(s) === want) && g++ < 2000) signals.time += 0.1; signals.time += 0.3;
+    const o = s.oneway ? 0 : s.w / 4; car.place([s.p[0]-s.d[0]*10-s.d[1]*o, s.p[1]-s.d[1]*10+s.d[0]*o], s.d); fresh(); let red = 0;
+    const st = []; run(1.2, () => { car.v = 8; if (toast().includes('красный')) red = 1; });
+    if ((want === 'red') === !!red) res[want + 'Ok']++; else res.bad.push([want, s.p, toast()]);
+  }
+  out.signals = res; out.total = map.signals.length;
+  // Согласованность: в группе не горит зелёный обеим фазам сразу
+  let conflict = 0; for (let t = 0; t < 60; t += 0.5) { signals.time = t; const m = {}; for (const s of map.signals) if (['green','blink','yellow'].includes(signals.state(s))) (m[s.g] ??= new Set()).add(s.phase); conflict += Object.values(m).filter(x => x.size > 1).length; } out.conflict = conflict;
+  // Столкновение: в стену самого длинного здания
+  let best; for (const w of map.buildings) if (w.min === 0 && w.h > 10) w.outer.forEach((p, i) => { const q = w.outer[(i+1)%w.outer.length], l = Math.hypot(q[0]-p[0], q[1]-p[1]); if (!best || l > best.l) best = { p, q, l }; });
+  const dx = (best.q[0]-best.p[0])/best.l, dz = (best.q[1]-best.p[1])/best.l, m = [(best.p[0]+best.q[0])/2, (best.p[1]+best.q[1])/2];
+  car.place([m[0]+dz*12, m[1]-dx*12], [-dz, dx]); fresh(); run(2, () => { if (rules.count === 0 || !toast().includes('Столк')) car.v = 12; }); out.crash = [toast(), 'расстояние до стены', +((car.x-m[0])*dz-(car.z-m[1])*dx).toFixed(2)];
+  return out; });
+await browser.close();
+
+const fails = [];
+const want = (ok, text) => { console.log((ok ? '  ок   ' : '  СБОЙ ') + text); if (!ok) fails.push(text); };
+want(out.signals.redOk === out.total, `проезд на красный даёт нарушение: ${out.signals.redOk} из ${out.total} светофоров`);
+want(out.signals.greenOk === out.total, `проезд на зелёный не даёт нарушения: ${out.signals.greenOk} из ${out.total}`);
+want(out.conflict === 0, 'пересекающимся направлениям не горит зелёный одновременно');
+want(out.normalCount === 0, 'спокойная езда с разгоном и торможением не даёт нарушений');
+want(/Превышение/.test(out.speed[1]), 'превышение скорости замечено: ' + out.speed[1]);
+want(/встречной/.test(out.wrong[1]), 'движение по встречной полосе замечено');
+want(/Столкновение/.test(out.crash[0]), 'столкновение со зданием замечено');
+want(out.rightTurn > 0.3, 'руль вправо уводит машину вправо');
+want(out.to60 > 2 && out.to60 < 12, `разгон до 60 км/ч за ${out.to60} с`);
+want(out.brake60 > 5 && out.brake60 < 40, `тормозной путь с 60 км/ч: ${out.brake60} м`);
+want(page.problems.length === 0, 'нет ошибок страницы и шейдеров' + (page.problems.length ? ': ' + page.problems.join(' | ') : ''));
+console.log(fails.length ? `\nНе прошло: ${fails.length}` : '\nВсе проверки прошли');
+process.exit(fails.length ? 1 : 0);
