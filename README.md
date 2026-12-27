@@ -33,7 +33,8 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - Клавиши: `T` — день / закат / ночь, `G` — качество графики, `F` — обзор или езда.
 - Параметры адреса для проверки: `?drive`, `?time=night`, `?q=high`, `?x=&z=&h=&view=`.
 
-- `public/models/car-concept/CarConcept.glb` — модель машины «Car Concept», © 2024 Darmstadt Graphics Group GmbH, автор Eric Chadwick, лицензия CC BY 4.0 (из набора glTF Sample Assets от Khronos). Указание автора обязательно; номерной знак с логотипами Khronos в игре скрыт.
+- `public/models/bmw-x1/x1.glb` — машина по умолчанию: «BMW X1 2013», автор Merc_TV (Sketchfab, https://sketchfab.com/3d-models/bmw-x1-2013-302b32456b054dbdb5b72a08aca2bb80), лицензия CC BY 4.0. Изменена: колёса отделены скриптом `tools/blender/prepare-x1.py`, кузов перекрашен, эмблемы марки убраны.
+- `public/models/car-concept/CarConcept.glb` — запасная модель (`?car=concept`) «Car Concept», © 2024 Darmstadt Graphics Group GmbH, автор Eric Chadwick, лицензия CC BY 4.0 (из набора glTF Sample Assets от Khronos). Указание автора обязательно; номерной знак с логотипами Khronos в игре скрыт.
 
 Панорамы и 3D-карты Яндекса и Google используются только как образец для глаз: их снимки и модели в проект не копируются.
 
