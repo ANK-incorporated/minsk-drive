@@ -1,0 +1,57 @@
+{
+ "id": 155145676,
+ "name": "Билетные кассы цирка",
+ "sources": [
+  {
+   "file": "Главное здание госцирка 2014 - panoramio.jpg",
+   "author": "Валерий Дед",
+   "license": "CC BY 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:%D0%93%D0%BB%D0%B0%D0%B2%D0%BD%D0%BE%D0%B5_%D0%B7%D0%B4%D0%B0%D0%BD%D0%B8%D0%B5_%D0%B3%D0%BE%D1%81%D1%86%D0%B8%D1%80%D0%BA%D0%B0_2014_-_panoramio.jpg"
+  }
+ ],
+ "guessed": [
+  "весь фасад: на фото павильон виден издалека"
+ ],
+ "plinth": 0.4,
+ "floor": 4.6,
+ "cornice": 0.7,
+ "colors": {
+  "light": "#cfcab9",
+  "dark": "#b8b3a2",
+  "rust": "#cfcab9",
+  "plinth": "#8b8780",
+  "trim": "#dedacc",
+  "frame": "#4a4742",
+  "roof": "#8d9a92"
+ },
+ "faces": {
+  "side": {
+   "pitch": 3.0,
+   "parapet": 0.6,
+   "pilasters": {
+    "width": 0.55,
+    "out": 0.25,
+    "rows": 1,
+    "color": "trim"
+   },
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.9,
+      3.2,
+      0.3
+     ]
+    }
+   ]
+  }
+ },
+ "edges": {
+  "0": [
+   {
+    "part": 1,
+    "face": "side"
+   }
+  ]
+ }
+}

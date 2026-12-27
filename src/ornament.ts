@@ -13,6 +13,15 @@ export function block(e: Edge, m: Mesher, s0: number, s1: number, y0: number, y1
   e.box(m, s0, s1, y0, y1, o0, o1, c);
   quad(m, [e.pt(s0, y0, o0), e.pt(s1, y0, o0), e.pt(s1, y1, o0), e.pt(s0, y1, o0)], [-e.n[0], 0, -e.n[1]], c, [[s0 / 3, y0 / 3], [s1 / 3, y0 / 3], [s1 / 3, y1 / 3], [s0 / 3, y1 / 3]]);
 }
+/** Тонкий прямой прут между двумя точками. */
+export function bar(m: Mesher, a: P3, b: P3, r: number, c: THREE.Color) {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), x = new THREE.Vector3(0, 1, 0).cross(d);
+  if (x.lengthSq() < 1e-4) x.set(1, 0, 0); x.normalize(); const y = d.clone().cross(x);
+  for (const [n, t] of [[x, y], [y, x], [x.clone().negate(), y], [y.clone().negate(), x]]) {
+    const p = (q: P3, k: number): P3 => [q[0] + (n.x + t.x * k) * r, q[1] + (n.y + t.y * k) * r, q[2] + (n.z + t.z * k) * r];
+    quad(m, [p(a, -1), p(b, -1), p(b, 1), p(a, 1)], [n.x, n.y, n.z], c, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  }
+}
 /** Точёная деталь: профиль [радиус, высота] вокруг вертикальной оси. */
 export function lathe(m: Mesher, [x, , z]: P3, y: number, prof: V2[], n: number, c: THREE.Color, k = 1) {
   const q = (r: number, a: number): V2 => [x + Math.cos((a / n) * 6.28319) * r * k, z + Math.sin((a / n) * 6.28319) * r * k];
@@ -27,7 +36,7 @@ export function figure(e: Edge, s: number, o: number, y: number, h: number, c: T
   if (lean) { const a = Math.sign(lean); quad(m, [e.pt(s + a * 0.1 * h, y + 0.72 * h, o + 0.02), e.pt(s + a * 0.12 * h, y + 0.8 * h, o + 0.02), e.pt(s + a * 0.3 * h, y + (0.8 + lean * a * 0.2) * h, o + 0.05), e.pt(s + a * 0.29 * h, y + (0.73 + lean * a * 0.2) * h, o + 0.05)], [e.n[0], 0, e.n[1]], c, UNIT); }
 }
 /** Коринфская колонна: база, ствол с сужением, капитель с двумя рядами листьев. */
-function column(e: Edge, s: number, o: number, y: number, H: number, r: number, c: THREE.Color) {
+export function column(e: Edge, s: number, o: number, y: number, H: number, r: number, c: THREE.Color) {
   const m = parts.wall, p = e.pt(s, 0, o), t = H - r * 2.1;
   block(e, m, s - r * 1.35, s + r * 1.35, y, y + 0.22, o - r * 1.35, o + r * 1.35, c);
   lathe(m, p, y, [[r * 1.3, 0.22], [r * 1.32, 0.42], [r * 1.08, 0.5], [r * 1.16, 0.66], [r, 0.74], [r * 0.99, H * 0.35], [r * 0.85, t - 0.12], [r * 0.95, t - 0.06], [r * 0.95, t], [r * 0.8, t + 0.02], [r * 0.86, t + r * 1.2], [r * 1.2, H - 0.22]], 18, c);

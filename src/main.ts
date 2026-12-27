@@ -215,7 +215,7 @@ async function start() {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt;
     if (overview) { acc = 0; signals.update(dt); moveOverview(dt); }
     else { while (acc >= H) { step(H); acc -= H; } moveCamera(dt); hud(); drawMini(); }
-    reflect(dt);
+    reflect(dt); city.tick(now / 1000);
     if (time === 'night' && quality !== 'low') composer.render(); else renderer.render(scene, camera);
   });
   if (import.meta.env.DEV) Object.assign(window, { game: { camera, orbit, scene, groundAt, car, map, signals, rules, step, keys, renderer, respawn } });

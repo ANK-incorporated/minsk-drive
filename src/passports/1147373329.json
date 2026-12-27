@@ -1,0 +1,256 @@
+{
+ "id": 1147373329,
+ "name": "пр. Независимости, 32 — Белорусский государственный цирк",
+ "sources": [
+  {
+   "file": "Belarusian State Circus - panoramio.jpg",
+   "author": "Vlad Podvorny",
+   "license": "CC BY-SA 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Belarusian_State_Circus_-_panoramio.jpg"
+  },
+  {
+   "file": "Circus in Minsk.jpg",
+   "author": "Unomano",
+   "license": "CC BY-SA 4.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Circus_in_Minsk.jpg"
+  },
+  {
+   "file": "Главное здание госцирка 2014 - panoramio.jpg",
+   "author": "Валерий Дед",
+   "license": "CC BY 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:%D0%93%D0%BB%D0%B0%D0%B2%D0%BD%D0%BE%D0%B5_%D0%B7%D0%B4%D0%B0%D0%BD%D0%B8%D0%B5_%D0%B3%D0%BE%D1%81%D1%86%D0%B8%D1%80%D0%BA%D0%B0_2014_-_panoramio.jpg"
+  }
+ ],
+ "guessed": [
+  "задняя половина барабана и хозяйственный корпус",
+  "корона купола и скульптуры упрощены",
+  "высоты сняты с фото на глаз"
+ ],
+ "covers": [
+  1147365866,
+  1147365867,
+  1119109883,
+  1147621779,
+  1147371544,
+  1147371545,
+  1147371546,
+  1147371547,
+  1147371548,
+  1147371549,
+  1147371550,
+  1147371551,
+  1147371552,
+  1147371553,
+  1147869550,
+  1147869551,
+  1147869552,
+  1147869553,
+  1147869554,
+  1147869555,
+  1147869556,
+  1147869557,
+  1147869558,
+  654161090,
+  654161091,
+  654161092,
+  654161093,
+  654161094,
+  654161095,
+  654161096,
+  654161097,
+  654161098,
+  654161099,
+  654161100,
+  654161101,
+  654161102,
+  654161103,
+  654161104,
+  654161105,
+  654161106,
+  654161109
+ ],
+ "plinth": 1.0,
+ "floor": 3.4,
+ "cornice": 0.5,
+ "plainEaves": true,
+ "colors": {
+  "light": "#b9b09c",
+  "dark": "#b4ae9e",
+  "rust": "#b9b09c",
+  "plinth": "#77787a",
+  "trim": "#c9c1ae",
+  "frame": "#3c3631",
+  "roof": "#98a1a6",
+  "pipe": "#a9a9a4"
+ },
+ "rotunda": {
+  "centre": [
+   -45,
+   214.9
+  ],
+  "r": 28.5,
+  "front": 33.8,
+  "from": 169,
+  "to": 289,
+  "open": [
+   191.5,
+   267.8
+  ],
+  "columns": [
+   196.8,
+   262.5
+  ],
+  "count": 10,
+  "height": 10.3,
+  "entablature": 3.5,
+  "dome": {
+   "r": 23.5,
+   "rise": 9.2
+  },
+  "title": "БЕЛАРУСКІ ДЗЯРЖАЎНЫ ЦЫРК"
+ },
+ "faces": {
+  "side": {
+   "bays": 1,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.4,
+      2.0,
+      0.8
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.4,
+      2.3,
+      0.7
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.4,
+      1.5,
+      1.1
+     ]
+    }
+   ],
+   "pilasters": {
+    "width": 0.8,
+    "out": 0.25,
+    "rows": 3,
+    "color": "trim"
+   }
+  },
+  "porch": {
+   "bays": 1,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.5,
+      2.6,
+      0.05
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.5,
+      2.3,
+      0.6
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.5,
+      1.2,
+      1.4
+     ]
+    }
+   ],
+   "pilasters": {
+    "width": 0.9,
+    "out": 0.3,
+    "rows": 3,
+    "color": "trim"
+   }
+  },
+  "pylon": {
+   "bays": 1,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.3,
+      2.6,
+      0.05
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.9,
+      2.3,
+      0.6
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.9,
+      1.6,
+      1.1
+     ]
+    }
+   ],
+   "pilasters": {
+    "width": 1.3,
+    "out": 0.3,
+    "rows": 3,
+    "color": "trim"
+   }
+  },
+  "return": {
+   "bays": 1,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.2,
+      2.0,
+      0.7
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.2,
+      2.2,
+      0.7
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.2,
+      1.3,
+      1.2
+     ]
+    }
+   ]
+  }
+ },
+ "edges": {
+  "20": [
+   {
+    "part": 1,
+    "face": "side"
+   }
+  ]
+ }
+}

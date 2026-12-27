@@ -30,7 +30,7 @@ export const victoryPlants = (map: CityMap): Plant[] => ([[-19, 20], [-21.5, 24]
 /** Во что упирается машина: ступени обелиска и гранитные стенки. */
 export const victoryWalls = (map: CityMap): V2[][] => [[-9.2, 9.2, -9.2, 9.2], [-19.5, -10.6, -2, 0.4], [10.6, 19.5, -2, 0.4], [-13.5, -9.5, 24.5, 32], [9.5, 13.5, 24.5, 32]].map(([a, b, c, d]) => [[a, c], [b, c], [b, d], [a, d]].map(([x, z]) => world(map, x, z)));
 
-/** Собирает монумент; возвращает переключатель подсветки. */
+/** Собирает монумент; возвращает переключатель подсветки и движение огня. */
 export function buildVictory(map: CityMap, scene: THREE.Scene) {
   const g = new THREE.Group(); g.position.set(map.victory[0], 0, map.victory[1]); g.rotation.y = ANGLE;
   const st = new Mesher(), br = new Mesher(), gold = new Mesher(), red = new Mesher(), C = (c: string) => new THREE.Color(c);
@@ -104,13 +104,15 @@ export function buildVictory(map: CityMap, scene: THREE.Scene) {
   const slabs = granite(), stone = weathered(std({ map: slabs, roughness: 0.5, emissive: 0xffc98a, emissiveMap: slabs, emissiveIntensity: 0 }), 0.2), relief = std({ roughness: 0.5, metalness: 0.45, emissive: 0xb87a3c, emissiveIntensity: 0 }); const base = stone.onBeforeCompile;
   stone.onBeforeCompile = (s, r) => { base.call(stone, s, r); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb * 3.0;'); }; // тёмный камень светится слабее
   stone.customProgramCacheKey = () => 'victory-stone'; add(st, stone); add(br, relief);
+  relief.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb * (2.0 + 6.0 * max(0.0, -normal.y + 0.2));'); }; relief.customProgramCacheKey = () => 'victory-relief'; // свет снизу лепит фигуры
   const shine = std({ roughness: 0.28, metalness: 0.75, emissive: 0x6b4a10, emissiveIntensity: 0.25 }), ruby = std({ roughness: 0.25, emissive: 0x9c0a18, emissiveIntensity: 0.35, side: THREE.DoubleSide }); shine.side = THREE.DoubleSide; add(gold, shine); add(red, ruby);
   // Пламя: несколько языков с прозрачностью к краям
   const el = document.createElement('canvas'); el.width = 64; el.height = 128; const c = el.getContext('2d')!;
   for (const [col, k] of [['#ff5a0a', 1], ['#ffa726', 0.72], ['#fff2b0', 0.4]] as const) { c.filter = 'blur(3px)'; c.fillStyle = col; c.beginPath(); c.moveTo(32, 128 - 118 * k); c.bezierCurveTo(32 + 14 * k, 128 - 70 * k, 32 + 30 * k, 128 - 40 * k, 32 + 12 * k, 126); c.lineTo(32 - 12 * k, 126); c.bezierCurveTo(32 - 30 * k, 128 - 40 * k, 32 - 8 * k, 128 - 60 * k, 32, 128 - 118 * k); c.fill(); }
   const fire = new THREE.CanvasTexture(el); fire.colorSpace = THREE.SRGBColorSpace; const fm = new THREE.MeshBasicMaterial({ map: fire, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-  for (let k = 0; k < 3; k++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.6 + k * 0.12).translate(0, 0.75, 0), fm); o.position.set(cx, 0.55, cz); o.rotation.y = (k * Math.PI) / 3; g.add(o); }
+  const tongues: THREE.Mesh[] = []; for (let k = 0; k < 3; k++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.6 + k * 0.12).translate(0, 0.75, 0), fm); o.position.set(cx, 0.55, cz); o.rotation.y = (k * Math.PI) / 3; g.add(o); tongues.push(o); }
   scene.add(g);
   // Ночью монумент освещён снизу: камень и бронза слегка светятся тёплым
-  return (k: number) => { stone.emissiveIntensity = k * 0.3; relief.emissiveIntensity = k * 0.16; ruby.emissiveIntensity = 0.35 + k * 1.5; shine.emissiveIntensity = 0.25 + k; };
+  const tick = (t: number) => tongues.forEach((o, k) => { const a = Math.sin(t * 9 + k * 2.1) * 0.5 + Math.sin(t * 17.3 + k) * 0.3; o.scale.set(1 - a * 0.12, 1 + a * 0.2, 1); o.rotation.z = Math.sin(t * 5.3 + k * 1.7) * 0.09; o.rotation.y = (k * Math.PI) / 3 + t * 0.4; });
+  return { tick, night: (k: number) => { stone.emissiveIntensity = k * 0.3; relief.emissiveIntensity = k * 0.9; ruby.emissiveIntensity = 0.35 + k * 1.5; shine.emissiveIntensity = 0.25 + k; } };
 }

@@ -21,6 +21,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `docs/kvartal-27.jpg` — фото (слева) и модель (справа) домов 29, 26 и 24; внизу — та же улица днём и ночью. Фото: Чаховіч Уладзіслаў и Anna Chervonets, Wikimedia Commons, CC BY-SA 3.0.
 - `docs/oktyabrskaya.jpg` — фото (слева) и модель (справа): Дворец культуры профсоюзов (два ракурса), дома 22 и 23. Фото: Vlad Podvorny и Anna Chervonets, Wikimedia Commons, CC BY-SA 3.0.
 - `docs/ploshchad-pobedy.jpg` — фото (слева) и модель (справа): площадь Победы днём и ночью. Фото: Julian Nyča (CC BY-SA 4.0), Дмитрий Ванькевич (CC BY-SA 3.0), Ritzo ten Cate (CC BY-SA 2.0), Wikimedia Commons.
+- `docs/tsirk.jpg` — фото (слева) и модель (справа): цирк. Фото: Vlad Podvorny (CC BY-SA 3.0) и Unomano (CC BY-SA 4.0), Wikimedia Commons.
 
 Картографические данные © участники OpenStreetMap, лицензия ODbL. Указание авторства в игре обязательно.
 
@@ -41,6 +42,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 
 **Сессия «Здания»** — точные модели домов по фотографиям:
 - `src/passport.ts` — сборка здания по паспорту;
+- `src/rotunda.ts` — круглое здание с куполом и колоннадой (`rotunda` в паспорте): цирк;
 - `src/victory.ts` — площадь Победы: обелиск, вечный огонь, мощение, цветники, контуры столкновений;
 - `src/ornament.ts` — колонны, статуи, шпили и здание-«храм» с колоннадами (`temple` в паспорте);
 - `src/street.ts` — фонари, скамейки, урны, остановки и подробные деревья; подробные деревья ставятся в радиусе 175 м от дома 27 (`inQuarter`), дальше — облегчённые;

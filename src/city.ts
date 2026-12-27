@@ -22,7 +22,7 @@ const color = (s: string | undefined, fallback: THREE.Color) => {
   const c = C(k), h = c.getHSL({ h: 0, s: 0, l: 0 }); return h.s > 0.5 && h.l < 0.8 ? c.setHSL(h.h, 0.38, 0.3) : c;
 };
 
-export interface City { roads: SegGrid<Road>; walls: SegGrid<Building>; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void }
+export interface City { roads: SegGrid<Road>; walls: SegGrid<Building>; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
 const nightHooks: ((k: number) => void)[] = [];
 
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
@@ -32,9 +32,9 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   await stage('Дороги и разметка'); buildGround(map, scene, roads);
   await stage('Здания'); buildBuildings(map, scene, walls);
   await stage('Деревья, знаки, фонари'); buildProps(map, scene, roads);
-  nightHooks.push(buildVictory(map, scene));
+  const victory = buildVictory(map, scene); nightHooks.push(victory.night);
   for (const r of victoryWalls(map)) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }, 3));
-  return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)) };
+  return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)), tick: victory.tick };
 }
 
 // ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
@@ -48,7 +48,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     if (order === -100) mesh.geometry.translate(0, -0.1, 0);
     mesh.renderOrder = order++; mesh.receiveShadow = true; mesh.userData.ground = true; scene.add(mesh); return mat;
   };
-  const base = new Mesher(), S = 3000; base.flat([[-S, -S], [S, -S], [S, S], [-S, S]], [], 0, C('#a9a99f')); layer(base, tex.pbr('paving', 0.3), 1, 1.2);
+  const base = new Mesher(), S = 3000; base.flat([[-S, -S], [S, -S], [S, S], [-S, S]], [], 0, C('#b3aea4')); layer(base, tex.pbr('paving', 0.3), 1, 1.9);
   const green = new Mesher(), tint = { park: '#a9cf6e', grass: '#b3d877', wood: '#8cb060', pitch: '#74c47a', water: '' };
   for (const k of ['park', 'grass', 'wood', 'pitch'] as const) for (const a of map.areas) if (a.kind === k) green.flat(a.outer, a.holes, 0, C(tint[k]));
   layer(green, tex.pbr('grass', 0.17), 1, 1.5);

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Edge, quad } from './facade';
 import { Mesher, offsetRing, sameShape } from './geom';
-import { block, buildTemple, pinnacle, templeOutline, templeWalls, type Temple } from './ornament';
+import { bar, block, buildTemple, pinnacle, templeOutline, templeWalls, type Temple } from './ornament';
+import { buildRotunda, rotundaOutline, rotundaWalls, type Rotunda } from './rotunda';
 import { finish, glyph, pane, parts, shade } from './passportLook';
 import type { Plant, TreeKind } from './street';
 import { pbr } from './textures';
@@ -27,7 +28,7 @@ export interface Passport {
   /** откос с гранитной подпорной стенкой: wall — у тротуара, crest — верх склона, back — где он сходит на нет */
   berms?: { edge: number; s: V2; wall: number; crest: number; back: number; h: V2 }[];
   plants?: { kind: TreeKind; edge: number; at: V2[] }[];
-  /** здание-храм с колоннадами; части OSM, которые этот паспорт заменяет */ temple?: Temple; covers?: number[];
+  /** здание-храм с колоннадами; части OSM, которые этот паспорт заменяет */ temple?: Temple; rotunda?: Rotunda; covers?: number[];
   /** балюстрада по краю крыши и каменные шпили на ней */ rail?: number[]; pinnacles?: [edge: number, s: number][];
   /** буквы на крыше вдоль нескольких стен подряд */ letters?: { text: string; edges: number[]; size: number }[];
   stairs?: { edge: number; landing: number; run: number; from: number; to: number };
@@ -45,20 +46,11 @@ export const finishPassports = (scene: THREE.Scene) => finish(scene, pbr('plaste
 /** Концы стен главного фасада: по ним выбирается уровень пола. */
 export const passportFront = (outer: V2[], p: Passport) => Object.keys(p.edges).flatMap((i) => [outer[+i], outer[(+i + 1) % outer.length]]);
 /** Контур, в который упирается машина, если он шире стен. */
-export const passportOutline = (outer: V2[], p: Passport, ground: Ground) => (p.temple ? templeOutline(outer, p.plinth, ground) : []);
+export const passportOutline = (outer: V2[], p: Passport, ground: Ground) => (p.temple ? templeOutline(outer, p.plinth, ground) : p.rotunda ? rotundaOutline(p.rotunda) : []);
 /** Деревья у дома, отмеченные в паспорте. */
 export const passportPlants = (outer: V2[], p: Passport): Plant[] => (p.plants ?? []).flatMap(({ kind, edge, at }) => { const e = new Edge(outer[edge], outer[(edge + 1) % outer.length]); return at.map(([s, o]): Plant => { const q = e.pt(s, 0, o); return { p: [q[0], q[2]], kind }; }); });
 const METAL = new THREE.Color('#8d9194'), REVEAL = 0.2;
 
-/** Тонкий прямой прут между двумя точками. */
-function bar(m: Mesher, a: P3, b: P3, r: number, c: THREE.Color) {
-  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), x = new THREE.Vector3(0, 1, 0).cross(d);
-  if (x.lengthSq() < 1e-4) x.set(1, 0, 0); x.normalize(); const y = d.clone().cross(x);
-  for (const [n, t] of [[x, y], [y, x], [x.clone().negate(), y], [y.clone().negate(), x]]) {
-    const p = (q: P3, k: number): P3 => [q[0] + (n.x + t.x * k) * r, q[1] + (n.y + t.y * k) * r, q[2] + (n.z + t.z * k) * r];
-    quad(m, [p(a, -1), p(b, -1), p(b, 1), p(a, 1)], [n.x, n.y, n.z], c, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-  }
-}
 function balustrade(e: Edge, m: Mesher, s0: number, s1: number, y: number, o: number, c: THREE.Color, step = 0.26) {
   if (s1 - s0 < 0.3) return;
   block(e, m, s0, s1, y, y + 0.12, o - 0.2, o, c); block(e, m, s0, s1, y + 0.78, y + 0.92, o - 0.2, o, c);
@@ -176,7 +168,7 @@ function buildSides(sides: Side[], p: Passport, base: number, floorH: number, se
   });
 
   // Невысокая вальмовая крыша: фальцевая кровля, швы идут по скату
-  if (p.temple) return end;
+  if (p.temple || p.rotunda) return end;
   const roof = parts.roof, d = [5, 4, 3, 2, 1].find((k) => sameShape(ring, offsetRing(ring, -k)));
   if (d && base < 5) { const t = offsetRing(ring, -d), y = end + d * (p.roofRise ?? 0.33); ring.forEach((q, i) => { const j = (i + 1) % ring.length; roof.wall(q, ring[j], end + 0.05, t[i], t[j], y, col.roof, [0, Math.hypot(ring[j][0] - q[0], ring[j][1] - q[1]) / 0.6]); }); roof.flat(t, [], y, col.roof); }
   else roof.flat(ring, [], end + 0.05, col.roof);
@@ -213,9 +205,10 @@ export function buildPassport(outer: V2[], p: Passport, seed: number, ground: Gr
   // Контур OSM с выступами из паспорта
   const pts: { p: V2; face: Face; mirror: boolean }[] = [], side = p.faces.side;
   if (p.temple) buildTemple(outer, p.temple, p.plinth, p.colors, ground);
-  const line = p.temple ? templeWalls(outer, p.temple) : outer;
+  if (p.rotunda) buildRotunda(p.rotunda, p.plinth, p.colors, ground);
+  const round = p.rotunda && rotundaWalls(p.rotunda), line = round ? round.pts : p.temple ? templeWalls(outer, p.temple) : outer;
   line.forEach((a, i) => {
-    const e = new Edge(a, line[(i + 1) % line.length]), list = p.edges[i] ?? [{ part: 1, face: 'side' }]; let s = 0;
+    const e = new Edge(a, line[(i + 1) % line.length]), list: Section[] = round ? [{ part: 1, face: round.faces[i] }] : p.edges[i] ?? [{ part: 1, face: 'side' }]; let s = 0;
     for (const { part, face, out = 0, mirror = false } of list) {
       const s1 = s + part * e.len, at = (x: number, o: number): V2 => { const q = e.pt(x, 0, o); return [q[0], q[2]]; };
       if (out && s > 0) pts.push({ p: at(s, 0), face: side, mirror: false }); // уступ в начале выступа

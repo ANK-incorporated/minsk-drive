@@ -70,13 +70,13 @@ const labelMap = () => canvas(2048, 1024, (c) => {
 });
 
 // ---------- Объёмные буквы на крыше: по букве на клетку, ночью светятся ----------
-const glyphs: string[] = [], GRID = 6;
-export function glyph(e: Edge, s: number, y: number, o: number, size: number, ch: string) {
-  let k = glyphs.indexOf(ch); if (k < 0) k = glyphs.push(ch) - 1; if (k >= GRID * GRID) throw new Error('Слишком много разных букв');
+const glyphs: string[] = [], GRID = 8;
+export function glyph(e: Edge, s: number, y: number, o: number, size: number, ch: string, style: 'red' | 'dark' = 'red') {
+  const id = style + ch; let k = glyphs.indexOf(id); if (k < 0) k = glyphs.push(id) - 1; if (k >= GRID * GRID) throw new Error('Слишком много разных букв');
   const u = (k % GRID) / GRID, v = 1 - Math.floor(k / GRID) / GRID, d = 1 / GRID, w = size / 2;
   quad(parts.neon, [e.pt(s - w, y, o), e.pt(s + w, y, o), e.pt(s + w, y + size, o), e.pt(s - w, y + size, o)], [e.n[0], 0, e.n[1]], WHITE, [[u + d, v - d], [u, v - d], [u, v], [u + d, v]]);
 }
-const glyphMap = () => canvas(768, 768, (c) => { c.font = '900 118px "Arial Black", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#d3202a'; c.strokeStyle = '#d3202a'; c.lineWidth = 5; glyphs.forEach((g, k) => { const x = (k % GRID) * 128 + 64, y = Math.floor(k / GRID) * 128 + 68; c.fillText(g, x, y, 112); c.strokeText(g, x, y, 112); }); });
+const glyphMap = () => canvas(1024, 1024, (c) => { c.textAlign = 'center'; c.textBaseline = 'middle'; glyphs.forEach((id, k) => { const red = id.startsWith('red'), g = id.slice(red ? 3 : 4); c.font = red ? '900 118px "Arial Black", Arial, sans-serif' : '600 112px "PT Serif", Georgia, serif'; c.fillStyle = c.strokeStyle = red ? '#d3202a' : '#3d3c39'; c.lineWidth = red ? 5 : 2; const x = (k % GRID) * 128 + 64, y = Math.floor(k / GRID) * 128 + 68; c.fillText(g, x, y, 112); c.strokeText(g, x, y, 112); }); });
 
 /** Неровный тон: крупные пятна и вертикальные потёки, чтобы стена не выглядела пластиковой. */
 export function weathered(m: THREE.MeshStandardMaterial, amount: number) {
@@ -104,7 +104,10 @@ const seams = () => tiled(canvas(64, 64, (c) => { c.fillStyle = '#eee'; c.fillRe
 /** Собирает сетки и возвращает переключатель дня и ночи. */
 export function finish(scene: THREE.Scene, plaster: { normalMap: THREE.Texture; roughnessMap: THREE.Texture }) {
   const add = (m: Mesher, mat: THREE.Material, cast = true) => { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = cast; o.receiveShadow = true; o.userData.level = true; scene.add(o); return o; };
-  add(parts.wall, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, ...plaster, normalScale: new THREE.Vector2(0.6, 0.6) }), 0.2));
+  // Ночью фасады подсвечены снизу: сильнее у земли, выше гаснет (высота берётся из UV стены)
+  const night = { value: 0 }, wall = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, ...plaster, normalScale: new THREE.Vector2(0.6, 0.6) }), 0.2), base = wall.onBeforeCompile;
+  wall.onBeforeCompile = (s, r) => { base.call(wall, s, r); s.uniforms.uNight = night; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.78, 0.5) * uNight * (0.05 + 0.42 * exp(-max(vNormalMapUv.y, 0.0) * 0.5));'); };
+  wall.customProgramCacheKey = () => 'passport-wall'; add(parts.wall, wall);
   add(parts.granite, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: granite(), roughness: 0.62 }), 0.22));
   add(parts.roof, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: seams(), roughness: 0.55, metalness: 0.25 }), 0.3));
   add(parts.lawn, new THREE.MeshStandardMaterial({ vertexColors: true, ...pbr('grass', 0.17) }));
@@ -114,5 +117,5 @@ export function finish(scene: THREE.Scene, plaster: { normalMap: THREE.Texture; 
   add(parts.sign, new THREE.MeshStandardMaterial({ map: labelMap(), alphaTest: 0.4, roughness: 0.9 }), false);
   const letters = glyphMap(), neon = new THREE.MeshStandardMaterial({ map: letters, emissiveMap: letters, emissive: 0xffffff, emissiveIntensity: 0.25, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }); add(parts.neon, neon);
   const sh = add(parts.shade, new THREE.MeshBasicMaterial({ map: shadeMap(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false); sh.renderOrder = 1;
-  return (k: number) => { lit.emissiveIntensity = k * 1.4; neon.emissiveIntensity = 0.25 + k * 2.2; };
+  return (k: number) => { night.value = k; lit.emissiveIntensity = k * 1.4; neon.emissiveIntensity = 0.25 + k * 2.2; };
 }
