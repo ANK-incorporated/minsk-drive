@@ -60,6 +60,7 @@ export function buildVictory(map: CityMap, scene: THREE.Scene) {
     // Горельеф: два ряда фигур, знамёна и оружие, рама
     e.front(br, 0.15, L - 0.15, 5.25, 8.55, 0.03, C('#38342e'));
     for (const [a, b, c, d] of [[0, L, 5.1, 5.3], [0, L, 8.5, 8.7], [0, 0.2, 5.1, 8.7], [L - 0.2, L, 5.1, 8.7]]) block(e, br, a, b, c, d, 0, 0.3, bronze);
+    block(e, br, -0.3, 0, 5.1, 8.7, 0, 0.3, bronze);
     for (let k = 0; k < 8; k++) figure(e, 0.65 + (k * (L - 1.3)) / 7, 0.08, 5.3 + hash(i * 9 + k) * 0.25, 2.75 + hash(i * 5 + k) * 0.25, bronze, (hash(k + i * 3) - 0.5) * 1.4, br);
     for (let k = 0; k < 6; k++) figure(e, 0.95 + (k * (L - 1.9)) / 5 + (hash(i + k * 4) - 0.5) * 0.3, 0.27, 5.3, 1.9 + hash(i * 7 + k) * 0.45, C('#5b5347'), (hash(k * 3 + i) - 0.5) * 1.6, br);
     for (let k = 0; k < 7; k++) { const s = 0.7 + hash(i * 11 + k) * (L - 1.4), t = (hash(i * 13 + k) - 0.5) * 1.6, y = 6.4 + hash(k + i) * 0.7; quad(br, [e.pt(s, y, 0.42), e.pt(s + 0.09, y, 0.42), e.pt(s + t + 0.09, y + 1.35, 0.42), e.pt(s + t, y + 1.35, 0.42)], n, C('#6a6050'), [[0, 0], [1, 0], [1, 1], [0, 1]]); }
@@ -94,14 +95,14 @@ export function buildVictory(map: CityMap, scene: THREE.Scene) {
     const e = new Edge([k * 15 + 4.4, 0.4], [k * 15 - 4.4, 0.4]); block(e, st, 0, 8.8, low, 1.35, -2.4, 0, dark); block(e, st, -0.1, 8.9, 1.35, 1.5, -2.5, 0.1, mid);
     for (let j = 0; j < 26; j++) lathe(br, e.pt(0.5 + (j % 13) * 0.65, 0, j < 13 ? -0.7 : -1.7), 1.45, [[0.36, 0], [0.42, 0.18], [0.25, 0.42], [0.02, 0.5]], 6, C(j % 3 ? '#4f7a35' : '#c23a34'));
     const w = new Edge([k * 11.5 + 2, 32], [k * 11.5 - 2, 32]), P = (s: number, y: number, o: number) => w.pt(s, y, o); // наклонная плита, верх дальше от площади
-    for (const [s, d] of [[0, -1], [4, 1]]) quad(st, [P(s, low, 0), P(s, low, -7.5), P(s, 1.7, -7.5), P(s, 0.3, 0)], [w.u[0] * d, 0, w.u[1] * d], dark, [[0, 0], [2.5, 0], [2.5, 0.9], [0, 0.5]]);
+    for (const [s, d] of [[0, -1], [4, 1]]) for (const [a, ya, b, yb] of [[0, 0.3, -5.5, 1.7], [-5.5, 1.7, -7.5, 1.7]]) quad(st, [P(s, low, a), P(s, low, b), P(s, yb, b), P(s, ya, a)], [w.u[0] * d, 0, w.u[1] * d], dark, [[-a / 3, low / 3], [-b / 3, low / 3], [-b / 3, yb / 3], [-a / 3, ya / 3]]);
     quad(st, [P(0, 0.3, 0), P(4, 0.3, 0), P(4, 1.7, -5.5), P(0, 1.7, -5.5)], [0, 0.97, 0.25], dark, [[0, 0], [1.3, 0], [1.3, 1.9], [0, 1.9]]); quad(st, [P(0, 1.7, -5.5), P(4, 1.7, -5.5), P(4, 1.7, -7.5), P(0, 1.7, -7.5)], [0, 1, 0], dark, [[0, 0], [1.3, 0], [1.3, 0.6], [0, 0.6]]);
     w.front(st, 0, 4, low, 0.3, 0, dark); quad(st, [P(0, low, -7.5), P(4, low, -7.5), P(4, 1.7, -7.5), P(0, 1.7, -7.5)], [0, 0, -1], dark, uv);
     for (let j = 0; j < 40; j++) { const a = (j / 20) * 6.2832, q = j < 20 ? 0.95 : 1.2, s = 2 + Math.cos(a) * q, o = -2.9 + Math.sin(a) * q * 1.25; lathe(br, P(s, 0, o), 0.3 + (-o / 5.5) * 1.4, [[0.2, -0.05], [0.24, 0.1], [0.02, 0.24]], 5, j % 2 ? leaf : bronze, 1); }
   }
 
   const add = (m: Mesher, mat: THREE.Material) => { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = o.receiveShadow = true; g.add(o); return o; }, std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
-  const slabs = granite(), stone = weathered(std({ map: slabs, roughness: 0.5, emissive: 0xffc98a, emissiveMap: slabs, emissiveIntensity: 0 }), 0.2), relief = std({ roughness: 0.5, metalness: 0.45, emissive: 0xb87a3c, emissiveIntensity: 0 }); const base = stone.onBeforeCompile;
+  const slabs = granite(), stone = weathered(std({ map: slabs, roughness: 0.5, emissive: 0xffc98a, emissiveMap: slabs, emissiveIntensity: 0 }), 0.2), relief = std({ side: THREE.DoubleSide, roughness: 0.5, metalness: 0.45, emissive: 0xb87a3c, emissiveIntensity: 0 }); const base = stone.onBeforeCompile;
   stone.onBeforeCompile = (s, r) => { base.call(stone, s, r); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb * 3.0;'); }; // тёмный камень светится слабее
   stone.customProgramCacheKey = () => 'victory-stone'; add(st, stone); add(br, relief);
   relief.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb * (2.0 + 6.0 * max(0.0, -normal.y + 0.2));'); }; relief.customProgramCacheKey = () => 'victory-relief'; // свет снизу лепит фигуры

@@ -103,6 +103,17 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const mark = new Mesher(), white = C('#fbfbf7');
   const covered = (x: number, z: number, own: Road) => roads.near(x, z).some((s) => s.o !== own && s.o.cls > 0 && s.t > 0.2 && s.t < s.len - 0.2 && s.dist < s.o.width / 2 + 0.2)
     || map.junctions.some((j) => Math.hypot(x - j.p[0], z - j.p[1]) < j.r + 2) || map.crossings.some((c) => Math.hypot(x - c.p[0], z - c.p[1]) < c.w / 2 + 1 && Math.abs((x - c.p[0]) * c.d[0] + (z - c.p[1]) * c.d[1]) < 3.4);
+  /** Полоса вдоль отрезка ломаной между смещениями o0 и o1: куски не длиннее 2 м без остатка, на изломах — срез по биссектрисе. */
+  const strip = (pts: V2[], i: number, closed: boolean, o0: number, o1: number, f: (q: [V2, V2, V2, V2], x: number, z: number, m: V2) => void) => {
+    const N = pts.length, at = (k: number) => pts[closed ? (k + N) % N : k], a = at(i - 1), b = at(i), len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.1) return;
+    const d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], n = Math.ceil(len / 2), mid = (o0 + o1) / 2;
+    const bend = (p: V2 | undefined, q: V2 | undefined) => { if (!p || !q) return 0; const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 0.01) return 0; const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; return Math.max(-1, Math.min(1, (d[0] * u[1] - d[1] * u[0]) / Math.max(0.2, 1 + d[0] * u[0] + d[1] * u[1]))); };
+    const t0 = -bend(at(i - 2), a), t1 = bend(b, at(i + 1)), pt = (s: number, o: number): V2 => { const k = s === 0 ? o * t0 : s === n ? -o * t1 : 0, v = (s * len) / n + k; return [a[0] + d[0] * v - d[1] * o, a[1] + d[1] * v + d[0] * o]; };
+    for (let s = 0; s < n; s++) { const v = ((s + 0.5) * len) / n, m: V2 = [a[0] + d[0] * v, a[1] + d[1] * v]; f([pt(s, o0), pt(s + 1, o0), pt(s, o1), pt(s + 1, o1)], m[0] - d[1] * mid, m[1] + d[0] * mid, m); }
+  };
+  const line = ([a, b, c, f]: [V2, V2, V2, V2]) => { const v = (p: V2): [number, number, number] => [p[0], 0, p[1]], up: [number, number, number] = [0, 1, 0]; mark.tri(v(a), v(c), v(b), up, white); mark.tri(v(b), v(c), v(f), up, white); }; // o1 > o0, иначе грань смотрит вниз
+  /** Кромка островка площади — одно замкнутое кольцо, поэтому со стороны островка дороги кольца свою кромку не рисуют. */
+  const atIsland = (r: Road, x: number, z: number, m: V2) => island.length > 0 && r.round && r.pts.every((p) => Math.hypot(p[0] - map.victory[0], p[1] - map.victory[1]) < 90) && Math.hypot(x - map.victory[0], z - map.victory[1]) < Math.hypot(m[0] - map.victory[0], m[1] - map.victory[1]);
   for (const r of map.roads) {
     if (r.cls < 2 || r.lanes < 2) continue;
     const lane = (r.width - 0.6) / r.lanes, half = Math.floor(r.lanes / 2);
@@ -111,11 +122,9 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.1) continue;
       const d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       // Сплошная линия края проезжей части
-      if (r.cls >= 3) for (let s = 0.5; s < len; s += 1) for (const e of [-1, 1]) {
-        const off = e * (r.width / 2 - 0.25), x = a[0] + d[0] * s - d[1] * off, z = a[1] + d[1] * s + d[0] * off;
-        if (e < 0 && twin(r, a[0] + d[0] * s, a[1] + d[1] * s, d)) continue;
-        if (!covered(x, z, r)) mark.quad(x, z, d, 1.02, 0.15, 0, white);
-      }
+      if (r.cls >= 3) for (const e of [-1, 1]) strip(r.pts, i, false, e * (r.width / 2 - 0.25) - 0.075, e * (r.width / 2 - 0.25) + 0.075, (q, x, z, m) => {
+        if (!(e < 0 && twin(r, m[0], m[1], d)) && !covered(x, z, r) && !atIsland(r, x, z, m)) line(q);
+      });
       for (let s = 0.5; s < len; s += 1) for (let k = 1; k < r.lanes; k++) {
         const centre = !r.oneway && k === half, solid = centre && r.lanes >= 4;
         if (!solid && (s0 + s) % 8 > 3) continue;
@@ -135,14 +144,15 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   for (const { x, z, d } of axisMarks) for (const e of [-0.2, 0.2]) mark.quad(x - d[1] * e, z + d[0] * e, d, 1.05, 0.16, 0, white);
   // Бордюрный камень высотой 15 см: его нет на перекрёстках, переходах и по оси проспекта
   const kerb = new Mesher(), stone = C('#a9a7a1');
-  for (const r of map.roads) if (r.cls >= 2) each(r, 2, (x, z, d) => {
-    for (const e of [-1, 1]) {
-      if (e < 0 && twin(r, x, z, d)) continue;
-      const o0 = e * (r.width / 2 + 0.02), o1 = e * (r.width / 2 + 0.3), cx = x - d[1] * o1, cz = z + d[0] * o1; if (covered(cx, cz, r)) continue;
-      const pt = (s: number, o: number): V2 => [x + d[0] * s - d[1] * o, z + d[1] * s + d[0] * o], [a, b, c, f] = [pt(-1.01, o0), pt(1.01, o0), pt(-1.01, o1), pt(1.01, o1)];
-      kerb.wall(a, b, 0, a, b, 0.15, stone); kerb.wall(c, f, 0, c, f, 0.15, stone); kerb.wall(a, b, 0.15, c, f, 0.15, stone);
-    }
-  });
+  const edging = ([a, b, c, f]: [V2, V2, V2, V2]) => { kerb.wall(a, b, 0, a, b, 0.15, stone); kerb.wall(c, f, 0, c, f, 0.15, stone); kerb.wall(a, b, 0.15, c, f, 0.15, stone); };
+  for (const r of map.roads) if (r.cls >= 2) for (let i = 1; i < r.pts.length; i++) for (const e of [-1, 1]) {
+    const [p, q] = [r.pts[i - 1], r.pts[i]], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, d: V2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+    strip(r.pts, i, false, e * (r.width / 2 + 0.02), e * (r.width / 2 + 0.3), (k, x, z, m) => { if (!(e < 0 && twin(r, m[0], m[1], d)) && !covered(x + (x - m[0]) * 0.02, z + (z - m[1]) * 0.02, r) && !atIsland(r, x, z, m)) edging(k); });
+  }
+  if (island.length) {
+    const sign = Math.sign(island.reduce((s, p, i) => { const q = island[(i + 1) % island.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)); // смещение strip: внутрь островка при положительном обходе
+    for (let i = 0; i < island.length; i++) { strip(island, i, true, 0, -sign * 0.28, edging); strip(island, i, true, -sign * 0.55 - 0.075, -sign * 0.55 + 0.075, line); }
+  }
   const kerbMesh = new THREE.Mesh(kerb.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })); kerbMesh.receiveShadow = true; scene.add(kerbMesh);
   // Стрелки по полосам перед стоп-линиями и треугольники «Уступите дорогу»
   const shape = (p: V2, d: V2, pts: V2[]) => mark.flat(pts.map(([s, c]) => [p[0] + d[0] * s - d[1] * c, p[1] + d[1] * s + d[0] * c] as V2), [], 0, white);

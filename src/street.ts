@@ -46,7 +46,7 @@ function newLamp() {
   return { post: join(post), bulb: join([new THREE.SphereGeometry(0.17, 10, 6).scale(0.8, 0.2, 2).translate(0, 9.3, 2.4), new THREE.SphereGeometry(0.17, 12, 9).translate(0, 4.12, -0.85)]) };
 }
 export const lampKinds = () => ({ old: oldLamp(), new: newLamp() });
-export const lampPaint = () => new THREE.MeshStandardMaterial({ color: 0xc4c9ca, roughness: 0.5, metalness: 0.15 });
+export const lampPaint = () => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xc4c9ca, roughness: 0.5, metalness: 0.15 });
 
 // ---------- Скамейки, урны, остановки ----------
 export class StreetKit {
