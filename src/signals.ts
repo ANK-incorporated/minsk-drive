@@ -10,7 +10,8 @@ const ROWS = [0.42, 0, -0.42];
 export class Signals {
   time = 0;
   private lens: THREE.InstancedMesh; private heads: Signal[] = [];
-  constructor(public list: Signal[], scene: THREE.Scene) {
+  /** onAsphalt сообщает, лежит ли точка на проезжей части: туда столбы не ставятся. */
+  constructor(public list: Signal[], scene: THREE.Scene, onAsphalt: (x: number, z: number) => boolean = () => false) {
     const dark: THREE.BufferGeometry[] = [], steel: THREE.BufferGeometry[] = [], lensAt: THREE.Matrix4[] = [];
     // Секция: корпус, экран и козырьки над каждой линзой
     const head = mergeGeometries([new THREE.BoxGeometry(0.44, 1.32, 0.3), new THREE.BoxGeometry(0.82, 1.72, 0.03).translate(0, 0, -0.14), ...ROWS.map((y) => new THREE.BoxGeometry(0.42, 0.04, 0.3).translate(0, y + 0.19, 0.28))]);
@@ -18,10 +19,17 @@ export class Signals {
     for (const s of list) {
       const right: V2 = [-s.d[1], s.d[0]], h = s.w / 2 + 0.9, q = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-s.d[0], -s.d[1]));
       // На широких односторонних проезжих частях светофор дублируется слева
-      for (const k of s.oneway && s.w > 9 ? [h, -h] : [h]) {
-        const m = new THREE.Matrix4().compose(new THREE.Vector3(s.p[0] + right[0] * k + s.d[0], 0, s.p[1] + right[1] * k + s.d[1]), q, one);
+      const at = (k: number): V2 => [s.p[0] + right[0] * k + s.d[0], s.p[1] + right[1] * k + s.d[1]], free = (k: number) => !onAsphalt(...at(k));
+      // Столб отодвигается от дороги, пока не окажется за её краем (съезды, соседние проезжие части)
+      const clear = (side: number) => { for (let e = 0; e <= 10; e++) if (free(side * (h + e))) return side * (h + e); return null; };
+      const sides: number[] = [], kr = clear(1); if (kr !== null) sides.push(kr);
+      if ((s.oneway && s.w > 9) || kr === null) { // дублёр слева — только если там не встречная проезжая часть того же проспекта
+        const kl = clear(-1); if (kl !== null && free(kl - 2.5) && free(kl - 5)) sides.push(kl);
+      }
+      for (const k of sides) {
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(at(k)[0], 0, at(k)[1]), q, one);
         // На широких дорогах — мачта с консолью и второй секцией над полосами
-        const mast = s.w > 9 && k > 0, H = mast ? 6.6 : 4.1, reach = mast ? Math.min(s.w * (s.oneway ? 0.45 : 0.3), 7) : 0;
+        const mast = s.w > 9 && k > 0, H = mast ? 6.6 : 4.1, reach = mast ? Math.min(s.w * (s.oneway ? 0.45 : 0.3), 7) + (k - h) : 0;
         steel.push(new THREE.CylinderGeometry(0.08, 0.11, H, 8).translate(0, H / 2, 0).applyMatrix4(m));
         const spots: V2[] = [[0, 3.3]];
         if (mast) { steel.push(new THREE.BoxGeometry(reach + 0.3, 0.12, 0.12).translate(-reach / 2, 6.45, 0).applyMatrix4(m)); spots.push([-reach, 5.7]); }

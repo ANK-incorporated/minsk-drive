@@ -4,12 +4,15 @@ import { loadCarModel } from './carModel';
 import type { V2 } from './types';
 
 export interface Input { gas: number; steer: number; hand: boolean }
-const BASE = 2.65;
+const BASE = 2.65, TURN = new THREE.Quaternion(), COLUMN = new THREE.Vector3(0, 1, 0);
 
 export class Car {
   x = 0; z = 0; heading = 0; v = 0; steer = 0; mesh = new THREE.Group();
   /** Задаётся игрой: подготовить объект к показу заранее. */
   static prepare: ((o: THREE.Object3D) => Promise<unknown>) | null = null;
+  /** Точка глаз водителя в системе машины; null, пока подробная модель не загружена. */
+  cabin: THREE.Vector3 | null = null;
+  private steering: { node: THREE.Object3D; base: THREE.Quaternion } | null = null;
   private wheelRadius = 0.33;
   private wheels: { pivot: THREE.Group; roll: THREE.Object3D; front: boolean }[] = [];
   private lamp = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d8, emissiveIntensity: 0.7 });
@@ -57,7 +60,7 @@ export class Car {
       this.mesh.remove(...simple); this.mesh.add(model.root); this.wheels = model.wheels; this.wheelRadius = model.radius;
       if (model.head) { model.head.emissiveIntensity = this.lamp.emissiveIntensity; this.lamp = model.head; }
       if (model.brake) this.brake = model.brake;
-      this.beam.position.set(0, 0.75, 2.2);
+      this.beam.position.set(0, 0.75, 2.2); this.cabin = model.eye; this.steering = model.steering;
     }).catch((e) => console.warn('Модель машины не загрузилась, остаётся простая', e));
   }
   /** Фары: k от 0 (день) до 1 (ночь). */
@@ -85,5 +88,6 @@ export class Car {
     const [gx, gz] = slopeAt(this.x, this.z), [dx, dz] = this.dir; // кузов наклоняется вместе с дорогой
     this.mesh.position.set(this.x, groundAt(this.x, this.z), this.z); this.mesh.rotation.set(-Math.atan(gx * dx + gz * dz), this.heading, Math.atan(gx * dz - gz * dx), 'YXZ');
     for (const w of this.wheels) { w.roll.rotation.x += (this.v / this.wheelRadius) * dt; if (w.front) w.pivot.rotation.y = -this.steer; }
+    if (this.steering) this.steering.node.quaternion.copy(this.steering.base).multiply(TURN.setFromAxisAngle(COLUMN, -this.steer * 7));
   }
 }
