@@ -22,8 +22,10 @@ float rFbm(vec2 p) { return rNoise(p) * 0.5 + rNoise(p * 2.1 + 7.0) * 0.3 + rNoi
   vec2 w = vRoadPos.xz;
   float near = 1.0 - smoothstep(0.004, 0.03, fwidth(w.x) + fwidth(w.y)); // мелкие детали только вблизи, чтобы вдали не рябило
   diffuseColor.rgb *= 0.8 + 0.34 * rFbm(w / 18.0) + 0.14 * (rFbm(w / 2.3) - 0.5); // разводы и износ
-  diffuseColor.rgb *= 1.0 + near * 0.22 * (rHash(floor(w * 55.0)) - 0.45); // зерно щебня
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.6, 0.57) * 0.5, near * 0.5 * step(0.93, rHash(floor(w * 38.0) + 2.0))); // светлые камешки
+  diffuseColor.rgb *= 1.0 + near * 0.2 * (rNoise(w * 70.0) + rNoise(w * 151.0 + 9.0) - 1.0); // зерно щебня
+  vec2 g = w * 31.0 + 3.0 * vec2(rNoise(w * 1.3), rNoise(w * 1.3 + 5.0)), gi = floor(g); // камешки: круглые, сдвинуты случайно, без видимой сетки
+  float stone = step(0.9, rHash(gi + 13.0)) * (1.0 - smoothstep(0.1, 0.2, length(fract(g) - 0.25 - 0.5 * vec2(rHash(gi + 2.0), rHash(gi + 7.0)))));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.31, 0.3, 0.285), near * 0.45 * stone);
   float area = smoothstep(0.45, 0.7, rFbm(w / 27.0 + 80.0)); // трещины идут участками, а не везде
   gCrack = rCrack(w / 3.1) * area * (1.0 - smoothstep(0.01, 0.06, fwidth(w.x) + fwidth(w.y)));
   diffuseColor.rgb *= 1.0 - 0.6 * gCrack;
