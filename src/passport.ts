@@ -3,6 +3,7 @@ import { Edge, quad } from './facade';
 import { Mesher, offsetRing, sameShape } from './geom';
 import { bar, block, buildTemple, pinnacle, templeOutline, templeWalls, type Temple } from './ornament';
 import { buildRotunda, rotundaOutline, rotundaWalls, type Rotunda } from './rotunda';
+import { awning, buildColonnade, corner, portico, relief, type Colonnade } from './ensemble';
 import { finish, glyph, pane, parts, shade } from './passportLook';
 import type { Plant, TreeKind } from './street';
 import { pbr } from './textures';
@@ -10,17 +11,18 @@ import type { V2 } from './types';
 
 // Паспорт здания: описание фасадов, снятое с фотографий. Контур берётся из OSM, всё остальное — отсюда.
 type Win = [w: number, h: number, sill: number, panes?: number];
-interface Row { wall: string; win: Win; joints?: boolean; panel?: boolean; balcony?: number; /** окон в ячейке и расстояние между их осями */ n?: number; gap?: number;
-  /** арочный верх окна */ arch?: boolean; /** полочка над окном */ hood?: boolean; /** фронтон, балкон — в ячейках [шаг, остаток] */ pediment?: V2; balconyAt?: V2; iron?: boolean; cells?: (null | 'open' | 'blank' | Win)[] }
+interface Row { wall: string; win: Win; joints?: boolean | number; panel?: boolean; balcony?: number; /** окон в ячейке и расстояние между их осями */ n?: number; gap?: number;
+  /** арочный верх окна */ arch?: boolean; /** полочка над окном */ hood?: boolean; /** фронтон, балкон — в ячейках [шаг, остаток] */ pediment?: V2; balconyAt?: V2; iron?: boolean; cells?: (null | 'open' | 'blank' | Win)[];
+  /** ячейки с балконом, с аркой; лепнина по бокам окна; козырьки над витринами */ balconies?: number[]; arches?: number[]; relief?: { kind: 'medal' | 'niche' | 'crest'; at: number[] }; awning?: { color: string; at: number[] } }
 interface Face {
   rows: Row[]; /** кондиционеры: [ячейка, этаж] */ ac?: V2[]; bays?: number; pitch?: number; /** ширина ячеек, 0 — остаток */ split?: number[]; parapet?: number; /** пояс над этажом с этим номером */ belt?: number | number[]; pipe?: number; pipes?: number;
-  pilasters?: { width: number; out: number; rows: number; from?: number; color?: string; step?: number }; loggia?: { from: number; to: number; depth: number; columns: number; width: number };
+  pilasters?: { width: number; out: number; rows: number; from?: number; color?: string; step?: number }; loggia?: { from: number; to: number; depth: number; columns: number; width: number; /** портик с круглыми колоннами и фронтоном */ round?: boolean };
 }
 interface Tower { edge: number; s: number; o: number; size: number | V2; height: number; antenna: number; face: Face }
 interface Section { part: number; face: string; out?: number; mirror?: boolean }
 export interface Passport {
   id: number; name: string; plinth: number; floor: number; cornice: number; colors: Record<string, string>; faces: Record<string, Face>; edges: Record<string, Section[]>;
-  /** подъём крыши на метр ширины; карниз без зубцов */ roofRise?: number; plainEaves?: boolean;
+  /** подъём крыши на метр ширины; карниз без зубцов */ roofRise?: number; /** прибавка к высоте первого этажа */ first?: number; plainEaves?: boolean;
   chimneys?: [edge: number, s: number, o: number][];
   turrets?: { edge: number; s: number; o: number; r: number; height: number; /** квадратная, с шатром вместо луковицы */ spire?: boolean }[];
   /** слуховые окна на скате; фронтоны-щипцы над карнизом */ dormers?: [edge: number, s: number][]; gables?: { edge: number; s: number; width: number; height: number; out: number }[];
@@ -31,6 +33,7 @@ export interface Passport {
   /** здание-храм с колоннадами; части OSM, которые этот паспорт заменяет */ temple?: Temple; rotunda?: Rotunda; covers?: number[];
   /** балюстрада по краю крыши и каменные шпили на ней */ rail?: number[]; pinnacles?: [edge: number, s: number][];
   /** буквы на крыше вдоль нескольких стен подряд */ letters?: { text: string; edges: number[]; size: number }[];
+  /** угол с башенкой в конце стены: size — сторона, from — этаж, с которого угол открыт колоннами */ corners?: { edge: number; size: number; from?: number }[]; colonnades?: Colonnade[]; /** ступени к двери */ steps?: { edge: number; s: number; width: number; /** вылет */ reach: number }[];
   stairs?: { edge: number; landing: number; run: number; from: number; to: number };
   tower?: Tower | Tower[];
 }
@@ -47,6 +50,8 @@ export const finishPassports = (scene: THREE.Scene) => finish(scene, pbr('plaste
 export const passportFront = (outer: V2[], p: Passport) => Object.keys(p.edges).flatMap((i) => [outer[+i], outer[(+i + 1) % outer.length]]);
 /** Контур, в который упирается машина, если он шире стен. */
 export const passportOutline = (outer: V2[], p: Passport, ground: Ground) => (p.temple ? templeOutline(outer, p.plinth, ground) : p.rotunda ? rotundaOutline(p.rotunda) : []);
+/** Колоннады рядом с домом: отдельные замкнутые контуры. */
+export const passportColonnades = (p: Passport) => (p.colonnades ?? []).map((c) => c.ring);
 /** Деревья у дома, отмеченные в паспорте. */
 export const passportPlants = (outer: V2[], p: Passport): Plant[] => (p.plants ?? []).flatMap(({ kind, edge, at }) => { const e = new Edge(outer[edge], outer[(edge + 1) % outer.length]); return at.map(([s, o]): Plant => { const q = e.pt(s, 0, o); return { p: [q[0], q[2]], kind }; }); });
 const METAL = new THREE.Color('#8d9194'), REVEAL = 0.2;
@@ -60,9 +65,10 @@ function balustrade(e: Edge, m: Mesher, s0: number, s1: number, y: number, o: nu
 
 interface Side { a: V2; b: V2; face: Face; mirror: boolean }
 
-function buildSides(sides: Side[], p: Passport, base: number, floorH: number, seed: number) {
+function buildSides(sides: Side[], p: Passport, base: number, floorH: number, seed: number, first = 0) {
   const col = Object.fromEntries(Object.entries(p.colors).map(([k, v]) => [k, new THREE.Color(v)])), ring = sides.map((s) => s.a);
-  const top = base + Math.max(...sides.map((s) => s.face.rows.length)) * floorH, end = top + p.cornice, w = parts.wall;
+  const top = base + Math.max(...sides.map((s) => s.face.rows.length)) * floorH + first, end = top + p.cornice, w = parts.wall;
+  const Y = (f: number) => base + f * floorH + (f > 0 ? first : 0); // низ этажа f
   const profile = (pts: V2[], c: THREE.Color) => {
     const o = pts.map(([d]) => (d ? offsetRing(ring, d) : ring));
     for (let k = 1; k < pts.length; k++) ring.forEach((_, i) => { const j = (i + 1) % ring.length; w.wall(o[k - 1][i], o[k - 1][j], pts[k - 1][1], o[k][i], o[k][j], pts[k][1], c); });
@@ -71,12 +77,12 @@ function buildSides(sides: Side[], p: Passport, base: number, floorH: number, se
 
   sides.forEach(({ a, b, face, mirror }, si) => {
     const e = new Edge(a, b), len = e.len, concave = (q: V2, dir: number) => { const n = sides[(si + dir + sides.length) % sides.length], o = new Edge(n.a, n.b), z = o.pt(dir > 0 ? o.len : 0, 0, 0); return o.len > 1 && (z[0] - q[0]) * e.n[0] + (z[2] - q[1]) * e.n[1] > 0.5; };
-    if (len > 1) { // мягкие тени: под карнизом, над цоколем, во внутренних углах
+    if (len > 1 && !face.loggia?.round && !face.rows.at(-1)!.cells?.every((x) => x === 'open')) { // мягкие тени: под карнизом, над цоколем, во внутренних углах
       shade(e, 0, len, top - 1.5, top + 0.1, 0.03, 0.62); shade(e, 0, len, top - 4, top, 0.035, 0.3, 'top', true); shade(e, 0, len, base, base + 1.1, 0.03, 0.4, 'bottom');
       if (!face.loggia) { if (concave(a, -1)) shade(e, 0, 2.4, base, top, 0.04, 0.5, 'start'); if (concave(b, 1)) shade(e, len - 2.4, len, base, top, 0.04, 0.5, 'end'); }
     }
     if (!p.plainEaves) for (let s = 0.45; s < len - 0.2; s += 0.95) e.box(w, s, s + 0.38, top + 0.16, top + 0.4, 0.1, 0.62, col.trim); // модульоны карниза
-    if (len < 1) { e.front(w, 0, len, base, base + floorH, 0, col[face.rows[0].wall]); e.front(w, 0, len, base + floorH, top, 0, col.light); return; }
+    if (len < 1) { e.front(w, 0, len, base, Y(1), 0, col[face.rows[0].wall]); e.front(w, 0, len, Y(1), top, 0, col.light); return; }
     // Ячейки вдоль стены
     let widths: number[];
     if (face.split) { const rest = len - face.split.reduce((x, y) => x + y, 0); widths = face.split.map((x) => x || rest); }
@@ -85,10 +91,10 @@ function buildSides(sides: Side[], p: Passport, base: number, floorH: number, se
     const cells: { s0: number; s1: number; i: number }[] = []; let at = 0; for (const i of order) { cells.push({ s0: at, s1: at + widths[i], i }); at += widths[i]; }
 
     face.rows.forEach((row, f) => {
-      const y0 = base + f * floorH, y1 = y0 + floorH, c = col[row.wall], lg = face.loggia, back = lg && f >= lg.from && f <= lg.to ? -lg.depth : 0;
+      const y0 = Y(f), y1 = Y(f + 1), c = col[row.wall], lg = face.loggia, back = lg && f >= lg.from && f <= lg.to ? -lg.depth : 0;
       const wall = (s0: number, s1: number, h0: number, h1: number) => {
         e.front(w, s0, s1, h0, h1, back, c); if (!row.joints) return;
-        const H = floorH / 6, dark = c.clone().multiplyScalar(0.6), o = back + 0.015;
+        const H = floorH / 6, dark = c.clone().multiplyScalar(row.joints === true ? 0.6 : row.joints), o = back + 0.015;
         for (let k = 0; k < 6; k++) {
           const y = y0 + k * H, lo = Math.max(h0, y), hi = Math.min(h1, y + H); if (hi - lo < 0.02) continue;
           if (y >= h0) e.front(w, s0, s1, y, y + 0.035, o, dark);
@@ -110,7 +116,7 @@ function buildSides(sides: Side[], p: Passport, base: number, floorH: number, se
           fr(x0, x0 + t, w0, w1); fr(x1 - t, x1, w0, w1); fr(x0, x1, w0, w0 + t); fr(x0, x1, w1 - t, w1);
           if (ww > 1) { for (let q = 1; q < panes; q++) { const s = x0 + (ww * q) / panes; fr(s - 0.045, s + 0.045, w0, w1); } fr(x0, x1, w0 + wh * 0.66, w0 + wh * 0.66 + 0.07); }
           if (sill > 0.3) e.box(w, x0 - 0.12, x1 + 0.12, w0 - 0.1, w0, back, back + 0.12, col.trim);
-          if (row.arch) { // углы над аркой и обрамление
+          if (row.arch || row.arches?.includes(i)) { // углы над аркой и обрамление
             const r = ww / 2, N = 8, cy = w1 - r, P = (t: number, k: number, o: number) => e.pt(x0 + r - Math.cos(t) * k, cy + Math.sin(t) * k, back + o), nn: P3 = [e.n[0], 0, e.n[1]], u4: V2[] = [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]];
             for (let q = 0; q < N; q++) {
               const t0 = (q / N) * Math.PI, t1 = ((q + 1) / N) * Math.PI, X = (t: number) => x0 + r - Math.cos(t) * r;
@@ -125,6 +131,8 @@ function buildSides(sides: Side[], p: Passport, base: number, floorH: number, se
         }
         wall(from, s1, w0, w1);
         if (face.ac?.some(([u, v]) => u === i && v === f)) { block(e, w, s0 + 0.55, s0 + 1.35, y0 + 0.05, y0 + 0.62, 0.3, 0.6, new THREE.Color('#d8d8d4')); e.front(w, s0 + 0.62, s0 + 1.08, y0 + 0.11, y0 + 0.56, 0.61, new THREE.Color('#55595c')); }
+        if (row.relief?.at.includes(i)) { if (row.relief.kind === 'crest') relief(e, 'crest', mid, y0 + 0.15, back, col.trim); else for (const k of [-1, 1]) relief(e, row.relief.kind, mid + k * (ww / 2 + 0.78), (w0 + w1) / 2 + (row.relief.kind === 'medal' ? 0.25 : 0), back, col.trim); }
+        if (row.awning?.at.includes(i)) awning(e, mid - ww / 2 - 0.15, mid + ww / 2 + 0.15, w1 + 0.25, back, new THREE.Color(row.awning.color));
         const hit = (v?: V2) => !!v && i % v[0] === v[1];
         if (hit(row.pediment)) { // портал с фронтоном: полуколонны по бокам окна, антаблемент и треугольник
           const a0 = mid - ww / 2 - 0.62, a1 = mid + ww / 2 + 0.62, t = w1 + 0.12;
@@ -133,11 +141,12 @@ function buildSides(sides: Side[], p: Passport, base: number, floorH: number, se
           quad(w, [A, B, T, T], n3, col.trim, z); for (const [p0, p1, d0, d1, k] of [[A, T, T0, A0, -1], [T, B, B0, T0, 1]] as [P3, P3, P3, P3, number][]) quad(w, [p0, p1, d0, d1], [e.u[0] * k * 0.35, 0.94, e.u[1] * k * 0.35], col.trim, z);
           quad(w, [A, B, B0, A0], [0, -1, 0], col.trim, z); shade(e, mid - ww * 0.4, mid + ww * 0.4, t + 0.42, t + 0.8, 0.43, 0.35, 'bottom'); shade(e, a0 - 0.2, a1 + 0.2, t - 0.7, t, 0.24, 0.45); balustrade(e, w, a0 + 0.42, a1 - 0.42, y0 + 0.02, 0.3, col.trim);
         }
-        if (row.iron && row.balcony && hit(row.balconyAt ?? [1, 0])) { // плита с кованой решёткой
+        const has = row.balcony && (row.balconies ? row.balconies.includes(i) : hit(row.balconyAt ?? [1, 0]));
+        if (row.iron && row.balcony && has) { // плита с кованой решёткой
           const b0 = mid - row.balcony / 2, b1 = mid + row.balcony / 2, y = y0 + 0.1, ir = col.iron ?? new THREE.Color('#3b3f42'); block(e, w, b0, b1, y - 0.16, y, 0, 0.95, col.trim); shade(e, b0, b1, y - 1.7, y - 0.16, 0.05, 0.55);
           for (const h of [0.12, 0.98]) for (const [p0, p1] of [[[b0, 0], [b0, 0.9]], [[b0, 0.9], [b1, 0.9]], [[b1, 0.9], [b1, 0]]]) bar(w, e.pt(p0[0], y + h, p0[1]), e.pt(p1[0], y + h, p1[1]), 0.022, ir);
           for (let s = b0; s <= b1 + 0.01; s += 0.14) bar(w, e.pt(s, y + 0.1, 0.9), e.pt(s, y + 0.98, 0.9), 0.009, ir); for (const s of [b0, b1]) for (let o = 0.15; o < 0.9; o += 0.15) bar(w, e.pt(s, y + 0.1, o), e.pt(s, y + 0.98, o), 0.009, ir);
-        } else if (row.balcony && !row.iron) {
+        } else if (row.balcony && !row.iron && (!row.balconies || has)) {
           shade(e, mid - row.balcony / 2, mid + row.balcony / 2, y0 - 1.8, y0 - 0.1, 0.05, 0.6);
           const b0 = mid - row.balcony / 2, b1 = mid + row.balcony / 2, y = y0 + 0.1;
           block(e, w, b0, b1, y - 0.22, y, 0, 1.05, col.trim); balustrade(e, w, b0 + 0.2, b1 - 0.2, y, 1, col.trim);
@@ -147,8 +156,9 @@ function buildSides(sides: Side[], p: Passport, base: number, floorH: number, se
     });
 
     const lg = face.loggia;
-    if (lg) { // двухэтажный портик на углу крыла
-      const y0 = base + lg.from * floorH, y1 = base + (lg.to + 1) * floorH, D = lg.depth, step = (len - lg.width) / (lg.columns - 1);
+    if (lg?.round) portico(e, Y(lg.from), Y(lg.to + 1), end, lg.depth, lg.columns, col.light, col.trim, col.roof, (s0, s1, y, o) => balustrade(e, w, s0, s1, y, o, col.trim));
+    else if (lg) { // двухэтажный портик на углу крыла
+      const y0 = Y(lg.from), y1 = Y(lg.to + 1), D = lg.depth, step = (len - lg.width) / (lg.columns - 1);
       e.cap(w, 0, len, y0, -D, 0, 1, col.trim); e.cap(w, 0, len, y1, -D, 0, -1, col.light);
       if (mirror) e.side(w, 0, y0, y1, -D, 0, 1, col.light); else e.side(w, len, y0, y1, -D, 0, -1, col.light);
       shade(e, 0, len, y0, y1, -D + 0.06, 0.75); shade(e, 0, len, y0, y0 + 1.6, -D + 0.06, 0.5, 'bottom');
@@ -159,9 +169,9 @@ function buildSides(sides: Side[], p: Passport, base: number, floorH: number, se
       }
     }
     const pl = face.pilasters;
-    if (pl) for (let i = 0; i <= cells.length; i += pl.step ?? 1) { const from = base + (pl.from ?? 0) * floorH, s = i < cells.length ? cells[i].s0 : len, q0 = Math.max(0, s - pl.width / 2), q1 = Math.min(len, s + pl.width / 2), y1 = base + pl.rows * floorH; e.box(w, q0, q1, from, y1, 0, pl.out, col[pl.color ?? 'dark']); if (pl.from) e.box(w, q0 - 0.06, q1 + 0.06, from, from + 0.4, 0, pl.out + 0.07, col.trim); e.box(w, q0 - 0.06, q1 + 0.06, y1 - 0.25, y1, 0, pl.out + 0.07, col.trim); }
-    if (face.rows.length > 1) e.box(w, -0.1, len + 0.1, base + floorH - 0.12, base + floorH + 0.12, 0, 0.1, col.trim);
-    for (const bl of face.belt === undefined ? [] : [face.belt].flat()) { const y = base + bl * floorH; e.box(w, -0.3, len + 0.3, y, y + 0.3, 0, 0.3, col.trim); e.box(w, -0.5, len + 0.5, y + 0.3, y + 0.5, 0, 0.5, col.trim); if (!face.loggia) shade(e, 0, len, y - 1.1, y, 0.04, 0.55); shade(e, 0, len, y + 0.5, y + 1.3, 0.04, 0.3, 'bottom'); }
+    if (pl) for (let i = 0; i <= cells.length; i += pl.step ?? 1) { const from = Y(pl.from ?? 0), s = i < cells.length ? cells[i].s0 : len, q0 = Math.max(0, s - pl.width / 2), q1 = Math.min(len, s + pl.width / 2), y1 = Y(pl.rows); e.box(w, q0, q1, from, y1, 0, pl.out, col[pl.color ?? 'dark']); if (pl.from) e.box(w, q0 - 0.06, q1 + 0.06, from, from + 0.4, 0, pl.out + 0.07, col.trim); e.box(w, q0 - 0.06, q1 + 0.06, y1 - 0.25, y1, 0, pl.out + 0.07, col.trim); }
+    if (face.rows.length > 1) e.box(w, -0.1, len + 0.1, Y(1) - 0.12, Y(1) + 0.12, 0, 0.1, col.trim);
+    for (const bl of face.belt === undefined ? [] : [face.belt].flat()) { const y = Y(bl); e.box(w, -0.3, len + 0.3, y, y + 0.3, 0, 0.3, col.trim); e.box(w, -0.5, len + 0.5, y + 0.3, y + 0.5, 0, 0.5, col.trim); if (!face.loggia) shade(e, 0, len, y - 1.1, y, 0.04, 0.55); shade(e, 0, len, y + 0.5, y + 1.3, 0.04, 0.3, 'bottom'); }
     if (face.parapet) { block(e, w, 0.1, len - 0.1, end, end + face.parapet, -0.6, -0.1, col.dark); block(e, w, 0, len, end + face.parapet, end + face.parapet + 0.1, -0.7, 0, col.trim); }
     if (face.pipes) for (let k = 0; k <= cells.length; k += face.pipes) { const s = Math.min(len - 0.25, Math.max(0.25, k < cells.length ? cells[k].s0 : len)); e.box(w, s - 0.06, s + 0.06, 0, top + 0.2, 0.32, 0.45, col.pipe ?? METAL); }
     if (face.pipe !== undefined) { const s = mirror ? len - face.pipe : face.pipe; e.box(w, s - 0.055, s + 0.055, 0, top + 0.2, 0.3, 0.42, col.pipe ?? METAL); }
@@ -203,7 +213,7 @@ function buildStairs(e: Edge, p: Passport, ground: Ground) {
 /** ground — высота земли относительно пола здания: цоколь и лестницы доходят до неё. */
 export function buildPassport(outer: V2[], p: Passport, seed: number, ground: Ground) {
   // Контур OSM с выступами из паспорта
-  const pts: { p: V2; face: Face; mirror: boolean }[] = [], side = p.faces.side;
+  const pts: { p: V2; face: Face; mirror: boolean; keep?: boolean }[] = [], side = p.faces.side;
   if (p.temple) buildTemple(outer, p.temple, p.plinth, p.colors, ground);
   if (p.rotunda) buildRotunda(p.rotunda, p.plinth, p.colors, ground);
   const round = p.rotunda && rotundaWalls(p.rotunda), line = round ? round.pts : p.temple ? templeWalls(outer, p.temple) : outer;
@@ -212,13 +222,13 @@ export function buildPassport(outer: V2[], p: Passport, seed: number, ground: Gr
     for (const { part, face, out = 0, mirror = false } of list) {
       const s1 = s + part * e.len, at = (x: number, o: number): V2 => { const q = e.pt(x, 0, o); return [q[0], q[2]]; };
       if (out && s > 0) pts.push({ p: at(s, 0), face: side, mirror: false }); // уступ в начале выступа
-      pts.push({ p: at(s, out), face: p.faces[face], mirror });
+      pts.push({ p: at(s, out), face: p.faces[face], mirror, keep: s > 0 && !out });
       if (out) pts.push({ p: at(s1, out), face: side, mirror: false }); // уступ в конце
       s = s1;
     }
   });
   // Выступ у самого угла удлиняет соседнюю стену: исходная вершина угла становится лишней
-  const clean = pts.filter((q, i) => { const n = pts[(i + 1) % pts.length], b = pts[(i + pts.length - 1) % pts.length], u = Math.hypot(n.p[0] - q.p[0], n.p[1] - q.p[1]), v = Math.hypot(q.p[0] - b.p[0], q.p[1] - b.p[1]); if (u < 1e-3) return false; const cr = Math.abs((q.p[0] - b.p[0]) * (n.p[1] - q.p[1]) - (q.p[1] - b.p[1]) * (n.p[0] - q.p[0])) / (u * v || 1); return cr > 0.02 || v < 1e-3; });
+  const clean = pts.filter((q, i) => { const n = pts[(i + 1) % pts.length], b = pts[(i + pts.length - 1) % pts.length], u = Math.hypot(n.p[0] - q.p[0], n.p[1] - q.p[1]), v = Math.hypot(q.p[0] - b.p[0], q.p[1] - b.p[1]); if (u < 1e-3) return false; if (q.keep) return true; const cr = Math.abs((q.p[0] - b.p[0]) * (n.p[1] - q.p[1]) - (q.p[1] - b.p[1]) * (n.p[0] - q.p[0])) / (u * v || 1); return cr > 0.02 || v < 1e-3; });
   const sides = clean.map((q, i): Side => ({ a: q.p, b: clean[(i + 1) % clean.length].p, face: q.face, mirror: q.mirror })), ring = clean.map((q) => q.p);
   const plinth = new THREE.Color(p.colors.plinth), o = offsetRing(ring, 0.12);
   ring.forEach((_, i) => {
@@ -226,7 +236,14 @@ export function buildPassport(outer: V2[], p: Passport, seed: number, ground: Gr
     parts.granite.wall(o[i], o[j], low, o[i], o[j], p.plinth - 0.1, plinth, [0, len / 3], [low / 3, p.plinth / 3]); parts.granite.wall(o[i], o[j], p.plinth - 0.1, ring[i], ring[j], p.plinth, plinth);
     if (len > 1) { const e = new Edge(o[i], o[j]), y = Math.max(ground(...o[i]), ground(...o[j])); shade(e, 0, e.len, y - 0.3, y + 0.9, 0.03, 0.5, 'bottom'); }
   });
-  const top = buildSides(sides, p, p.plinth, p.floor, seed), edge = (i: number) => new Edge(outer[i], outer[(i + 1) % outer.length]);
+  const top = buildSides(sides, p, p.plinth, p.floor, seed, p.first), edge = (i: number) => new Edge(outer[i], outer[(i + 1) % outer.length]);
+  const K = (k: string) => new THREE.Color(p.colors[k]), rail = (e: Edge, s0: number, s1: number, y: number, o: number) => balustrade(e, parts.wall, s0, s1, y, o, K('trim'));
+  for (const c of p.corners ?? []) { const f = (k: number) => p.plinth + k * p.floor + (k > 0 ? p.first ?? 0 : 0); corner(edge(c.edge), c.size, c.from === undefined ? null : [f(c.from), top - p.cornice], top, K('light'), K('trim'), new THREE.Color('#8a3b2c'), rail, seed + c.edge); }
+  for (const c of p.colonnades ?? []) buildColonnade(c, ground, K('light'), K('trim'), rail);
+  for (const { edge: i, s, width, reach } of p.steps ?? []) { // расширяющиеся книзу ступени
+    const e = edge(i), q = e.pt(s, 0, 1.5), low = ground(q[0], q[2]), n = Math.max(1, Math.round((p.plinth - low) / 0.16)), c = K('plinth').multiplyScalar(0.9);
+    for (let k = 0; k < n; k++) block(e, parts.granite, s - width / 2 - k * 0.12, s + width / 2 + k * 0.12, low - 0.6, p.plinth - (k * (p.plinth - low)) / n, 0, 0.4 + ((reach - 0.4) * (k + 1)) / n, c);
+  }
   if (p.stairs) buildStairs(edge(p.stairs.edge), p, ground);
   for (const [i, s, o] of p.chimneys ?? []) { const e = edge(i), c = new THREE.Color(p.colors.chimney ?? '#b7a894'); block(e, parts.wall, s - 0.9, s + 0.9, top - 0.5, top + 3, o - 0.45, o + 0.45, c); block(e, parts.wall, s - 1, s + 1, top + 3, top + 3.2, o - 0.55, o + 0.55, plinth); }
   for (const t of p.turrets ?? []) { // круглая башенка с луковичной главкой

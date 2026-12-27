@@ -1,0 +1,519 @@
+{
+ "id": 25431518,
+ "name": "пр. Независимости, 38 — угол с улицей Захарова",
+ "sources": [
+  {
+   "file": "Мінск. Плошча Перамогі, красавік 2020 02.jpg",
+   "author": "Чаховіч Уладзіслаў",
+   "license": "CC BY-SA 4.0",
+   "url": "https://commons.wikimedia.org/wiki/File:%D0%9C%D1%96%D0%BD%D1%81%D0%BA._%D0%9F%D0%BB%D0%BE%D1%88%D1%87%D0%B0_%D0%9F%D0%B5%D1%80%D0%B0%D0%BC%D0%BE%D0%B3%D1%96%2C_%D0%BA%D1%80%D0%B0%D1%81%D0%B0%D0%B2%D1%96%D0%BA_2020_02.jpg"
+  },
+  {
+   "file": "Kisialiova street — Niezaliežnasci avenue (Minsk, February 2020).jpg",
+   "author": "Homoatrox",
+   "license": "CC BY-SA 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Kisialiova_street_%E2%80%94_Niezalie%C5%BEnasci_avenue_%28Minsk%2C_February_2020%29.jpg"
+  }
+ ],
+ "guessed": [
+  "дворовые фасады",
+  "первый этаж угла: форма арок",
+  "вывески на козырьках не построены",
+  "фасад на улицу Захарова — по дому 35 напротив"
+ ],
+ "covers": [
+  654175747,
+  1148188480,
+  1148188481
+ ],
+ "plinth": 0.45,
+ "colors": {
+  "light": "#d6ae7e",
+  "dark": "#d6ae7e",
+  "rust": "#d6ae7e",
+  "plinth": "#5f584c",
+  "trim": "#ddbc90",
+  "frame": "#4b4a49",
+  "roof": "#6b4a40",
+  "pipe": "#8d9aa8",
+  "iron": "#3a3d40",
+  "chimney": "#d6ae7e"
+ },
+ "floor": 3.4,
+ "first": 1.5,
+ "cornice": 1.0,
+ "roofRise": 0.3,
+ "faces": {
+  "side": {
+   "pitch": 3.6,
+   "belt": [
+    2
+   ],
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ]
+    }
+   ]
+  },
+  "street": {
+   "split": [
+    2.72,
+    5.0,
+    2.72,
+    2.72,
+    5.0,
+    2.72,
+    0
+   ],
+   "belt": [
+    2
+   ],
+   "pipes": 3,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      2.3,
+      2.9,
+      0.5,
+      2
+     ],
+     "joints": 0.8,
+     "awning": {
+      "color": "#2a2b2d",
+      "at": [
+       0,
+       2,
+       4,
+       6
+      ]
+     }
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ],
+     "joints": 0.8,
+     "cells": [
+      null,
+      [
+       2.2,
+       1.9,
+       0.85,
+       3
+      ],
+      null,
+      null,
+      [
+       2.2,
+       1.9,
+       0.85,
+       3
+      ],
+      null,
+      null
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ],
+     "joints": 0.8,
+     "cells": [
+      null,
+      [
+       2.7,
+       2.35,
+       0.4,
+       3
+      ],
+      null,
+      null,
+      [
+       2.7,
+       2.35,
+       0.4,
+       3
+      ],
+      null,
+      null
+     ],
+     "balcony": 3.6,
+     "balconies": [
+      1,
+      4
+     ],
+     "relief": {
+      "kind": "niche",
+      "at": [
+       1,
+       4
+      ]
+     }
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ],
+     "joints": 0.8,
+     "cells": [
+      null,
+      [
+       2.7,
+       1.9,
+       0.85,
+       3
+      ],
+      null,
+      null,
+      [
+       2.7,
+       1.9,
+       0.85,
+       3
+      ],
+      null,
+      null
+     ],
+     "relief": {
+      "kind": "medal",
+      "at": [
+       1,
+       4
+      ]
+     }
+    }
+   ]
+  },
+  "square": {
+   "split": [
+    2.72,
+    2.72,
+    5.0,
+    2.72,
+    2.72,
+    5.0,
+    2.72,
+    2.72,
+    5.0,
+    2.72,
+    0
+   ],
+   "belt": [
+    2
+   ],
+   "pipes": 3,
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      2.3,
+      2.9,
+      0.5,
+      2
+     ],
+     "joints": 0.8,
+     "awning": {
+      "color": "#2a2b2d",
+      "at": [
+       0,
+       2,
+       4,
+       6,
+       8,
+       10
+      ]
+     }
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ],
+     "joints": 0.8,
+     "cells": [
+      null,
+      null,
+      [
+       2.2,
+       1.9,
+       0.85,
+       3
+      ],
+      null,
+      null,
+      [
+       2.2,
+       1.9,
+       0.85,
+       3
+      ],
+      null,
+      null,
+      [
+       2.2,
+       1.9,
+       0.85,
+       3
+      ],
+      null,
+      null
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ],
+     "joints": 0.8,
+     "cells": [
+      null,
+      null,
+      [
+       2.7,
+       2.35,
+       0.4,
+       3
+      ],
+      null,
+      null,
+      [
+       2.7,
+       2.35,
+       0.4,
+       3
+      ],
+      null,
+      null,
+      [
+       2.7,
+       2.35,
+       0.4,
+       3
+      ],
+      null,
+      null
+     ],
+     "balcony": 3.6,
+     "balconies": [
+      2,
+      5,
+      8
+     ],
+     "relief": {
+      "kind": "niche",
+      "at": [
+       2,
+       5,
+       8
+      ]
+     }
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ],
+     "joints": 0.8,
+     "cells": [
+      null,
+      null,
+      [
+       2.7,
+       1.9,
+       0.85,
+       3
+      ],
+      null,
+      null,
+      [
+       2.7,
+       1.9,
+       0.85,
+       3
+      ],
+      null,
+      null,
+      [
+       2.7,
+       1.9,
+       0.85,
+       3
+      ],
+      null,
+      null
+     ],
+     "relief": {
+      "kind": "medal",
+      "at": [
+       2,
+       5,
+       8
+      ]
+     }
+    }
+   ]
+  },
+  "corner": {
+   "bays": 1,
+   "belt": [
+    2
+   ],
+   "rows": [
+    {
+     "wall": "light",
+     "win": [
+      2.6,
+      4.2,
+      0.05,
+      2
+     ],
+     "arch": true,
+     "joints": 0.8
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ],
+     "joints": 0.8
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ],
+     "cells": [
+      "open"
+     ]
+    },
+    {
+     "wall": "light",
+     "win": [
+      1.35,
+      1.9,
+      0.85
+     ],
+     "cells": [
+      "open"
+     ]
+    }
+   ]
+  }
+ },
+ "edges": {
+  "0": [
+   {
+    "part": 0.8831775700934579,
+    "face": "square",
+    "mirror": true
+   },
+   {
+    "part": 0.11682242990654207,
+    "face": "corner"
+   }
+  ],
+  "1": [
+   {
+    "part": 0.17123287671232876,
+    "face": "corner"
+   },
+   {
+    "part": 0.8287671232876712,
+    "face": "street",
+    "mirror": true
+   }
+  ]
+ },
+ "corners": [
+  {
+   "edge": 0,
+   "size": 5,
+   "from": 2
+  }
+ ],
+ "chimneys": [
+  [
+   0,
+   10,
+   -4
+  ],
+  [
+   0,
+   26,
+   -4
+  ],
+  [
+   1,
+   18,
+   -4
+  ]
+ ],
+ "plants": [
+  {
+   "kind": "spruce",
+   "edge": 0,
+   "at": [
+    [
+     27,
+     2.6
+    ],
+    [
+     30.5,
+     2.6
+    ]
+   ]
+  }
+ ],
+ "rail": [
+  0
+ ]
+}

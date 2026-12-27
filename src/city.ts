@@ -3,7 +3,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { detailAsphalt } from './asphalt';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
-import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportOutline, passportPlants, passports } from './passport';
+import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportColonnades, passportOutline, passportPlants, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
 import { buildVictory, victoryBeds, victoryIsland, victoryPlants, victoryWalls } from './victory';
 import { StreetKit, avenuePlants, inQuarter, lampKinds, lampPaint, plantTrees, type Plant } from './street';
@@ -211,6 +211,7 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
 
     const passport = passports.get(b.id); if (passport) {
       const ground = (x: number, z: number) => groundAt(x, z) - level; buildPassport(b.outer, passport, seed * 1000, ground);
+      for (const ring of passportColonnades(passport)) ring.forEach((p, i) => walls.add(p, ring[(i + 1) % ring.length], b, 3));
       passportOutline(b.outer, passport, ground).forEach((p, i, r) => walls.add(p, r[(i + 1) % r.length], b, 3)); continue;
     }
 

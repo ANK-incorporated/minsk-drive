@@ -22,6 +22,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `docs/oktyabrskaya.jpg` — фото (слева) и модель (справа): Дворец культуры профсоюзов (два ракурса), дома 22 и 23. Фото: Vlad Podvorny и Anna Chervonets, Wikimedia Commons, CC BY-SA 3.0.
 - `docs/ploshchad-pobedy.jpg` — фото (слева) и модель (справа): площадь Победы днём и ночью. Фото: Julian Nyča (CC BY-SA 4.0), Дмитрий Ванькевич (CC BY-SA 3.0), Ritzo ten Cate (CC BY-SA 2.0), Wikimedia Commons.
 - `docs/tsirk.jpg` — фото (слева) и модель (справа): цирк. Фото: Vlad Podvorny (CC BY-SA 3.0) и Unomano (CC BY-SA 4.0), Wikimedia Commons.
+- `docs/ansambl.jpg` — фото (слева) и модель (справа): дома 33, 34, 35 и колоннада у площади Победы. Фото: Cherryyyxxx (CC BY-SA 4.0), Дмитрий Ванькевич (CC BY-SA 3.0), Homoatrox (CC BY-SA 3.0), Wikimedia Commons.
 
 Картографические данные © участники OpenStreetMap, лицензия ODbL. Указание авторства в игре обязательно.
 
@@ -42,6 +43,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 
 **Сессия «Здания»** — точные модели домов по фотографиям:
 - `src/passport.ts` — сборка здания по паспорту;
+- `src/ensemble.ts` — детали ансамбля площади Победы: лепные медальоны, портик с фронтоном, угловая башенка, колоннада между домами;
 - `src/rotunda.ts` — круглое здание с куполом и колоннадой (`rotunda` в паспорте): цирк;
 - `src/victory.ts` — площадь Победы: обелиск, вечный огонь, мощение, цветники, контуры столкновений;
 - `src/ornament.ts` — колонны, статуи, шпили и здание-«храм» с колоннадами (`temple` в паспорте);
