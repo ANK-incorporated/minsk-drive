@@ -162,7 +162,7 @@ export async function loadCarModel(): Promise<CarModel> {
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 5.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0.75 }));
   shadow.position.y = 0.03; root.add(shadow);
   const gauges = x1 ? dashboard(root) : null;
-  if (x1) { trim(root, wheelX1 ?? null); mirrors.attach(root, new THREE.Vector3(0.37, 1.24, -0.33)); }
+  if (x1) { trim(root, wheelX1 ?? null); mirrors.attach(root); }
   // Глаза водителя: у X1 руль слева, у концепта место по центру
   return { root, wheels, radius, gauges, eye: x1 ? new THREE.Vector3(0.37, 1.24, -0.33) : new THREE.Vector3(0, 1.0, 0.28), steering, head: mats.get(x1 ? 'Material_6' : 'Headlight') ?? null, brake: mats.get(x1 ? 'Material_9' : 'Brakelight') ?? null };
 }

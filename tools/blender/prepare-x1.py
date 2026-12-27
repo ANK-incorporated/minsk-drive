@@ -73,6 +73,25 @@ slot = {s.material.name: i for i, s in enumerate(body.material_slots)}
 for p in body.data.polygons:
     c = p.center  # тёмное: всё ниже линии окон, а также сиденья и консоль внутри салона (спинки выше этой линии)
     if p.material_index == slot['Material_2'] and (c.z < 1.13 or (abs(c.x) < 0.68 and c.z < 1.4 and -0.32 < c.y < 1.6)): p.material_index = slot['Material_2_low']
+# Стёкла зеркал выделяем в отдельные части: игра выводит на них вид назад. Развёртка: u — слева направо
+# для смотрящего на зеркало водителя (в сторону −X), v — снизу вверх.
+def mirror(name, test):
+    bpy.ops.object.select_all(action='DESELECT'); body.select_set(True); bpy.context.view_layer.objects.active = body
+    names = [s.material.name for s in body.material_slots]
+    bpy.ops.object.mode_set(mode='EDIT'); bm = bmesh.from_edit_mesh(body.data); n = 0
+    for f in bm.faces:
+        f.select = f.normal.y > 0.6 and test(names[f.material_index], f.calc_center_median()); n += f.select
+    bmesh.update_edit_mesh(body.data); assert n, 'стекло не найдено: ' + name
+    before = set(bpy.context.scene.objects); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
+    o = (set(bpy.context.scene.objects) - before).pop(); o.name = name; o.data.name = name
+    xs = [v.co.x for v in o.data.vertices]; zs = [v.co.z for v in o.data.vertices]
+    uv = o.data.uv_layers.active or o.data.uv_layers.new()
+    for l in o.data.loops:
+        c = o.data.vertices[l.vertex_index].co; uv.data[l.index].uv = ((max(xs) - c.x) / (max(xs) - min(xs)), (c.z - min(zs)) / (max(zs) - min(zs)))
+    print('MIRROR', name, 'faces', n, 'size', round(max(xs) - min(xs), 3), round(max(zs) - min(zs), 3)); return o
+glass = [mirror('MirrorIn', lambda m, c: m == 'Material_1' and abs(c.x) < 0.2 and c.z > 1.3 and -0.6 < c.y < 0),
+         mirror('MirrorL', lambda m, c: m == 'Material_7' and c.x > 0.84 and c.z > 0.95 and -0.75 < c.y < -0.1),
+         mirror('MirrorR', lambda m, c: m == 'Material_7' and c.x < -0.84 and c.z > 0.95 and -0.75 < c.y < -0.1)]
 for name, (side, y0) in WHEELS.items():
     w = join(parts[name], name); c = mathutils.Vector((0.76 * side, y0, Z))
     w.data.transform(mathutils.Matrix.Translation(-c)); w.location = c + shift  # начало координат колеса — в его центре

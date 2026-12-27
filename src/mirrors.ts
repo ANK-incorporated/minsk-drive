@@ -9,22 +9,23 @@ class Mirrors {
   // stencil нужен, чтобы река не закрывалась землёй, как и в основном кадре
   private target = new THREE.WebGLRenderTarget(768, 256, { type: THREE.HalfFloatType, stencilBuffer: true });
   private camera = new THREE.PerspectiveCamera(24, 3, 0.8, 1500);
-  private material = new THREE.MeshBasicMaterial({ map: this.target.texture });
+  private material = new THREE.MeshBasicMaterial({ map: this.target.texture, color: 0xd8dde0 }); // зеркало чуть темнее самой сцены
   private tick = 0; private from = new THREE.Vector3(); private to = new THREE.Vector3();
 
-  /** Стекло w×h в точке at (система машины), повёрнутое к глазам водителя. crop — доля кадра по горизонтали, 0 — левый борт. */
-  private glass(root: THREE.Object3D, w: number, h: number, at: THREE.Vector3, eye: THREE.Vector3, crop: [number, number], bias = 0.7) {
-    const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, px = (crop[1] - crop[0]) * 768, v = Math.min(1, (px * h) / w / 256), v0 = 0.5 - v / 2;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 - (crop[0] + uv.getX(i) * (crop[1] - crop[0])), v0 + uv.getY(i) * v);
-    const m = new THREE.Mesh(g, this.material); m.position.copy(at);
-    // Зеркало смотрит между «прямо назад» и «на водителя», как его обычно и настраивают
-    m.lookAt(at.x + (eye.x - at.x) * bias, at.y + (eye.y - at.y) * bias, at.z - 1); root.add(m);
-  }
-  /** Ставит три зеркала на модель X1. Вызывается, пока модель ещё стоит в начале координат. */
-  attach(root: THREE.Object3D, eye: THREE.Vector3) {
-    this.glass(root, 0.236, 0.05, new THREE.Vector3(-0.004, 1.381, 0.229), eye, [0.33, 0.67]);
-    this.glass(root, 0.125, 0.1, new THREE.Vector3(0.99, 1.115, 0.296), eye, [0, 0.34], 0.25);
-    this.glass(root, 0.125, 0.1, new THREE.Vector3(-0.99, 1.115, 0.296), eye, [0.66, 1], 0.12);
+  /**
+   * Выводит вид назад на стёкла зеркал самой модели (части MirrorIn, MirrorL, MirrorR из tools/blender/prepare-x1.py):
+   * у них развёртка 0…1 слева направо и снизу вверх. crop — какая доля кадра по горизонтали видна в зеркале, 0 — левый борт.
+   */
+  attach(root: THREE.Object3D) {
+    const crops: Record<string, [number, number]> = { MirrorIn: [0.33, 0.67], MirrorL: [0, 0.36], MirrorR: [0.64, 1] };
+    for (const [name, crop] of Object.entries(crops)) {
+      const mesh = root.getObjectByName(name) as THREE.Mesh | undefined; if (!mesh?.isMesh) continue;
+      mesh.geometry.computeBoundingBox(); const size = mesh.geometry.boundingBox!.getSize(new THREE.Vector3()), w = Math.max(size.x, size.z), uv = mesh.geometry.attributes.uv;
+      // Высота вырезаемой полосы — по пропорциям стекла, чтобы картинка не растягивалась
+      const v = Math.min(1, ((crop[1] - crop[0]) * 768 * size.y) / w / 256), v0 = 0.5 - v / 2;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 - (crop[0] + uv.getX(i) * (crop[1] - crop[0])), v0 + (1 - uv.getY(i)) * v); // в glTF ось v направлена вниз
+      uv.needsUpdate = true; mesh.material = this.material; mesh.castShadow = false;
+    }
   }
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, car: THREE.Object3D) {
     if (this.tick++ % 2) return;
