@@ -1,0 +1,139 @@
+import * as THREE from 'three';
+
+function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat = true, srgb = true) {
+  const el = document.createElement('canvas'); el.width = w; el.height = h; draw(el.getContext('2d')!);
+  const t = new THREE.CanvasTexture(el); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function grain(c: CanvasRenderingContext2D, w: number, h: number, amp: number) {
+  const d = c.getImageData(0, 0, w, h);
+  for (let i = 0; i < d.data.length; i += 4) { const n = (Math.random() - 0.5) * amp; for (let k = 0; k < 3; k++) d.data[i + k] += n; }
+  c.putImageData(d, 0, 0);
+}
+function glass(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const g = c.createLinearGradient(x, y, x + w, y + h), k = Math.random() * 25;
+  g.addColorStop(0, `rgb(${70 + k},${92 + k},${112 + k})`); g.addColorStop(1, `rgb(${32 + k},${44 + k},${56 + k})`);
+  c.fillStyle = g; c.fillRect(x, y, w, h);
+}
+/** 4 окна × 4 этажа, классический фасад с наличниками. */
+export const classic = () => canvas(1024, 1024, (c) => {
+  c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, 1024, 1024); grain(c, 1024, 1024, 9);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const x = i * 256, y = j * 256;
+    c.fillStyle = '#0002'; c.fillRect(x, y + 250, 256, 6);
+    c.fillStyle = '#fffdf8'; c.fillRect(x + 66, y + 42, 124, 178);
+    c.fillStyle = '#0003'; c.fillRect(x + 58, y + 220, 140, 5);
+    c.fillStyle = '#fffdf8'; c.fillRect(x + 56, y + 30, 144, 14); c.fillRect(x + 56, y + 208, 144, 12);
+    glass(c, x + 80, y + 54, 96, 152);
+    if (Math.random() < 0.4) { c.fillStyle = '#e9e2d288'; c.fillRect(x + 80, y + 54, 30 + Math.random() * 60, 152); }
+    c.fillStyle = '#f2efe8'; c.fillRect(x + 124, y + 54, 7, 152); c.fillRect(x + 80, y + 96, 96, 6);
+  }
+});
+/** Лента остекления современных зданий. */
+export const modern = () => canvas(1024, 1024, (c) => {
+  c.fillStyle = '#dfe3e6'; c.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) glass(c, i * 128 + 5, j * 256 + 34, 118, 186);
+  grain(c, 1024, 1024, 5);
+});
+/** Витрины первого этажа. */
+export const shops = () => canvas(1024, 256, (c) => {
+  c.fillStyle = '#cfc6b8'; c.fillRect(0, 0, 1024, 256);
+  c.strokeStyle = '#0002'; c.lineWidth = 3; for (let y = 0; y < 256; y += 36) { c.beginPath(); c.moveTo(0, y); c.lineTo(1024, y); c.stroke(); }
+  for (let i = 0; i < 4; i++) {
+    const x = i * 256;
+    c.fillStyle = '#efe9de'; c.fillRect(x + 48, 40, 160, 196); glass(c, x + 60, 52, 136, 184);
+    c.fillStyle = '#5b4a3a'; c.fillRect(x + 124, 52, 7, 184); c.fillRect(x + 60, 96, 136, 6);
+    if (i === 2) { c.fillStyle = '#4a3626'; c.fillRect(x + 60, 102, 136, 134); c.fillStyle = '#c9a35a'; c.fillRect(x + 138, 165, 5, 22); }
+  }
+  grain(c, 1024, 256, 8);
+});
+export const crossingSign = () => canvas(128, 128, (c) => {
+  c.fillStyle = '#1556a8'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#fff';
+  c.beginPath(); c.moveTo(64, 12); c.lineTo(116, 108); c.lineTo(12, 108); c.fill();
+  c.strokeStyle = c.fillStyle = '#111'; c.lineWidth = 7; c.lineCap = 'round';
+  c.beginPath(); c.arc(66, 42, 7, 0, 7); c.fill();
+  c.beginPath(); c.moveTo(64, 54); c.lineTo(62, 74); c.lineTo(74, 96); c.moveTo(62, 74); c.lineTo(48, 96); c.moveTo(50, 70); c.lineTo(64, 57); c.lineTo(78, 70); c.stroke();
+}, false);
+export const giveWaySign = () => canvas(128, 128, (c) => {
+  c.clearRect(0, 0, 128, 128); c.fillStyle = '#fff'; c.strokeStyle = '#d3202a'; c.lineWidth = 17; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(12, 16); c.lineTo(116, 16); c.lineTo(64, 108); c.closePath(); c.fill(); c.stroke();
+}, false);
+
+export type Pbr = { map?: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture };
+const loader = new THREE.TextureLoader();
+/** Фототекстура из public/tex (Poly Haven, CC0): цвет, рельеф и шероховатость. repeat — повторов на единицу UV. */
+export function pbr(name: string, repeat: number, diffuse = true): Pbr {
+  const load = (kind: string, srgb = false) => {
+    const t = loader.load(`${import.meta.env.BASE_URL}tex/${name}_${kind}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.setScalar(repeat); t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  return { ...(diffuse ? { map: load('diff', true) } : {}), normalMap: load('nor'), roughnessMap: load('rough') };
+}
+/** Окно с переплётом: цвет, шероховатость (рама матовая, стекло зеркальное) и свечение ночью. */
+export function windowMaps() {
+  const art = (mode: 'color' | 'rough' | 'light') => (c: CanvasRenderingContext2D) => {
+    c.fillStyle = mode === 'color' ? '#f1ece2' : mode === 'rough' ? 'rgb(0,185,0)' : '#000'; c.fillRect(0, 0, 128, 192);
+    for (const [x, y, w, h] of [[9, 9, 51, 42], [68, 9, 51, 42], [9, 59, 51, 124], [68, 59, 51, 124]]) {
+      if (mode === 'color') { const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#34485a'); g.addColorStop(1, '#141d26'); c.fillStyle = g; }
+      else c.fillStyle = mode === 'rough' ? 'rgb(0,12,0)' : '#ffd9a3';
+      c.fillRect(x, y, w, h);
+      if (mode === 'light') { c.fillStyle = '#0005'; c.fillRect(x, y + h * 0.55, w, h * 0.45); }
+    }
+  };
+  return { map: canvas(128, 192, art('color'), false), roughnessMap: canvas(128, 192, art('rough'), false, false), emissiveMap: canvas(128, 192, art('light'), false) };
+}
+/** Руст первого этажа: горизонтальные швы через полметра (плитка 3 м). */
+export const rust = () => canvas(256, 256, (c) => {
+  c.fillStyle = '#f3f1ec'; c.fillRect(0, 0, 256, 256); grain(c, 256, 256, 10);
+  for (let i = 0; i < 6; i++) { const y = (i * 256) / 6; c.fillStyle = '#0006'; c.fillRect(0, y, 256, 4); c.fillStyle = '#fff8'; c.fillRect(0, y + 4, 256, 2); }
+});
+/** Пучок листьев для кроны: светлые пятна на прозрачном фоне, цвет задаёт само дерево. */
+export const leaves = () => canvas(256, 256, (c) => {
+  for (let i = 0; i < 70; i++) {
+    const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 104, x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r;
+    c.fillStyle = `hsl(${85 + Math.random() * 30},${15 + Math.random() * 25}%,${55 + Math.random() * 40}%)`;
+    c.beginPath(); c.ellipse(x, y, 9 + Math.random() * 9, 5 + Math.random() * 5, Math.random() * 3.14, 0, 6.28); c.fill();
+  }
+}, false);
+export const glow = () => canvas(128, 128, (c) => {
+  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, '#ffdca8'); g.addColorStop(0.35, '#ffcf9066'); g.addColorStop(1, '#ffcf9000'); c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+}, false);
+const round = (c: CanvasRenderingContext2D, fill: string, ring?: string) => {
+  c.clearRect(0, 0, 128, 128); c.fillStyle = fill; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill();
+  if (ring) { c.strokeStyle = ring; c.lineWidth = 15; c.beginPath(); c.arc(64, 64, 51, 0, 7); c.stroke(); }
+};
+export const speedSign = (limit: number) => canvas(128, 128, (c) => {
+  round(c, '#fff', '#d3202a'); c.fillStyle = '#111'; c.font = 'bold 58px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(limit), 64, 68);
+}, false);
+export const noEntrySign = () => canvas(128, 128, (c) => { round(c, '#d3202a'); c.fillStyle = '#fff'; c.fillRect(22, 52, 84, 24); c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(64, 64, 58, 0, 7); c.stroke(); }, false);
+export const oneWaySign = () => canvas(128, 128, (c) => {
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#1556a8'; c.fillRect(4, 4, 120, 120);
+  c.fillStyle = '#fff'; c.beginPath(); c.moveTo(64, 14); c.lineTo(102, 60); c.lineTo(78, 60); c.lineTo(78, 114); c.lineTo(50, 114); c.lineTo(50, 60); c.lineTo(26, 60); c.fill();
+}, false);
+export const busStopSign = () => canvas(128, 128, (c) => {
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#1556a8'; c.fillRect(4, 4, 120, 120); c.fillStyle = '#fff'; c.fillRect(20, 26, 88, 76);
+  c.fillStyle = '#111'; c.fillRect(30, 44, 68, 36); c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) c.fillRect(35 + i * 15, 49, 11, 12);
+  c.fillStyle = '#111'; for (const x of [44, 84]) { c.beginPath(); c.arc(x, 82, 7, 0, 7); c.fill(); }
+}, false);
+export const lanesSign = (n: number) => canvas(128, 128, (c) => {
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#1556a8'; c.fillRect(4, 4, 120, 120); c.fillStyle = '#fff';
+  const w = 112 / n;
+  for (let i = 0; i < n; i++) {
+    const x = 8 + w * (i + 0.5), k = Math.min(1, w / 30);
+    c.beginPath(); c.moveTo(x, 18); c.lineTo(x + 12 * k, 44); c.lineTo(x + 4 * k, 44); c.lineTo(x + 4 * k, 110); c.lineTo(x - 4 * k, 110); c.lineTo(x - 4 * k, 44); c.lineTo(x - 12 * k, 44); c.fill();
+    if (i) c.fillRect(8 + w * i - 1, 14, 2, 100);
+  }
+}, false);
+export const mainRoadSign = () => canvas(128, 128, (c) => {
+  c.clearRect(0, 0, 128, 128); c.translate(64, 64); c.rotate(Math.PI / 4);
+  c.fillStyle = '#fff'; c.fillRect(-43, -43, 86, 86); c.fillStyle = '#111'; c.fillRect(-40, -40, 80, 80); c.fillStyle = '#fff'; c.fillRect(-38, -38, 76, 76); c.fillStyle = '#f5c400'; c.fillRect(-25, -25, 50, 50);
+}, false);
+export const roundaboutSign = () => canvas(128, 128, (c) => {
+  round(c, '#1556a8'); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 11; c.beginPath(); c.lineWidth = 3; c.arc(64, 64, 58, 0, 7); c.stroke(); c.lineWidth = 11;
+  for (let k = 0; k < 3; k++) {
+    const a = (k * Math.PI * 2) / 3, b = a - 1.35; c.beginPath(); c.arc(64, 64, 30, a, b, true); c.stroke();
+    const x = 64 + Math.cos(b) * 30, y = 64 + Math.sin(b) * 30, t = b - Math.PI / 2;
+    c.beginPath(); c.moveTo(x + Math.cos(t) * 17, y + Math.sin(t) * 17); c.lineTo(x + Math.cos(b) * 14, y + Math.sin(b) * 14); c.lineTo(x - Math.cos(b) * 14, y - Math.sin(b) * 14); c.fill();
+  }
+}, false);

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Минск: вождение по ПДД</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#b9cfdf;font-family:system-ui,sans-serif;color:#fff}
+canvas{display:block}.p{position:fixed;background:#10161ecc;border-radius:12px;padding:12px 16px}
+#street{top:72px;left:16px;font-size:20px;font-weight:600;max-width:46vw}#street small{display:block;font-weight:400;font-size:13px;opacity:.75;margin-top:2px}
+#speed{right:16px;bottom:16px;display:flex;align-items:center;gap:16px}#kmh{font-size:46px;font-weight:700;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
+#speed small{opacity:.7}#limit{width:58px;height:58px;border-radius:50%;background:#fff;color:#111;border:7px solid #d3202a;display:grid;place-items:center;font-size:22px;font-weight:700}
+#map{left:16px;bottom:34px;padding:0;overflow:hidden}#map canvas{border-radius:12px}
+#score{top:72px;right:16px;text-align:right}#score b{font-size:20px}
+#toast{position:fixed;top:150px;left:50%;transform:translateX(-50%);background:#c3202b;padding:12px 22px;border-radius:12px;font-size:18px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center}
+#toast.on{opacity:1}#help{left:50%;bottom:16px;transform:translateX(-50%);font-size:13px;white-space:nowrap;transition:opacity .6s}
+#osm{position:fixed;left:16px;bottom:10px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000}#osm a{color:inherit}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#10161e;font-size:20px}
+#bar button,#places button{font:600 14px system-ui,sans-serif;color:#fff;background:#10161ecc;border:0;border-radius:10px;padding:11px 16px;cursor:pointer}
+#bar button:hover,#places button:hover{background:#2b3a4a}button:focus-visible{outline:3px solid #ffd257}
+#bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:8px;width:max-content}#mode{background:#1769c2!important}
+#places{position:fixed;top:72px;left:50%;transform:translateX(-50%);display:none;gap:8px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:94vw}
+.overview #places{display:flex}.overview :is(#street,#score,#speed,#map,#toast,#help .d),body:not(.overview) #help .o{display:none}
+</style>
+</head>
+<body>
+<div id="street" class="p"></div>
+<div id="score" class="p">Нарушения: <b id="count">0</b></div>
+<div id="bar"><button id="mode"></button><button id="time"></button><button id="quality"></button></div><div id="places"></div>
+<div id="toast" role="status"></div>
+<div id="map" class="p"><canvas width="220" height="220"></canvas></div>
+<div id="help" class="p"><span class="d">WASD / стрелки — езда · Пробел — ручник · C — камера · R — вернуться на дорогу</span><span class="o">Левая кнопка мыши или WASD — двигаться · Правая — вращать · Колесо — ближе и дальше</span></div>
+<div id="speed" class="p"><div id="limit"></div><div><span id="kmh">0</span> <small>км/ч</small></div></div>
+<div id="osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Участники OpenStreetMap</a></div>
+<div id="load">Загружаем Минск…</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+import * as THREE from 'three';
+import type { Mesher } from './geom';
+import type { Building, CityMap, V2 } from './types';
+
+/** Рельеф местности. Город строится на плоскости, а затем drape() поднимает всё на высоту земли; логика игры остаётся двумерной. */
+interface Grid { x0: number; z0: number; step: number; nx: number; nz: number; h: number[] }
+let grid: Grid | null = null;
+
+export async function loadTerrain() {
+  const r = await fetch(`${import.meta.env.BASE_URL}terrain.json`); if (!r.ok) throw new Error(`terrain.json: HTTP ${r.status}`);
+  grid = await r.json();
+}
+/** Высота земли в точке, м. За краем сетки продолжается крайнее значение. */
+export function groundAt(x: number, z: number) {
+  if (!grid) return 0;
+  const { x0, z0, step, nx, nz, h } = grid, u = Math.max(0, Math.min(nx - 1.001, (x - x0) / step)), v = Math.max(0, Math.min(nz - 1.001, (z - z0) / step));
+  const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * nx + i;
+  return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + nx] * (1 - a) + h[k + nx + 1] * a) * b;
+}
+/** Уклон в точке: прирост высоты на метр вдоль x и z. */
+export const slopeAt = (x: number, z: number, e = 3): V2 => [(groundAt(x + e, z) - groundAt(x - e, z)) / (2 * e), (groundAt(x, z + e) - groundAt(x, z - e)) / (2 * e)];
+
+// ---------- Здания: полы горизонтальные, вниз по склону открывается цоколь ----------
+/** Уровень пола первого этажа каждого здания. Части одного здания стоят на общем уровне. fronts — точки главного фасада, если он важнее. */
+export function buildingLevels(map: CityMap, fronts: Map<number, V2[]>) {
+  const list = map.buildings, up = list.map((_, i) => i), find = (i: number): number => (up[i] === i ? i : (up[i] = find(up[i])));
+  const box = list.map((b) => { const xs = b.outer.map((p) => p[0]), zs = b.outer.map((p) => p[1]); return [Math.min(...xs) - 0.3, Math.min(...zs) - 0.3, Math.max(...xs) + 0.3, Math.max(...zs) + 0.3]; });
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++)
+    if ((list[i].part || list[j].part) && box[i][0] < box[j][2] && box[j][0] < box[i][2] && box[i][1] < box[j][3] && box[j][1] < box[i][3]) up[find(j)] = find(i);
+  const top = new Map<number, number>();
+  list.forEach((b, i) => { const k = find(i); for (const p of fronts.get(b.id) ?? b.outer) top.set(k, Math.max(top.get(k) ?? -Infinity, groundAt(p[0], p[1]))); });
+  return new Map(list.map((b, i): [Building, number] => [b, top.get(find(i))! - 0.1]));
+}
+/** Поднимает на уровень здания всё, что добавлено в накопители после предыдущего вызова. */
+export function lifter(meshers: Mesher[]) {
+  let from = meshers.map((m) => m.pos.length), level = 0;
+  return (next: number) => {
+    meshers.forEach((m, k) => { for (let i = from[k] + 1; i < m.pos.length; i += 3) m.pos[i] += level; });
+    from = meshers.map((m) => m.pos.length); level = next;
+  };
+}
+
+// ---------- Земля ----------
+/** Делит длинные рёбра пополам, чтобы плоские слои легли на рельеф. Соседние треугольники делятся одинаково, щелей нет. */
+function tessellate(g: THREE.BufferGeometry, limit: (x: number, z: number) => number) {
+  const names = Object.keys(g.attributes), sizes = names.map((n) => g.attributes[n].itemSize), w = sizes.reduce((a, b) => a + b, 0), count = g.attributes.position.count, out: number[] = [];
+  const read = (i: number) => { const v: number[] = []; names.forEach((n, k) => { for (let c = 0; c < sizes[k]; c++) v.push(g.attributes[n].getComponent(i, c)); }); return v; };
+  const o = names.indexOf('position'), at = sizes.slice(0, o).reduce((a, b) => a + b, 0), stack: number[][] = [];
+  for (let i = 0; i < count; i += 3) {
+    stack.push(read(i), read(i + 1), read(i + 2));
+    while (stack.length) {
+      const c = stack.pop()!, b = stack.pop()!, a = stack.pop()!, len = (p: number[], q: number[]) => Math.hypot(p[at] - q[at], p[at + 2] - q[at + 2]);
+      const l = [len(a, b), len(b, c), len(c, a)], k = l[0] >= l[1] && l[0] >= l[2] ? 0 : l[1] >= l[2] ? 1 : 2, [p, q, r] = [[a, b, c], [b, c, a], [c, a, b]][k];
+      if (l[k] > limit((p[at] + q[at]) / 2, (p[at + 2] + q[at + 2]) / 2)) { const m = p.map((v, i) => (v + q[i]) / 2); stack.push(p, m, r, m, q, r); }
+      else for (const v of [a, b, c]) for (let i = 0; i < w; i++) out.push(v[i]);
+    }
+  }
+  const n = out.length / w, res = new THREE.BufferGeometry(); let s = 0;
+  names.forEach((name, k) => { const d = new Float32Array(n * sizes[k]); for (let i = 0; i < n; i++) for (let c = 0; c < sizes[k]; c++) d[i * sizes[k] + c] = out[i * w + s + c]; res.setAttribute(name, new THREE.BufferAttribute(d, sizes[k])); s += sizes[k]; });
+  return res;
+}
+/**
+ * Кладёт готовую сцену на рельеф. userData.level — объект уже на своей высоте; userData.ground — слой земли, его надо измельчить;
+ * userData.tilt — плоские экземпляры, которые наклоняются вместе с землёй.
+ */
+export function drape(scene: THREE.Scene, [bx0, bz0, bx1, bz1]: CityMap['bounds']) {
+  if (!grid) return;
+  const limit = (x: number, z: number) => 14 + 0.3 * Math.max(0, bx0 - 200 - x, x - bx1 - 200, bz0 - 200 - z, z - bz1 - 200), m = new THREE.Matrix4(), t = new THREE.Matrix4();
+  for (const o of scene.children) {
+    if (o.userData.level || o instanceof THREE.Light) continue;
+    if (o instanceof THREE.InstancedMesh) {
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m); const x = m.elements[12], z = m.elements[14], y = groundAt(x, z);
+        if (o.userData.tilt) { const [a, b] = slopeAt(x, z, 8); t.set(1, 0, 0, 0, a, 1, b, y - a * x - b * z, 0, 0, 1, 0, 0, 0, 0, 1); m.premultiply(t); } else m.elements[13] += y;
+        o.setMatrixAt(i, m);
+      }
+      o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere();
+    } else if (o instanceof THREE.Mesh) {
+      if (o.material instanceof THREE.ShaderMaterial) continue; // небо
+      if (o.userData.ground) { const old = o.geometry; o.geometry = tessellate(old, limit); old.dispose(); }
+      const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + groundAt(p.getX(i), p.getZ(i)));
+      p.needsUpdate = true; o.geometry.boundingBox = null; o.geometry.computeBoundingSphere();
+    } else if (o instanceof THREE.Group) o.position.y += groundAt(o.position.x, o.position.z);
+  }
+}

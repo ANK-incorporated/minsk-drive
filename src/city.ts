@@ -1,0 +1,420 @@
+import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildFacade, type FacadeMeshers } from './facade';
+import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
+import { buildPassport, finishPassports, passportFront, passportMeshers, passports } from './passport';
+import { buildingLevels, groundAt, lifter } from './terrain';
+import * as tex from './textures';
+import type { Area, Building, CityMap, Road, V2 } from './types';
+
+const C = (c: string | number) => new THREE.Color(c as THREE.ColorRepresentation);
+const WARM = ['#ecd3a4', '#f0dfbd', '#e6c698', '#eed9c4', '#f3e8d0', '#dfc7a2'].map(C);
+const COOL = ['#c9d0d4', '#dcdedd', '#b9c4cc', '#d8d2c6'].map(C);
+const ROOFS = ['#8f4a35', '#6e6f70', '#7c5143', '#5f6a66'].map(C);
+const color = (s: string | undefined, fallback: THREE.Color) => {
+  if (!s) return fallback;
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s)) return C(s);
+  const k = s.toLowerCase().replace(/[ _]/g, ''); if (!(k in THREE.Color.NAMES)) return fallback;
+  // Названия вроде red в OSM означают «красноватый», а не чистый цвет: приглушаем
+  const c = C(k), h = c.getHSL({ h: 0, s: 0, l: 0 }); return h.s > 0.5 && h.l < 0.8 ? c.setHSL(h.h, 0.38, 0.3) : c;
+};
+
+export interface City { roads: SegGrid<Road>; walls: SegGrid<Building>; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void }
+const nightHooks: ((k: number) => void)[] = [];
+
+export function buildCity(map: CityMap, scene: THREE.Scene): City {
+  const roads = new SegGrid<Road>(), walls = new SegGrid<Building>(10);
+  for (const r of map.roads) for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1], r.pts[i], r, r.width / 2 + 12);
+  buildGround(map, scene, roads);
+  buildBuildings(map, scene, walls);
+  buildProps(map, scene, roads);
+  buildVictory(map.victory, scene);
+  return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)) };
+}
+
+// ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
+function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
+  let order = -100;
+  const layer = (m: Mesher, maps: tex.Pbr | null, rough = 0.95, tint = 1) => {
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, ...maps, roughness: maps ? 1 : rough, depthWrite: false }); mat.color.setScalar(tint);
+    // Основа чуть утоплена и пишет глубину: склон закрывает то, что за ним, а слои поверх неё не мерцают
+    if (order === -100) Object.assign(mat, { depthWrite: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 8 });
+    const mesh = new THREE.Mesh(m.geometry(), mat);
+    if (order === -100) mesh.geometry.translate(0, -0.1, 0);
+    mesh.renderOrder = order++; mesh.receiveShadow = true; mesh.userData.ground = true; scene.add(mesh);
+  };
+  const base = new Mesher(), S = 3000; base.flat([[-S, -S], [S, -S], [S, S], [-S, S]], [], 0, C('#a9a99f')); layer(base, tex.pbr('paving', 0.3), 1, 1.2);
+  const green = new Mesher(), tint = { park: '#a9cf6e', grass: '#b3d877', wood: '#8cb060', pitch: '#74c47a', water: '' };
+  for (const k of ['park', 'grass', 'wood', 'pitch'] as const) for (const a of map.areas) if (a.kind === k) green.flat(a.outer, a.holes, 0, C(tint[k]));
+  layer(green, tex.pbr('grass', 0.17), 1, 1.5);
+  const water = new Mesher(); for (const a of map.areas) if (a.kind === 'water') water.flat(a.outer, a.holes, 0, C('#2f4d5c')); layer(water, null, 0.05);
+  const pave = new Mesher(), slab = C('#e9e5dd');
+  for (const p of map.paths) if (p.area) pave.flat(p.pts.slice(0, -1), [], 0, slab); else pave.ribbon(p.pts, p.w, 0, slab);
+  for (const r of map.roads) if (r.cls >= 2) pave.ribbon(r.pts, r.width + 7, 0, slab);
+  layer(pave, tex.pbr('paving', 0.4), 1, 1.5);
+  const curb = new Mesher(); for (const r of map.roads) if (r.cls >= 1) curb.ribbon(r.pts, r.width + 0.6, 0, C('#8f8d88')); layer(curb, null);
+  const road = new Mesher(), asphalt = C('#4d4f53');
+  for (const r of map.roads) road.ribbon(r.pts, r.width, 0, asphalt);
+  const atNode = (x: number, z: number) => map.junctions.some((j) => Math.hypot(x - j.p[0], z - j.p[1]) < j.r + 2) || map.crossings.some((c) => Math.hypot(x - c.p[0], z - c.p[1]) < c.w / 2 + 1 && Math.abs((x - c.p[0]) * c.d[0] + (z - c.p[1]) * c.d[1]) < 3.4);
+  /** В OSM широкий проспект — две встречные проезжие части. Ищет встречную слева: расстояние между осями и её ширину. */
+  const twin = (r: Road, x: number, z: number, d: V2) => {
+    if (!r.oneway || r.round || r.cls < 4 || !r.name) return null;
+    let best: { D: number; w: number; first: boolean } | null = null;
+    for (const s of roads.near(x + (d[1] * r.width) / 2, z - (d[0] * r.width) / 2)) {
+      if (s.o === r || !s.o.oneway || s.o.name !== r.name || s.d[0] * d[0] + s.d[1] * d[1] > -0.7 || s.t < -1 || s.t > s.len + 1) continue;
+      const D = (s.a[0] - x) * d[1] - (s.a[1] - z) * d[0] + ((s.a[0] - x) * d[0] + (s.a[1] - z) * d[1]) * 0; // смещение встречной оси влево
+      const perp = Math.abs((x - s.a[0]) * s.d[1] - (z - s.a[1]) * s.d[0]);
+      if (D > 0 && perp < (r.width + s.o.width) / 2 + 4 && (!best || perp < best.D)) best = { D: perp, w: s.o.width, first: r.id < s.o.id };
+    }
+    return best;
+  };
+  const each = (r: Road, step: number, f: (x: number, z: number, d: V2) => void) => {
+    for (let i = 1; i < r.pts.length; i++) {
+      const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.1) continue;
+      const d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]; for (let s = step / 2; s < len; s += step) f(a[0] + d[0] * s, a[1] + d[1] * s, d);
+    }
+  };
+  // Осевая между встречными проезжими частями: асфальт без разрыва и двойная сплошная
+  const axisMarks: { x: number; z: number; d: V2 }[] = [];
+  for (const r of map.roads) each(r, 1, (x, z, d) => {
+    const t = twin(r, x, z, d); if (!t || !t.first) return;
+    const mx = x + (d[1] * t.D) / 2, mz = z - (d[0] * t.D) / 2, gap = t.D - (r.width + t.w) / 2;
+    if (gap > -1) road.quad(mx, mz, d, 1.05, gap + 1.2, 0, asphalt);
+    if (!atNode(mx, mz)) axisMarks.push({ x: mx, z: mz, d });
+  });
+  layer(road, tex.pbr('asphalt', 0.3, false));
+
+  // Разметка
+  const mark = new Mesher(), white = C('#fbfbf7');
+  const covered = (x: number, z: number, own: Road) => roads.near(x, z).some((s) => s.o !== own && s.o.cls > 0 && s.t > 0.2 && s.t < s.len - 0.2 && s.dist < s.o.width / 2 + 0.2)
+    || map.junctions.some((j) => Math.hypot(x - j.p[0], z - j.p[1]) < j.r + 2) || map.crossings.some((c) => Math.hypot(x - c.p[0], z - c.p[1]) < c.w / 2 + 1 && Math.abs((x - c.p[0]) * c.d[0] + (z - c.p[1]) * c.d[1]) < 3.4);
+  for (const r of map.roads) {
+    if (r.cls < 2 || r.lanes < 2) continue;
+    const lane = (r.width - 0.6) / r.lanes, half = Math.floor(r.lanes / 2);
+    let s0 = 0;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.1) continue;
+      const d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      // Сплошная линия края проезжей части
+      if (r.cls >= 3) for (let s = 0.5; s < len; s += 1) for (const e of [-1, 1]) {
+        const off = e * (r.width / 2 - 0.25), x = a[0] + d[0] * s - d[1] * off, z = a[1] + d[1] * s + d[0] * off;
+        if (e < 0 && twin(r, a[0] + d[0] * s, a[1] + d[1] * s, d)) continue;
+        if (!covered(x, z, r)) mark.quad(x, z, d, 1.02, 0.15, 0, white);
+      }
+      for (let s = 0.5; s < len; s += 1) for (let k = 1; k < r.lanes; k++) {
+        const centre = !r.oneway && k === half, solid = centre && r.lanes >= 4;
+        if (!solid && (s0 + s) % 8 > 3) continue;
+        const off = (k - r.lanes / 2) * lane, x = a[0] + d[0] * s - d[1] * off, z = a[1] + d[1] * s + d[0] * off;
+        if (covered(x, z, r)) continue;
+        if (solid) for (const e of [-0.19, 0.19]) mark.quad(x - d[1] * e, z + d[0] * e, d, 1.02, 0.15, 0, white);
+        else mark.quad(x, z, d, 1.02, 0.18, 0, white);
+      }
+      s0 += len;
+    }
+  }
+  for (const c of map.crossings) for (let o = -c.w / 2 + 0.5; o < c.w / 2 - 0.2; o += 1) mark.quad(c.p[0] - c.d[1] * o, c.p[1] + c.d[0] * o, c.d, 4, 0.5, 0, white);
+  for (const s of map.signals) { // стоп-линия: вся односторонняя проезжая часть или правая половина
+    const w = s.oneway ? s.w - 0.5 : s.w / 2 - 0.4, o = s.oneway ? 0 : s.w / 4;
+    mark.quad(s.p[0] - s.d[1] * o - s.d[0] * 3, s.p[1] + s.d[0] * o - s.d[1] * 3, s.d, 0.4, w, 0, white);
+  }
+  for (const { x, z, d } of axisMarks) for (const e of [-0.2, 0.2]) mark.quad(x - d[1] * e, z + d[0] * e, d, 1.05, 0.16, 0, white);
+  // Бордюрный камень высотой 15 см: его нет на перекрёстках, переходах и по оси проспекта
+  const kerb = new Mesher(), stone = C('#a9a7a1');
+  for (const r of map.roads) if (r.cls >= 2) each(r, 2, (x, z, d) => {
+    for (const e of [-1, 1]) {
+      if (e < 0 && twin(r, x, z, d)) continue;
+      const o0 = e * (r.width / 2 + 0.02), o1 = e * (r.width / 2 + 0.3), cx = x - d[1] * o1, cz = z + d[0] * o1; if (covered(cx, cz, r)) continue;
+      const pt = (s: number, o: number): V2 => [x + d[0] * s - d[1] * o, z + d[1] * s + d[0] * o], [a, b, c, f] = [pt(-1.01, o0), pt(1.01, o0), pt(-1.01, o1), pt(1.01, o1)];
+      kerb.wall(a, b, 0, a, b, 0.15, stone); kerb.wall(c, f, 0, c, f, 0.15, stone); kerb.wall(a, b, 0.15, c, f, 0.15, stone);
+    }
+  });
+  const kerbMesh = new THREE.Mesh(kerb.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })); kerbMesh.receiveShadow = true; scene.add(kerbMesh);
+  // Стрелки по полосам перед стоп-линиями и треугольники «Уступите дорогу»
+  const shape = (p: V2, d: V2, pts: V2[]) => mark.flat(pts.map(([s, c]) => [p[0] + d[0] * s - d[1] * c, p[1] + d[1] * s + d[0] * c] as V2), [], 0, white);
+  const ARROW: V2[] = [[-2.4, -0.08], [-2.4, 0.08], [0.6, 0.08], [0.6, 0.36], [2.4, 0], [0.6, -0.36], [0.6, -0.08]];
+  for (const s of map.signals) {
+    const n = Math.max(1, Math.round((s.w - 0.6) / 3.4)), lane = (s.w - 0.6) / n, mine = s.oneway ? n : Math.max(1, Math.floor(n / 2));
+    for (let k = 0; k < mine; k++) { const o = s.oneway ? (k + 0.5 - n / 2) * lane : (k + 0.5) * (s.w / 2 - 0.3) / mine; shape([s.p[0] - s.d[0] * 13 - s.d[1] * o, s.p[1] - s.d[1] * 13 + s.d[0] * o], s.d, ARROW); }
+  }
+  for (const g of map.giveWay) { const w = g.oneway ? g.w - 0.6 : g.w / 2 - 0.3, c = g.oneway ? 0 : g.w / 4; for (let o = -w / 2 + 0.3; o < w / 2; o += 0.75) shape([g.p[0] - g.d[1] * (c + o), g.p[1] + g.d[0] * (c + o)], g.d, [[-0.35, -0.25], [-0.35, 0.25], [0.35, 0]]); }
+  layer(mark, null, 0.55);
+
+  // Ограждения мостов
+  const rail = new Mesher(), iron = C('#4b5257');
+  for (const r of map.roads) if (r.bridge && r.cls > 0) for (const s of [-1, 1]) for (let i = 1; i < r.pts.length; i++) {
+    const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n: V2 = [(-(b[1] - a[1]) / len) * (r.width / 2 + 3) * s, ((b[0] - a[0]) / len) * (r.width / 2 + 3) * s];
+    const p: V2 = [a[0] + n[0], a[1] + n[1]], q: V2 = [b[0] + n[0], b[1] + n[1]];
+    if (roads.near((p[0] + q[0]) / 2, (p[1] + q[1]) / 2).some((e) => e.o !== r && e.o.cls > 0 && e.dist < e.o.width / 2)) continue;
+    rail.wall(p, q, 0.95, p, q, 1.1, iron); rail.wall(p, q, 0.15, p, q, 0.25, iron);
+    for (let t = 0; t < len; t += 0.5) { const x = p[0] + ((b[0] - a[0]) / len) * t, z = p[1] + ((b[1] - a[1]) / len) * t; rail.wall([x, z], [x + (b[0] - a[0]) / len * 0.06, z + (b[1] - a[1]) / len * 0.06], 0, [x, z], [x + (b[0] - a[0]) / len * 0.06, z + (b[1] - a[1]) / len * 0.06], 1, iron); }
+  }
+  scene.add(new THREE.Mesh(rail.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+}
+
+/** Решётчатая телебашня: четыре сходящиеся стойки, пояса и раскосы. */
+function buildMast(b: Building, m: Mesher, walls: SegGrid<Building>) {
+  const n = b.outer.length, cx = b.outer.reduce((s, p) => s + p[0] / n, 0), cz = b.outer.reduce((s, p) => s + p[1] / n, 0);
+  const R = Math.min(14, Math.max(...b.outer.map((p) => Math.hypot(p[0] - cx, p[1] - cz)))), N = 22, col = C('#e4e4e0');
+  const at = (k: number, c: number): [V2, number] => { const t = k / N, r = R * (1 - t) ** 1.6 + 0.5, a = (c * Math.PI) / 2 + Math.PI / 4; return [[cx + Math.cos(a) * r, cz + Math.sin(a) * r], b.h * t]; };
+  const bar = ([p, y0]: [V2, number], [q, y1]: [V2, number], w: number) => { // две скрещённые пластины, видимые с обеих сторон
+    for (const [ox, oz] of [[w, 0], [0, w]]) {
+      const l = (v: V2, s: number): V2 => [v[0] + ox * s, v[1] + oz * s];
+      if (Math.abs(y1 - y0) < 0.1) { m.wall(p, q, y0, p, q, y0 + w * 2, col); m.wall(q, p, y0, q, p, y0 + w * 2, col); return; }
+      m.wall(l(p, -1), l(p, 1), y0, l(q, -1), l(q, 1), y1, col); m.wall(l(p, 1), l(p, -1), y0, l(q, 1), l(q, -1), y1, col);
+    }
+  };
+  for (let k = 0; k < N; k++) for (let c = 0; c < 4; c++) { bar(at(k, c), at(k + 1, c), 0.3); bar(at(k + 1, c), at(k + 1, c + 1), 0.14); bar(at(k, c), at(k + 1, c + 1), 0.13); bar(at(k, c + 1), at(k + 1, c), 0.13); }
+  b.outer.forEach((p, i) => walls.add(p, b.outer[(i + 1) % n], b, 3));
+}
+
+// ---------- Здания ----------
+function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Building>) {
+  const classic = new Mesher(), modern = new Mesher(), shop = new Mesher(), plain = new Mesher();
+  const fm: FacadeMeshers = { wall: new Mesher(), rust: new Mesher(), glass: new Mesher(), lit: new Mesher() };
+  // Подробные фасады — вдоль проспекта Независимости от Свислочи до площади Победы
+  const axis = map.roads.filter((r) => /Независимости|Незалежнасці|Победы|Перамогі/.test(r.name));
+  const nearAxis = ([x, z]: V2) => x > 150 && axis.some((r) => r.pts.some((a, i) => {
+    if (!i) return false; const b = r.pts[i - 1], l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / l2));
+    return Math.hypot(x - a[0] - (b[0] - a[0]) * t, z - a[1] - (b[1] - a[1]) * t) < 80;
+  }));
+  const fronts = new Map(map.buildings.flatMap((b) => { const p = passports.get(b.id); return p ? [[b.id, passportFront(b.outer, p)] as [number, V2[]]] : []; }));
+  const levels = buildingLevels(map, fronts), lift = lifter([classic, modern, shop, plain, fm.wall, fm.rust, fm.glass, fm.lit, ...passportMeshers]), stone = C('#8d877e');
+  for (const b of map.buildings) {
+    const level = levels.get(b)!; lift(level);
+    if (b.min < 0.5 && b.kind !== 'roof' && !passports.has(b.id)) for (const r of [b.outer, ...b.holes]) r.forEach((p, i) => { // цоколь вниз по склону
+      const q = r[(i + 1) % r.length], low = Math.min(groundAt(p[0], p[1]), groundAt(q[0], q[1])) - level - 0.6; plain.wall(p, q, low, p, q, 0, stone);
+    });
+    if (b.kind === 'tower' && b.h > 60) { buildMast(b, plain, walls); continue; }
+    const rings = [b.outer, ...b.holes], seed = hash(b.id % 99991);
+    const perim = b.outer.reduce((s, p, i) => { const q = b.outer[(i + 1) % b.outer.length]; return s + Math.hypot(q[0] - p[0], q[1] - p[1]); }, 0);
+    const isRoof = b.kind === 'roof' && !b.part, pitched = b.roof && !['flat', 'skillion', 'dome'].includes(b.roof);
+    const glassy = !b.color && !pitched && (['office', 'commercial', 'retail', 'hotel', 'construction'].includes(b.kind) || (b.h > 32 && !b.part));
+    const body = color(b.color, glassy ? COOL[Math.floor(seed * COOL.length)] : WARM[Math.floor(seed * WARM.length)]);
+    const roofCol = color(b.roofColor, b.roof === 'dome' ? C('#a9b0b3') : pitched ? ROOFS[Math.floor(seed * ROOFS.length)] : C('#7d7c79'));
+    const total = b.h - b.min;
+    if (b.min < 2.5 && !isRoof && total > 0.6) for (const r of rings) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], b, 3));
+
+    const passport = passports.get(b.id); if (passport) { buildPassport(b.outer, passport, seed * 1000, (x, z) => groundAt(x, z) - level); continue; }
+
+    // Форма крыши
+    let roofH = 0, inset = 0;
+    if (b.roof === 'dome' || b.roof === 'pyramidal' || b.roof === 'onion') roofH = Math.min(total * 0.6, b.roof === 'dome' ? perim / 8 : perim / 7);
+    else if (pitched) for (const d of b.holes.length ? [4, 3, 2, 1] : [8, 6.5, 5, 4, 3, 2, 1]) if (rings.every((r) => sameShape(r, offsetRing(r, -d)))) { inset = d; roofH = Math.min(d * 0.55, total * 0.45); break; }
+    const y0 = isRoof ? Math.max(b.min, b.h - roofH - 0.6) : b.min, y1 = b.h - roofH;
+    const windows = !isRoof && y1 - y0 > 2.6 && perim > 22, target = !windows ? plain : glassy ? modern : classic;
+    const ground = windows && !glassy && b.min === 0 && y1 > 8 ? 4.2 : 0, floors = Math.max(1, Math.round((y1 - y0 - ground) / 3.4));
+    const fine = windows && !glassy && !b.part && b.min === 0 && y1 > 9 && b.outer.some(nearAxis);
+    if (fine) buildFacade(fm, rings, y1, body, seed); else {
+    for (const r of rings) r.forEach((p, i) => {
+      const q = r[(i + 1) % r.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), bays = len < 1.8 ? 0.05 : Math.max(1, Math.round(len / 3.3));
+      if (ground) shop.wall(p, q, 0, p, q, ground, body, [0, bays / 4], [0, 1]);
+      target.wall(p, q, y0 + ground, p, q, y1, body, [0, bays / 4], [0, floors / 4]);
+    });
+    // Карнизы
+    if (windows && !glassy && !b.part) for (const [y, h, d] of ground ? [[y1 - 0.6, 0.6, 0.45], [ground - 0.15, 0.3, 0.18]] : [[y1 - 0.45, 0.45, 0.35]]) for (const r of rings) {
+      const o = offsetRing(r, d), c = C('#f1ebdf');
+      o.forEach((p, i) => { const j = (i + 1) % o.length; plain.wall(p, o[j], y, p, o[j], y + h, c); plain.wall(p, o[j], y + h, r[i], r[j], y + h + 0.02, c); plain.wall(r[i], r[j], y - 0.02, p, o[j], y, c); });
+    }
+    }
+    if (inset) {
+      const top = rings.map((r) => offsetRing(r, -inset));
+      rings.forEach((r, k) => r.forEach((p, i) => plain.wall(p, r[(i + 1) % r.length], y1, top[k][i], top[k][(i + 1) % r.length], b.h, roofCol)));
+      plain.flat(top[0], top.slice(1), b.h, roofCol);
+    } else if (roofH) {
+      const c = b.outer.reduce((s, p) => [s[0] + p[0] / b.outer.length, s[1] + p[1] / b.outer.length] as V2, [0, 0] as V2), n = b.roof === 'dome' ? 7 : 1;
+      const lvl = (k: number): [V2[], number] => { const a = (k / n) * (Math.PI / 2), s = n === 1 ? 1 - k * 0.999 : Math.max(0.001, Math.cos(a)); return [b.outer.map((p) => [c[0] + (p[0] - c[0]) * s, c[1] + (p[1] - c[1]) * s]), y1 + roofH * (n === 1 ? k : Math.sin(a))]; };
+      for (let k = 0; k < n; k++) { const [r0, h0] = lvl(k), [r1, h1] = lvl(k + 1); r0.forEach((p, i) => plain.wall(p, r0[(i + 1) % r0.length], h0, r1[i], r1[(i + 1) % r1.length], h1, roofCol)); }
+    } else {
+      plain.flat(b.outer, b.holes, y1, roofCol);
+      if (windows && !b.part) for (const r of rings) { const o = offsetRing(r, -0.3); r.forEach((p, i) => { const j = (i + 1) % r.length; plain.wall(p, r[j], y1, p, r[j], y1 + 0.7, body); plain.wall(o[j], o[i], y1, o[j], o[i], y1 + 0.7, body); plain.wall(p, r[j], y1 + 0.7, o[i], o[j], y1 + 0.71, body); }); }
+    }
+    if (y0 > 0.5) plain.flat(b.outer, b.holes, y0, body, false);
+  }
+  lift(0); nightHooks.push(finishPassports(scene));
+  const add = (m: Mesher, map: THREE.Texture | null, roughness = 0.88) => {
+    const mesh = new THREE.Mesh(m.geometry(), new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness }));
+    mesh.castShadow = mesh.receiveShadow = true; mesh.userData.level = true; scene.add(mesh);
+  };
+  add(classic, tex.classic()); add(modern, tex.modern(), 0.4); add(shop, tex.shops()); add(plain, null);
+  const solid = (m: Mesher, mat: THREE.MeshStandardMaterial) => { const mesh = new THREE.Mesh(m.geometry(), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.level = true; scene.add(mesh); return mat; };
+  solid(fm.wall, new THREE.MeshStandardMaterial({ vertexColors: true, ...tex.pbr('plaster', 1) })).color.setRGB(1.3, 1.36, 1.48);
+  solid(fm.rust, new THREE.MeshStandardMaterial({ vertexColors: true, map: tex.rust(), roughness: 0.9 }));
+  const win = tex.windowMaps();
+  solid(fm.glass, new THREE.MeshStandardMaterial({ map: win.map, roughnessMap: win.roughnessMap, envMapIntensity: 1.6 }));
+  const lit = solid(fm.lit, new THREE.MeshStandardMaterial({ map: win.map, roughnessMap: win.roughnessMap, envMapIntensity: 1.6, emissive: 0xffc67a, emissiveMap: win.emissiveMap, emissiveIntensity: 0 }));
+  nightHooks.push((k) => { lit.emissiveIntensity = k * 1.6; });
+  if (import.meta.env.DEV) console.info('Подробные фасады, треугольников:', (fm.wall.pos.length + fm.rust.pos.length + fm.glass.pos.length + fm.lit.pos.length) / 9);
+}
+
+// ---------- Деревья, фонари, знаки ----------
+function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
+  const onRoad = (x: number, z: number, pad: number) => roads.near(x, z).some((s) => s.dist < s.o.width / 2 + pad);
+  const boxes = map.buildings.map((b) => { const xs = b.outer.map((p) => p[0]), zs = b.outer.map((p) => p[1]); return { b, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; });
+  const water = map.areas.filter((a) => a.kind === 'water');
+  const blocked = (x: number, z: number) => onRoad(x, z, 1.5) || Math.hypot(x - map.victory[0], z - map.victory[1]) < 22 || water.some((a) => inRing(x, z, a.outer)) || boxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+  const spots: V2[] = map.trees.filter((t) => !onRoad(t[0], t[1], 0.3));
+  // Деревья в парках: в OSM отмечен только контур зелени, поэтому расставляем их случайно, но всегда одинаково
+  const scatter = (a: Area, step: number) => {
+    const xs = a.outer.map((p) => p[0]), zs = a.outer.map((p) => p[1]);
+    for (let x = Math.max(Math.min(...xs), map.bounds[0] - 150); x < Math.min(Math.max(...xs), map.bounds[2] + 150); x += step) for (let z = Math.max(Math.min(...zs), map.bounds[1] - 150); z < Math.min(Math.max(...zs), map.bounds[3] + 150); z += step) {
+      const px = x + hash(x * 3.1 + z) * step, pz = z + hash(z * 5.7 + x) * step;
+      if (inRing(px, pz, a.outer) && !a.holes.some((h) => inRing(px, pz, h)) && !blocked(px, pz)) spots.push([px, pz]);
+    }
+  };
+  for (const a of map.areas) if (a.kind === 'wood') scatter(a, 8); else if (a.kind === 'park') scatter(a, 14);
+  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 4, 5, 1, true).translate(0, 2, 0), trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b4a3a, roughness: 1 });
+  const blob = (x: number, y: number, z: number, r: number) => {
+    const raw = new THREE.IcosahedronGeometry(r, 1); raw.deleteAttribute('uv'); raw.deleteAttribute('normal');
+    const g = mergeVertices(raw, 0.01), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const k = 0.86 + 0.28 * hash(Math.round(p.getX(i) * 50) + Math.round(p.getY(i) * 50) * 7 + Math.round(p.getZ(i) * 50) * 13); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
+    g.computeVertexNormals(); return g.translate(x, y, z);
+  };
+  const crownGeo = mergeGeometries([blob(0, 5.6, 0, 1.75), blob(1.1, 4.7, 0.5, 1.25), blob(-0.9, 4.8, -0.8, 1.3), blob(0.1, 7, 0.2, 1.15)]), crownMat = new THREE.MeshStandardMaterial({ roughness: 1 });
+  // Листва: карточки с пучками листьев вокруг тёмного ядра кроны; нормали направлены от центра, чтобы свет ложился мягко
+  const leafGeo = new THREE.BufferGeometry(), lp: number[] = [], ln: number[] = [], lu: number[] = [], lc: number[] = [];
+  const CL = [[0, 5.6, 0, 2.1], [1.1, 4.7, 0.5, 1.5], [-0.9, 4.8, -0.8, 1.6], [0.1, 7, 0.2, 1.4]], v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  for (let k = 0; k < 88; k++) {
+    const [cx, cy, cz, r] = CL[k % 4], th = hash(k * 1.7) * 6.283, ph = Math.acos(1.7 * hash(k * 3.1 + 1) - 0.8), dir = v3(Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th));
+    const o = v3(cx, cy, cz).addScaledVector(dir, r * (0.7 + 0.35 * hash(k + 0.3))), s = 0.75 + 0.5 * hash(k * 5.3);
+    const t1 = v3(hash(k * 7.1) - 0.5, hash(k * 9.7) - 0.5, hash(k * 2.9) - 0.5).cross(dir).normalize(), t2 = dir.clone().cross(t1).normalize();
+    const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => o.clone().addScaledVector(t1, a * s).addScaledVector(t2, b * s));
+    for (const i of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { // обе стороны карточки
+      const p = P[i], n = p.clone().sub(v3(0, 4.6, 0)).normalize(), sh = 0.55 + 0.45 * Math.min(1, Math.max(0, (p.y - 3.4) / 3.6));
+      lp.push(p.x, p.y, p.z); ln.push(n.x, n.y, n.z); lu.push(i === 0 || i === 3 ? 0 : 1, i < 2 ? 0 : 1); lc.push(sh, sh, sh);
+    }
+  }
+  leafGeo.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); leafGeo.setAttribute('normal', new THREE.Float32BufferAttribute(ln, 3)); leafGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lu, 2)); leafGeo.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
+  const leafMat = new THREE.MeshStandardMaterial({ map: tex.leaves(), alphaTest: 0.5, roughness: 1, vertexColors: true });
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+  // Деревья разбиты на квадраты 120 м, чтобы не рисовать те, что вне кадра
+  const cells = new Map<string, V2[]>();
+  for (const p of spots) { const k = `${Math.floor(p[0] / 120)},${Math.floor(p[1] / 120)}`; const l = cells.get(k); if (l) l.push(p); else cells.set(k, [p]); }
+  for (const list of cells.values()) {
+  const trunk = new THREE.InstancedMesh(trunkGeo, trunkMat, list.length), crown = new THREE.InstancedMesh(crownGeo, crownMat, list.length), leaf = new THREE.InstancedMesh(leafGeo, leafMat, list.length);
+  list.forEach((p, n) => {
+    const i = n + Math.round(p[0] * 7);
+    const s = 0.8 + hash(i) * 0.7; q.setFromAxisAngle(up, hash(i + 0.5) * 6.28); m.compose(new THREE.Vector3(p[0], 0, p[1]), q, new THREE.Vector3(s, s * (0.9 + hash(i + 9) * 0.3), s));
+    trunk.setMatrixAt(n, m); crown.setMatrixAt(n, m); leaf.setMatrixAt(n, m); const hue = 0.23 + hash(i + 3) * 0.06, lum = 0.3 + hash(i + 7) * 0.1;
+    crown.setColorAt(n, c.setHSL(hue, 0.4, lum * 0.5)); leaf.setColorAt(n, c.setHSL(hue, 0.45, lum));
+  });
+  trunk.castShadow = crown.castShadow = crown.receiveShadow = leaf.receiveShadow = true; scene.add(trunk, crown, leaf);
+  }
+
+  // Фонари вдоль главных улиц
+  const lamps: { p: V2; a: number }[] = map.lamps.map((p) => ({ p, a: 0 }));
+  for (const r of map.roads) {
+    if (r.cls < 4) continue; let next = 12;
+    for (let i = 1, s = 0; i < r.pts.length; i++) {
+      const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], o = r.width / 2 + 1.1;
+      for (; next < s + len; next += 26) { const t = next - s, p: V2 = [a[0] + d[0] * t - d[1] * o, a[1] + d[1] * t + d[0] * o]; if (!onRoad(p[0], p[1], 0.5) && !lamps.some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 18)) lamps.push({ p, a: Math.atan2(d[1], -d[0]) }); }
+      s += len;
+    }
+  }
+  const lampGeo = mergeGeometries([new THREE.CylinderGeometry(0.07, 0.13, 8.5, 8).translate(0, 4.25, 0), new THREE.BoxGeometry(0.08, 0.08, 2.2).translate(0, 8.5, 1), new THREE.BoxGeometry(0.28, 0.12, 0.7).translate(0, 8.5, 2.2)]);
+  const lampMesh = new THREE.InstancedMesh(lampGeo, new THREE.MeshStandardMaterial({ color: 0x4a5054, roughness: 0.6 }), lamps.length), one = new THREE.Vector3(1, 1, 1);
+  lamps.forEach((l, i) => lampMesh.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one)));
+  lampMesh.castShadow = true; scene.add(lampMesh);
+  // Плафоны и пятна света под фонарями: включаются в сумерках
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0x3a3d40 }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+  const bulbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 0.05, 0.6).translate(0, 8.42, 2.2), bulbMat, lamps.length), pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2).translate(0, 0.04, 2.2), glowMat, lamps.length);
+  for (let i = 0; i < lamps.length; i++) { lampMesh.getMatrixAt(i, m); bulbs.setMatrixAt(i, m); pools.setMatrixAt(i, m); }
+  pools.visible = false; pools.userData.tilt = true; scene.add(bulbs, pools);
+  nightHooks.push((k) => { bulbMat.color.set(0x3a3d40).lerp(C(0xffe2b0), Math.min(1, k * 2)).multiplyScalar(1 + k * 2); bulbMat.toneMapped = k < 0.1; bulbMat.needsUpdate = true; glowMat.opacity = k * 0.5; pools.visible = k > 0.02; });
+
+  // Скамейки и урны вдоль тротуаров проспекта
+  const wood: THREE.BufferGeometry[] = [], iron: THREE.BufferGeometry[] = [];
+  for (const r of map.roads) {
+    if (r.cls < 4 || !r.name || r.round) continue; let s0 = 0;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], off = r.width / 2 + 4.6;
+      for (let s = 36 - (s0 % 36); s < len; s += 36) {
+        const x = a[0] + d[0] * s - d[1] * off, z = a[1] + d[1] * s + d[0] * off;
+        if (onRoad(x, z, 2) || water.some((w) => inRing(x, z, w.outer)) || boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1)) continue;
+        m.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, Math.atan2(d[1], -d[0]) + Math.PI), new THREE.Vector3(1, 1, 1));
+        const part = (list: THREE.BufferGeometry[], g: THREE.BufferGeometry) => list.push(g.applyMatrix4(m));
+        for (const k of [0, 1, 2]) part(wood, new THREE.BoxGeometry(1.8, 0.04, 0.12).translate(0, 0.46, -0.16 + k * 0.15)); // сиденье
+        for (const k of [0, 1]) part(wood, new THREE.BoxGeometry(1.8, 0.12, 0.035).translate(0, 0.66 + k * 0.17, 0.24)); // спинка
+        for (const px of [-0.78, 0.78]) { part(iron, new THREE.BoxGeometry(0.05, 0.46, 0.42).translate(px, 0.23, 0)); part(iron, new THREE.BoxGeometry(0.05, 0.5, 0.05).translate(px, 0.66, 0.25)); }
+        part(iron, new THREE.CylinderGeometry(0.19, 0.15, 0.62, 10).translate(1.45, 0.31, 0)); // урна
+      }
+      s0 += len;
+    }
+  }
+  if (wood.length) for (const [g, mat] of [[wood, new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.8 })], [iron, new THREE.MeshStandardMaterial({ color: 0x24272a, roughness: 0.5, metalness: 0.6 })]] as const) { const mesh = new THREE.Mesh(mergeGeometries(g), mat); mesh.castShadow = true; scene.add(mesh); }
+  // ---------- Дорожные знаки: щитки одного вида собраны в одну сетку ----------
+  const kinds = new Map<string, { t: THREE.Texture; m: Mesher; back: Mesher }>(), white = C('#ffffff');
+  const poles: { x: number; z: number; n: number }[] = [], placed: { k: string; x: number; z: number }[] = [];
+  /** Знак справа от дороги, лицом к водителю, едущему в направлении d. apart — не ближе к такому же знаку. */
+  const sign = (k: string, make: () => THREE.Texture, p: V2, d: V2, w: number, apart = 0) => {
+    const x = p[0] - d[1] * (w / 2 + 1.1), z = p[1] + d[0] * (w / 2 + 1.1);
+    if (onRoad(x, z, 0.2) || placed.some((s) => s.k === k && Math.hypot(s.x - x, s.z - z) < apart)) return;
+    placed.push({ k, x, z });
+    let pole = poles.find((q) => Math.hypot(q.x - x, q.z - z) < 1.2); if (!pole) poles.push((pole = { x, z, n: 0 }));
+    let e = kinds.get(k); if (!e) kinds.set(k, (e = { t: make(), m: new Mesher(), back: new Mesher() }));
+    const h = 0.55, y = 3.1 - pole.n++ * 1.15, at = (side: number, fwd: number): V2 => [pole.x - d[1] * side + d[0] * fwd, pole.z + d[0] * side + d[1] * fwd];
+    e.m.wall(at(h, -0.06), at(-h, -0.06), y - h, at(h, -0.06), at(-h, -0.06), y + h, white, [1, 0], [0, 1]);
+    e.back.wall(at(-h, -0.04), at(h, -0.04), y - h, at(-h, -0.04), at(h, -0.04), y + h, white, [0, 1], [0, 1]);
+  };
+  for (const x of map.crossings) { sign('cross', tex.crossingSign, x.p, x.d, x.w); sign('cross', tex.crossingSign, x.p, [-x.d[0], -x.d[1]], x.w); }
+  for (const x of map.giveWay) sign('give', tex.giveWaySign, x.p, x.d, x.w);
+  for (const s of map.signals) if (s.w > 9) { // «Направления движения по полосам» перед большими перекрёстками
+    const n = Math.max(1, Math.round((s.w - 0.6) / 3.4)), mine = s.oneway ? n : Math.max(1, Math.floor(n / 2));
+    sign('lanes' + mine, () => tex.lanesSign(mine), [s.p[0] - s.d[0] * 45, s.p[1] - s.d[1] * 45], s.d, s.w, 30);
+  }
+  // Остановки: павильон со скамейкой стоит лицом к дороге, рядом знак
+  const frame: THREE.BufferGeometry[] = [], panes: THREE.BufferGeometry[] = [];
+  for (const st of map.stops) {
+    const s = roads.near(st.p[0], st.p[1]).filter((e) => e.o.cls >= 2 && e.t > 0 && e.t < e.len).sort((a, b) => a.dist - b.dist)[0]; if (!s || s.dist > s.o.width / 2 + 12) continue;
+    const k = s.side > 0 ? 1 : -1, d: V2 = s.o.oneway ? s.d : [s.d[0] * k, s.d[1] * k], out: V2 = [-s.d[1] * k, s.d[0] * k], off = s.o.width / 2 + 3;
+    const x = s.q[0] + out[0] * off, z = s.q[1] + out[1] * off; if (onRoad(x, z, 1) || boxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1)) continue;
+    m.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, Math.atan2(-out[0], -out[1])), new THREE.Vector3(1, 1, 1)); // местная ось z смотрит на дорогу
+    const part = (list: THREE.BufferGeometry[], w: number, h: number, dp: number, px: number, py: number, pz: number) => list.push(new THREE.BoxGeometry(w, h, dp).translate(px, py, pz).applyMatrix4(m));
+    part(frame, 4.4, 0.1, 1.7, 0, 2.55, 0.1); part(frame, 2.6, 0.07, 0.42, 0, 0.5, -0.4); part(frame, 4.2, 0.08, 0.08, 0, 0.9, -0.7);
+    for (const px of [-2.1, 2.1]) { part(frame, 0.08, 2.5, 0.08, px, 1.25, -0.7); part(frame, 0.08, 2.5, 0.08, px, 1.25, 0.6); }
+    for (const px of [-1.1, 1.1]) part(frame, 0.06, 0.5, 0.3, px, 0.25, -0.4);
+    part(panes, 4.1, 1.6, 0.03, 0, 1.72, -0.7); part(panes, 0.03, 1.6, 1.2, -2.1, 1.72, -0.05);
+    sign('bus', tex.busStopSign, [s.q[0] + s.d[0] * 4, s.q[1] + s.d[1] * 4], s.side > 0 ? s.d : d, s.o.width);
+  }
+  if (frame.length) {
+    const f = new THREE.Mesh(mergeGeometries(frame), new THREE.MeshStandardMaterial({ color: 0x3c4348, metalness: 0.6, roughness: 0.4 })); f.castShadow = true;
+    scene.add(f, new THREE.Mesh(mergeGeometries(panes), new THREE.MeshStandardMaterial({ color: 0x9fc4d6, transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.2 })));
+  }
+  const unit = (a: V2, b: V2): V2 => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const same = (a: V2, b: V2) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.6, move = (p: V2, d: V2, k: number): V2 => [p[0] + d[0] * k, p[1] + d[1] * k];
+  const oneways = map.roads.filter((r) => r.oneway && r.name && r.cls >= 2 && !r.round), circles = map.roads.filter((r) => r.round);
+  for (const r of map.roads) {
+    if (r.cls < 2 || r.round || r.pts.length < 2) continue;
+    const s = r.pts[0], e = r.pts[r.pts.length - 1], d0 = unit(s, r.pts[1]), d1 = unit(r.pts[r.pts.length - 2], e), back: V2 = [-d1[0], -d1[1]];
+    if ([30, 40, 50].includes(r.limit)) { sign('lim' + r.limit, () => tex.speedSign(r.limit), move(s, d0, 6), d0, r.width, 120); if (!r.oneway) sign('lim' + r.limit, () => tex.speedSign(r.limit), move(e, back, 6), back, r.width, 120); }
+    if (r.oneway && r.name) { // начало и конец улицы, а не каждого её отрезка
+      if (!oneways.some((o) => o !== r && o.name === r.name && same(o.pts[o.pts.length - 1], s))) sign('oneway', tex.oneWaySign, move(s, d0, 8), d0, r.width, 60);
+      if (!oneways.some((o) => o !== r && o.name === r.name && same(o.pts[0], e))) sign('noentry', tex.noEntrySign, move(e, back, 3), back, r.width, 25);
+    }
+    if (r.cls === 5 && r.name) sign('main', tex.mainRoadSign, move(s, d0, 14), d0, r.width, 220);
+    for (const [p, d] of (r.oneway ? [[e, d1]] : [[e, d1], [s, [-d0[0], -d0[1]]]]) as [V2, V2][]) if (circles.some((o) => o.pts.some((q) => same(q, p)))) {
+      const a = move(p, d, -12); sign('round', tex.roundaboutSign, a, d, r.width, 12); sign('give', tex.giveWaySign, a, d, r.width, 12);
+    }
+  }
+  for (const e of kinds.values()) {
+    scene.add(new THREE.Mesh(e.m.geometry(), new THREE.MeshStandardMaterial({ map: e.t, alphaTest: 0.5, roughness: 0.5, emissive: 0xffffff, emissiveMap: e.t, emissiveIntensity: 0.15 })));
+    scene.add(new THREE.Mesh(e.back.geometry(), new THREE.MeshStandardMaterial({ map: e.t, alphaTest: 0.5, color: 0x2c3035 })));
+  }
+  const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 3.7, 6).translate(0, 1.85, 0), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 }), poles.length);
+  poles.forEach((p, i) => post.setMatrixAt(i, m.makeTranslation(p.x, 0, p.z))); post.castShadow = true; scene.add(post);
+  if (import.meta.env.DEV) console.info('Знаков:', placed.length);
+}
+
+// ---------- Монумент Победы: собран вручную (обелиск 38 м) ----------
+function buildVictory([x, z]: V2, scene: THREE.Scene) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = Math.PI / 4;
+  const granite = new THREE.MeshStandardMaterial({ color: 0x8b8782, roughness: 0.55 }), dark = new THREE.MeshStandardMaterial({ color: 0x4e4a48, roughness: 0.5 }), bronze = new THREE.MeshStandardMaterial({ color: 0x6b5636, metalness: 0.6, roughness: 0.5 }), gold = new THREE.MeshStandardMaterial({ color: 0xd9a52e, metalness: 0.7, roughness: 0.3 }), red = new THREE.MeshStandardMaterial({ color: 0xb01220, emissive: 0x500008 });
+  const box = (w: number, h: number, y: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), m); o.position.y = y + h / 2; o.castShadow = o.receiveShadow = true; g.add(o); };
+  box(15, 0.4, 0, granite); box(12, 0.4, 0.4, granite); box(9, 0.4, 0.8, granite); box(6.4, 1, 1.2, dark); box(5.4, 4, 2.2, granite); box(6, 0.5, 6.2, dark); box(4.2, 1.2, 6.7, granite);
+  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.6, 0.3), bronze); r.position.set(Math.sin((i * Math.PI) / 2) * 2.75, 4.3, Math.cos((i * Math.PI) / 2) * 2.75); r.rotation.y = (i * Math.PI) / 2; g.add(r); }
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.95, 25.5, 4).rotateY(Math.PI / 4), granite); shaft.position.y = 7.9 + 12.75; shaft.castShadow = true;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 1.3, 1.6, 4).rotateY(Math.PI / 4), dark); cap.position.y = 34.2; g.add(shaft, cap);
+  const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.62 : 1.5, a = (i * Math.PI) / 5; s[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); }
+  const star = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.2, bevelSegments: 1 }), red); star.position.set(0, 36.4, -0.15); star.rotation.y = -Math.PI / 4; g.add(star);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.3, 8), new THREE.MeshBasicMaterial({ color: 0xff8a1e, toneMapped: false })); flame.position.set(6, 1.9, 6); const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.6, 0.8, 10), gold); bowl.position.set(6, 0.8, 6); g.add(flame, bowl);
+  scene.add(g);
+}
