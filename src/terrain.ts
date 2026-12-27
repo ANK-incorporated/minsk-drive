@@ -5,6 +5,15 @@ import type { Building, CityMap, V2 } from './types';
 /** Рельеф местности. Город строится на плоскости, а затем drape() поднимает всё на высоту земли; логика игры остаётся двумерной. */
 interface Grid { x0: number; z0: number; step: number; nx: number; nz: number; h: number[] }
 let grid: Grid | null = null;
+/** Русло реки: k — насколько земля опущена к уровню набережной level. */
+export interface Carve { x0: number; z0: number; nx: number; nz: number; k: Float32Array; level: number }
+export const CARVE_STEP = 4;
+let cut: Carve | null = null;
+export const carve = (c: Carve) => { cut = c; };
+function carved(x: number, z: number) {
+  if (!cut) return 0; const u = (x - cut.x0) / CARVE_STEP, v = (z - cut.z0) / CARVE_STEP, i = Math.floor(u), j = Math.floor(v), n = cut.nx; if (i < 0 || j < 0 || i >= n - 1 || j >= cut.nz - 1) return 0;
+  const a = u - i, b = v - j, q = j * n + i, k = cut.k; return (k[q] * (1 - a) + k[q + 1] * a) * (1 - b) + (k[q + n] * (1 - a) + k[q + n + 1] * a) * b;
+}
 
 export async function loadTerrain() {
   const r = await fetch(`${import.meta.env.BASE_URL}terrain.json`); if (!r.ok) throw new Error(`terrain.json: HTTP ${r.status}`);
@@ -15,7 +24,8 @@ export function groundAt(x: number, z: number) {
   if (!grid) return 0;
   const { x0, z0, step, nx, nz, h } = grid, u = Math.max(0, Math.min(nx - 1.001, (x - x0) / step)), v = Math.max(0, Math.min(nz - 1.001, (z - z0) / step));
   const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * nx + i;
-  return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + nx] * (1 - a) + h[k + nx + 1] * a) * b;
+  const y = (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + nx] * (1 - a) + h[k + nx + 1] * a) * b, c = carved(x, z);
+  return c ? y - c * Math.max(0, y - cut!.level) : y;
 }
 /** Уклон в точке: прирост высоты на метр вдоль x и z. */
 export const slopeAt = (x: number, z: number, e = 3): V2 => [(groundAt(x + e, z) - groundAt(x - e, z)) / (2 * e), (groundAt(x, z + e) - groundAt(x, z - e)) / (2 * e)];
@@ -65,7 +75,7 @@ function tessellate(g: THREE.BufferGeometry, limit: (x: number, z: number) => nu
  */
 export function drape(scene: THREE.Scene, [bx0, bz0, bx1, bz1]: CityMap['bounds']) {
   if (!grid) return;
-  const limit = (x: number, z: number) => 14 + 0.3 * Math.max(0, bx0 - 200 - x, x - bx1 - 200, bz0 - 200 - z, z - bz1 - 200), m = new THREE.Matrix4(), t = new THREE.Matrix4();
+  const limit = (x: number, z: number) => carved(x, z) || [-8, 8].some((d) => carved(x + d, z) || carved(x, z + d)) ? 4.5 : 14 + 0.3 * Math.max(0, bx0 - 200 - x, x - bx1 - 200, bz0 - 200 - z, z - bz1 - 200), m = new THREE.Matrix4(), t = new THREE.Matrix4();
   const lift = (o: THREE.InstancedMesh) => {
     for (let i = 0; i < o.count; i++) {
       o.getMatrixAt(i, m); const x = m.elements[12], z = m.elements[14], y = groundAt(x, z);
@@ -82,7 +92,7 @@ export function drape(scene: THREE.Scene, [bx0, bz0, bx1, bz1]: CityMap['bounds'
     else if (o instanceof THREE.Mesh) {
       if (o.material instanceof THREE.ShaderMaterial) continue; // небо
       if (o.userData.ground) { const old = o.geometry; o.geometry = tessellate(old, limit); old.dispose(); }
-      const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + groundAt(p.getX(i), p.getZ(i)));
+      const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + groundAt(p.getX(i), p.getZ(i)) - (o.userData.sink?.(p.getX(i), p.getZ(i)) ?? 0));
       p.needsUpdate = true; o.geometry.boundingBox = null; o.geometry.computeBoundingSphere();
     } else if (o instanceof THREE.Group) o.position.y += groundAt(o.position.x, o.position.z);
   }

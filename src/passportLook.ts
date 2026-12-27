@@ -109,7 +109,7 @@ export function finish(scene: THREE.Scene, plaster: { normalMap: THREE.Texture; 
   wall.onBeforeCompile = (s, r) => { base.call(wall, s, r); s.uniforms.uNight = night; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.78, 0.5) * uNight * (0.05 + 0.42 * exp(-max(vNormalMapUv.y, 0.0) * 0.5));'); };
   wall.customProgramCacheKey = () => 'passport-wall'; add(parts.wall, wall);
   add(parts.granite, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: granite(), roughness: 0.62 }), 0.22));
-  add(parts.roof, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: seams(), roughness: 0.55, metalness: 0.25 }), 0.3));
+  add(parts.roof, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: seams(), roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide }), 0.3));
   add(parts.lawn, new THREE.MeshStandardMaterial({ vertexColors: true, ...pbr('grass', 0.17) }));
   const day = atlas(false), glass = { map: day, roughness: 0.06, metalness: 0.35, envMapIntensity: 2.6 };
   add(parts.glass, new THREE.MeshStandardMaterial(glass));

@@ -1,0 +1,149 @@
+import * as THREE from 'three';
+import { Edge, quad } from './facade';
+import { Mesher, inRing, offsetRing, type SegGrid } from './geom';
+import { bar, block, lathe } from './ornament';
+import { granite } from './passportLook';
+import { CARVE_STEP, carve, groundAt } from './terrain';
+import type { Building, CityMap, V2 } from './types';
+
+// Свислочь: русло ниже улиц, гранитная набережная с парапетом, арочные мосты.
+// Земля остаётся цельной, а над рекой в ней вырезано «окно» через трафарет (stencil): сначала рисуется земля, затем
+// контур реки помечает свои пиксели и стирает в них глубину, и только потом рисуются вода, стенки и своды.
+type P3 = [number, number, number];
+/** Уровень воды и набережной (в тех же метрах, что рельеф). */
+const WATER = -2.6, QUAY = WATER + 1.2;
+const C = (s: string) => new THREE.Color(s), smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const river = (map: CityMap) => map.areas.filter((a) => a.river).map((a) => a.outer);
+
+/** Мостовое полотно: ось от реки до реки и половины ширины по обе стороны. */
+export interface Deck { e: Edge; road: boolean; half: number; s0: number; s1: number; a: V2; d: V2; L: number }
+let cache: Deck[] | null = null;
+export function riverDecks(map: CityMap): Deck[] {
+  if (cache) return cache; const rings = river(map), wet = (p: V2) => rings.some((r) => inRing(p[0], p[1], r)), out: Deck[] = [];
+  const rest = map.bridges.map((b) => { const a = b.pts[0], z = b.pts[b.pts.length - 1], L = Math.hypot(z[0] - a[0], z[1] - a[1]); return { ...b, a, L, d: [(z[0] - a[0]) / L, (z[1] - a[1]) / L] as V2, c: [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2] as V2 }; })
+    .filter((b) => { for (let s = 0; s <= b.L; s += 1) if (wet([b.a[0] + b.d[0] * s, b.a[1] + b.d[1] * s])) return true; return false; }).sort((p, q) => +q.road - +p.road);
+  while (rest.length) { // проезжие части и тротуары одного моста лежат рядом и параллельно
+    const m = rest.shift()!, group = [m]; for (let i = rest.length - 1; i >= 0; i--) { const b = rest[i]; if (m.road && Math.abs(b.d[0] * m.d[0] + b.d[1] * m.d[1]) > 0.97 && Math.hypot(b.c[0] - m.c[0], b.c[1] - m.c[1]) < 32) group.push(...rest.splice(i, 1)); }
+    const off = group.flatMap((b) => { const o = -(b.c[0] - m.c[0]) * m.d[1] + (b.c[1] - m.c[1]) * m.d[0], w = b.w / 2 + (b.road ? 0.6 : 0.4); return [o - w, o + w]; }), lo = Math.min(...off), hi = Math.max(...off), mid = (lo + hi) / 2, half = (hi - lo) / 2;
+    const at = (s: number, o: number): V2 => [m.c[0] + m.d[0] * s - m.d[1] * o, m.c[1] + m.d[1] * s + m.d[0] * o]; let s0 = 99, s1 = -99;
+    for (const o of [lo, mid, hi]) for (let s = 0, k = 0; k < 2; k++) for (s = 0; Math.abs(s) < 60; s += k ? 0.25 : -0.25) if (!wet(at(s, o)) && Math.abs(s) > 3) { s0 = Math.min(s0, s); s1 = Math.max(s1, s); break; }
+    const a = at(s0, mid); out.push({ e: new Edge(a, at(s1, mid)), road: m.road, half, s0: 0, s1: s1 - s0, a, d: m.d, L: s1 - s0 });
+  }
+  return (cache = out);
+}
+/** Положение точки относительно полотна: вдоль и поперёк. */
+const local = (k: Deck, x: number, z: number): V2 => [(x - k.a[0]) * k.d[0] + (z - k.a[1]) * k.d[1], -(x - k.a[0]) * k.d[1] + (z - k.a[1]) * k.d[0]];
+
+/** Опускает берега к воде. Улицы, дома и мосты остаются на своей высоте. */
+export function carveRiver(map: CityMap) {
+  const rings = river(map); if (!rings.length) return; const decks = riverDecks(map), R = 44, S = CARVE_STEP;
+  const all = rings.flat(), x0 = Math.min(...all.map((p) => p[0])) - R - S, z0 = Math.min(...all.map((p) => p[1])) - R - S, nx = Math.ceil((Math.max(...all.map((p) => p[0])) + R + S - x0) / S) + 1, nz = Math.ceil((Math.max(...all.map((p) => p[1])) + R + S - z0) / S) + 1;
+  const field = (list: { a: V2; b: V2; w: number }[], reach: number) => { // расстояние до ближайшего отрезка
+    const f = new Float32Array(nx * nz).fill(reach);
+    for (const { a, b, w } of list) { const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz || 1, q = reach + w;
+      for (let j = Math.max(0, Math.floor((Math.min(a[1], b[1]) - q - z0) / S)); j <= Math.min(nz - 1, (Math.max(a[1], b[1]) + q - z0) / S); j++) for (let i = Math.max(0, Math.floor((Math.min(a[0], b[0]) - q - x0) / S)); i <= Math.min(nx - 1, (Math.max(a[0], b[0]) + q - x0) / S); i++) {
+        const x = x0 + i * S, z = z0 + j * S, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l)), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) - w; if (d < f[j * nx + i]) f[j * nx + i] = d; } }
+    return f;
+  };
+  const loop = (r: V2[]) => r.map((a, i) => ({ a, b: r[(i + 1) % r.length], w: 0 }));
+  const bank = field(rings.flatMap(loop), R), road = field(map.roads.filter((r) => r.cls >= 1).flatMap((r) => r.pts.slice(1).map((b, i) => ({ a: r.pts[i], b, w: r.width / 2 }))), 22), house = field(map.buildings.flatMap((b) => loop(b.outer)), 14), k = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const n = j * nx + i, x = x0 + i * S, z = z0 + j * S; if (decks.some((d) => { if (!d.road) return false; const [s, o] = local(d, x, z); return s > -S && s < d.L + S && Math.abs(o) < d.half + S + 1; })) continue;
+    if (rings.some((r) => inRing(x, z, r))) k[n] = 1; else if (bank[n] < R) k[n] = (1 - smooth(9, R, bank[n])) * smooth(4, 20, road[n]) * smooth(2.5, 13, house[n]);
+  }
+  carve({ x0, z0, nx, nz, k, level: QUAY });
+}
+
+/** Слои-трафареты: окно реки, полотна мостов внутри него и стирание глубины. base — земля: под рекой она уходит вглубь, чтобы нигде не выступать над окном. */
+export function riverStencil(map: CityMap, scene: THREE.Scene, base: THREE.Object3D) {
+  const rings = river(map).map((r) => ({ r, x0: Math.min(...r.map((p) => p[0])), x1: Math.max(...r.map((p) => p[0])), z0: Math.min(...r.map((p) => p[1])), z1: Math.max(...r.map((p) => p[1])) })), spans = riverDecks(map);
+  base.userData.sink = (x: number, z: number) => (rings.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && inRing(x, z, q.r)) && !spans.some((d) => Math.abs(local(d, x, z)[1]) < d.half + 0.5 && local(d, x, z)[0] > -1 && local(d, x, z)[0] < d.L + 1) ? 7 : 0);
+  const holes = new Mesher(), decks = new Mesher(), white = C('#ffffff');
+  for (const r of river(map)) holes.flat(r, [], 0, white);
+  for (const { e, half, L } of riverDecks(map)) decks.flat(([[-3, -half], [L + 3, -half], [L + 3, half], [-3, half]] as V2[]).map(([s, o]) => { const p = e.pt(s, 0, o); return [p[0], p[2]]; }), [], 0, white);
+  const add = (m: Mesher, order: number, o: THREE.MeshBasicMaterialParameters) => { const mat = new THREE.MeshBasicMaterial({ depthWrite: false, stencilWrite: true, ...o }), mesh = new THREE.Mesh(m.geometry(), mat); mesh.renderOrder = order; mesh.userData.ground = true; scene.add(mesh); return mat; };
+  add(holes, -99.9, { colorWrite: false, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp });
+  decks.pos.forEach((_, i) => { if (i % 3 === 1) decks.pos[i] = -0.08; });
+  add(decks, -99.8, { colorWrite: false, depthWrite: true, stencilRef: 0, stencilZPass: THREE.ReplaceStencilOp });
+  const wipe = add(holes, -99.7, { color: 0x6f7d78, depthWrite: true, depthFunc: THREE.AlwaysDepth, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc });
+  wipe.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\ngl_Position.z = gl_Position.w * 0.999999;'); };
+}
+
+const ripples = () => { // карта нормалей: сумма волн, бесшовная
+  const N = 256, el = document.createElement('canvas'); el.width = el.height = N; const c = el.getContext('2d')!, d = c.createImageData(N, N), waves = Array.from({ length: 26 }, (_, i) => { const f = 2 + (i % 13) * 1.3, a = i * 2.4; return [Math.round(Math.cos(a) * f), Math.round(Math.sin(a) * f), i * 1.7, 1 / (1.5 + f)]; });
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let gx = 0, gz = 0; for (const [u, v, p, k] of waves) { const s = Math.cos(((u * x + v * y) / N) * 6.28319 + p) * k; gx += s * u; gz += s * v; } const i = (y * N + x) * 4; d.data[i] = 128 + gx * 16; d.data[i + 1] = 128 + gz * 16; d.data[i + 2] = 255; d.data[i + 3] = 255; }
+  c.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(el); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+};
+
+/** Вода, набережная, мосты. Возвращает движение воды. */
+export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Building>) {
+  const rings = river(map); if (!rings.length) return () => {}; const decks = riverDecks(map);
+  const water = new Mesher(), stone = new Mesher(), iron = new Mesher(), grey = C('#a9a08f'), cap = C('#bdb4a2'), wetStone = C('#5f5d4e'), black = C('#23262a');
+  for (const r of rings) water.flat(r, [], WATER, C('#ffffff'));
+  /** Стена держит машину с той стороны, куда смотрит нормаль [dz, −dx] отрезка p→q: у парапета — с суши, у решётки — с моста. */
+  const solid = (p: V2, q: V2) => walls.add(p, q, { id: 0, kind: 'quay', h: 1, min: 0, outer: [p, q], holes: [] }, 3), under = (x: number, z: number) => decks.some((k) => { const [s, o] = local(k, x, z); return s > -4 && s < k.L + 4 && Math.abs(o) < k.half; });
+
+  // Набережная: стенка из воды, цокольный выступ у воды, парапет с покрытием
+  const key = (p: V2) => `${p[0]},${p[1]}`;
+  rings.forEach((ring, n) => {
+    const other = new Set(rings.filter((_, i) => i !== n).flat().map(key)), pts: V2[] = [], open: boolean[] = [];
+    ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.ceil(L / 3)), shared = other.has(key(p)) && other.has(key(q)); for (let j = 0; j < m; j++) { pts.push([p[0] + ((q[0] - p[0]) * j) / m, p[1] + ((q[1] - p[1]) * j) / m]); open.push(shared); } });
+    const inside = (() => { const a = offsetRing(pts, 0.5); return inRing(a[0][0], a[0][1], ring) ? 1 : -1; })(), off = (d: number) => offsetRing(pts, d * inside); // d > 0 — к воде
+    const face = off(0), ledge = off(0.35), back = off(-0.45), over = off(0.07), overBack = off(-0.52), y = pts.map((p, i) => groundAt(back[i][0], back[i][1]) * 0.5 + groundAt(p[0], p[1]) * 0.5);
+    pts.forEach((p, i) => {
+      if (open[i]) return; const j = (i + 1) % pts.length, m: V2 = [(p[0] + pts[j][0]) / 2, (p[1] + pts[j][1]) / 2], hid = under(...m), len = Math.hypot(pts[j][0] - p[0], pts[j][1] - p[1]);
+      const strip = (a: V2[], ya: number | number[], b: V2[], yb: number | number[], c: THREE.Color, out: P3) => { const Y = (v: number | number[], k: number) => (typeof v === 'number' ? v : v[k]), h = (v: number) => v / 3; quad(stone, [[a[i][0], Y(ya, i), a[i][1]], [a[j][0], Y(ya, j), a[j][1]], [b[j][0], Y(yb, j), b[j][1]], [b[i][0], Y(yb, i), b[i][1]]], out, c, [[(i % 40), h(Y(ya, i))], [(i % 40) + len / 3, h(Y(ya, j))], [(i % 40) + len / 3, h(Y(yb, j)) + 0.1], [(i % 40), h(Y(yb, i)) + 0.1]]); };
+      const w: V2 = [ledge[i][0] - face[i][0], ledge[i][1] - face[i][1]], l = Math.hypot(...w) || 1, N: P3 = [w[0] / l, 0, w[1] / l], B: P3 = [-N[0], 0, -N[2]], U: P3 = [0, 1, 0], top = y.map((v) => v + 0.85), cy = y.map((v) => v + 1);
+      strip(ledge, WATER - 0.8, ledge, WATER + 0.28, wetStone, N); strip(ledge, WATER + 0.28, face, WATER + 0.34, cap, U); if (hid) { strip(face, WATER, face, y.map((v) => v - 0.5), grey, N); return; }
+      strip(face, WATER + 0.3, face, top, grey, N); strip(back, y.map((v) => v - 0.8), back, top, grey, B); strip(over, top, over, cy, cap, N); strip(overBack, top, overBack, cy, cap, B); strip(over, cy, overBack, cy, cap, U); strip(face, top, over, top, cap, [0, -1, 0]);
+      if (inside > 0) solid(back[j], back[i]); else solid(back[i], back[j]);
+    });
+  });
+
+  for (const k of decks) {
+    const { e, half, L, road } = k, H = (s: number, o: number) => { const p = e.pt(s, 0, o); return groundAt(p[0], p[2]); };
+    const wet = (s: number, o: number) => { const p = e.pt(s, 0, o); return rings.some((r) => inRing(p[0], p[2], r)); }, N = road ? 28 : 8;
+    // Концы пролёта у каждого края свои: река подходит к мосту наискосок
+    const ends = [-half, half].map((o) => { let a = L / 2, b = L / 2; while (a > -4 && wet(a, o * 0.98)) a -= 0.2; while (b < L + 4 && wet(b, o * 0.98)) b += 0.2; return [a, b]; });
+    const soffit = (i: number, side: number): P3 => { const [a, b] = ends[side], t = i / N, s = a + (b - a) * t, o = side ? half : -half, deck = H(s, o); return e.pt(s, road ? WATER + 0.35 + (Math.min(H(a, o), H(b, o), deck) - 0.75 - WATER - 0.35) * Math.pow(1 - (2 * t - 1) ** 2, 0.75) : deck - 0.4, o); };
+    for (let i = 0; i < N; i++) {
+      const [p, q, r, s] = [soffit(i, 0), soffit(i + 1, 0), soffit(i + 1, 1), soffit(i, 1)], t = (i + 0.5) / N - 0.5; quad(stone, [p, q, r, s], [e.u[0] * -t, -1, e.u[1] * -t], C('#77736a'), [[0, i / 2], [0, i / 2 + 0.5], [half * 0.67, i / 2 + 0.5], [half * 0.67, i / 2]]);
+      for (const side of [0, 1]) { // щёки свода: клинчатый камень над аркой и облицовка до полотна
+        const [a, b] = side ? [s, r] : [p, q], n: P3 = side ? [e.n[0], 0, e.n[1]] : [-e.n[0], 0, -e.n[1]], out = (v: P3, y: number, d: number): P3 => [v[0] + n[0] * d, y, v[2] + n[2] * d], ga = groundAt(a[0], a[2]) + 0.02, gb = groundAt(b[0], b[2]) + 0.02, u: V2 = [(i * L) / N / 3, ((i + 1) * L) / N / 3];
+        quad(stone, [a, b, out(b, gb, 0), out(a, ga, 0)], n, i % 2 ? grey : C('#a39b8b'), [[u[0], a[1] / 3], [u[1], b[1] / 3], [u[1], gb / 3], [u[0], ga / 3]]);
+        if (road) { const T = 0.55, ta = Math.min(ga - 0.35, a[1] + T), tb = Math.min(gb - 0.35, b[1] + T); quad(stone, [out(a, a[1], 0.1), out(b, b[1], 0.1), out(b, tb, 0.1), out(a, ta, 0.1)], n, i % 2 ? cap : C('#b0a795'), [[u[0], 0], [u[1], 0], [u[1], 0.18], [u[0], 0.18]]); quad(stone, [a, b, out(b, b[1], 0.1), out(a, a[1], 0.1)], [0, -1, 0], cap, [[0, 0], [1, 0], [1, 0.1], [0, 0.1]]); quad(stone, [out(a, ta, 0), out(b, tb, 0), out(b, tb, 0.1), out(a, ta, 0.1)], [0, 1, 0], cap, [[0, 0], [1, 0], [1, 0.1], [0, 0.1]]); }
+      }
+    }
+    // Карниз, решётка и тумбы
+    for (const side of [-1, 1]) {
+      const [a, b] = ends[side < 0 ? 0 : 1], s0 = a - (road ? 9 : 1), s1 = b + (road ? 9 : 1), o = side * half, P = (s: number, y: number, d = 0): P3 => e.pt(s, H(s, o * 0.97) + y, o + side * d), step = road ? 2.3 : 2, n = Math.max(2, Math.round((s1 - s0) / step)), w = (s1 - s0) / n;
+      const end = P(s1, 0), start = P(s0, 0); { const p: V2 = [start[0], start[2]], q: V2 = [end[0], end[2]]; if (side > 0) solid(q, p); else solid(p, q); }
+      for (let i = 0; i < n; i++) {
+        const p = s0 + i * w, q = p + w, y = Math.min(H(p, o * 0.97), H(q, o * 0.97)), v = Math.max(H(p, o * 0.97), H(q, o * 0.97)), lo = side > 0 ? o - 0.3 : o - 0.22, hi = lo + 0.52; block(e, stone, p, q, y - 0.35, v + 0.16, lo, hi, cap); e.cap(stone, p, q, y - 0.35, lo, hi, -1, cap);
+        const B = (s: number, h: number): P3 => { const g = P(s, h); g[1] = Math.max(g[1], v + h * 0.99 - 0.02); return g; };
+        bar(iron, B(p, 1.12), B(q, 1.12), 0.035, black); bar(iron, B(p, 0.28), B(q, 0.28), 0.025, black); bar(iron, B(p, 0.1), B(p, 1.25), 0.045, black);
+        if (road) { bar(iron, B(p, 0.98), B(q, 0.98), 0.018, black); for (const m of [p + w * 0.27, p + w * 0.73]) { for (let j = 0; j < 14; j++) { const A = (j / 14) * 6.2832, D = ((j + 1) / 14) * 6.2832; bar(iron, B(m + Math.cos(A) * 0.33, 0.63 + Math.sin(A) * 0.33), B(m + Math.cos(D) * 0.33, 0.63 + Math.sin(D) * 0.33), 0.022, black); if (j % 2) bar(iron, B(m, 0.63), B(m + Math.cos(A) * 0.33, 0.63 + Math.sin(A) * 0.33), 0.012, black); } } bar(iron, B(p + w / 2, 0.28), B(p + w / 2, 0.98), 0.02, black); lathe(iron, B(p, 0), B(p, 1.25)[1], [[0.05, 0], [0.075, 0.06], [0.05, 0.12], [0.01, 0.15]], 8, black); }
+        else for (let j = 1; j < 14; j++) bar(iron, B(p + (w * j) / 14, 0.28), B(p + (w * j) / 14, 1.12), 0.012, black);
+      }
+      if (road) {
+        for (const s of [s0, (a + b) / 2, s1]) { const y = H(s, o * 0.97); block(e, stone, s - 0.45, s + 0.45, y - 0.5, y + 1.35, o - 0.32, o + 0.32, grey); block(e, stone, s - 0.52, s + 0.52, y + 1.35, y + 1.5, o - 0.39, o + 0.39, cap); }
+        for (const s of [a + (b - a) * 0.09, b - (b - a) * 0.09]) { // круглые ниши на щеках
+          const y = H(s, o * 0.97) - 1.35, n: P3 = [e.n[0] * side, 0, e.n[1] * side]; for (let j = 0; j < 18; j++) { const A = (j / 18) * 6.2832, D = ((j + 1) / 18) * 6.2832, R = (t: number, r: number, d: number): P3 => e.pt(s + Math.cos(t) * r, y + Math.sin(t) * r, o + side * d); quad(stone, [R(A, 0.36, 0.03), R(D, 0.36, 0.03), R(D, 0, 0.03), R(A, 0, 0.03)], n, C('#3f3d38'), [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]]); quad(stone, [R(A, 0.36, 0.09), R(D, 0.36, 0.09), R(D, 0.5, 0.09), R(A, 0.5, 0.09)], n, cap, [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]]); }
+        }
+      }
+    }
+  }
+
+  const add = (m: Mesher, mat: THREE.Material, cast: boolean) => { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = cast; o.receiveShadow = true; o.userData.level = true; scene.add(o); };
+  add(stone, new THREE.MeshStandardMaterial({ map: granite(), vertexColors: true, roughness: 0.85 }), true);
+  add(iron, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), true);
+  const time = { value: 0 }, wave = ripples(), surface = new THREE.MeshStandardMaterial({ color: 0x3a4630, roughness: 0.08, normalMap: wave, envMapIntensity: 1.25 });
+  surface.onBeforeCompile = (s) => { // две бегущие навстречу ряби; вдали волны сглаживаются
+    s.uniforms.uTime = time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFlow; uniform float uTime;')
+      .replace('#include <normal_fragment_maps>', `vec2 w1 = texture2D(normalMap, vFlow.xz / 3.6 + vec2(uTime * 0.018, uTime * 0.011)).xy, w2 = texture2D(normalMap, vFlow.zx / 8.5 - vec2(uTime * 0.007, uTime * 0.012)).xy;
+      vec2 flow = (w1 + w2 - 1.0) * 0.11 / (1.0 + length(vViewPosition) * 0.012); normal = normalize((viewMatrix * vec4(flow.x, 1.0, flow.y, 0.0)).xyz);`);
+  };
+  add(water, surface, false);
+  return (t: number) => { time.value = t % 3600; };
+}

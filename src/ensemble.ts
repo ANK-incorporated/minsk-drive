@@ -56,6 +56,7 @@ export function portico(e: Edge, y0: number, y1: number, roofY: number, depth: n
     quad(m, [P(k * W, 0, O), P(k * W, 0.38, O), P(0, h + 0.38, O), P(0, h, O)], flat(e), trim, UNIT);
     quad(m, [P(k * W, 0, O), P(k * W, 0, 0.1), P(0, h, 0.1), P(0, h, O)], [-e.u[0] * k * 0.3, -0.95, -e.u[1] * k * 0.3], trim, UNIT);
     quad(parts.roof, [P(k * W, 0.39, O + 0.05), P(k * W, 0.39, B), P(0, h + 0.39, B), P(0, h + 0.39, O + 0.05)], [e.u[0] * k * 0.36, 0.93, e.u[1] * k * 0.36], tin, [[0, 0], [12, 0], [12, 1], [0, 1]]);
+    quad(m, [P(k * W, 0, O), P(k * W, 0, B), P(k * W, 0.39, B), P(k * W, 0.39, O)], [e.u[0] * k, 0, e.u[1] * k], trim, UNIT); // торец под кровлей
     for (let q = 0.8; q < W - 0.5; q += 0.75) { const v = h * (1 - q / W); block(e, m, mid + k * q - 0.14, mid + k * q + 0.14, roofY + v - 0.26, roofY + v + 0.03, 0.15, 0.7, trim); }
   }
   ring(e, mid, roofY + h * 0.42, 0, 0.42, 0.18, C('#3d3a36')); ring(e, mid, roofY + h * 0.42, 0.4, 0.58, 0.22, trim); for (let i = 0; i < 5; i++) { const q = (i * 0.8 + 0.5) * Math.PI, t = ((i + 1) * 0.8 + 0.5) * Math.PI; bar(m, e.pt(mid + Math.cos(q) * 0.42, roofY + h * 0.42 + Math.sin(q) * 0.42, 0.22), e.pt(mid + Math.cos(t) * 0.42, roofY + h * 0.42 + Math.sin(t) * 0.42, 0.22), 0.025, trim); }

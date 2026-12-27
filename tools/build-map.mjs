@@ -170,10 +170,12 @@ for (const e of els) {
   const t = e.tags; if (!t || e.type === 'node') continue;
   if (e.type === 'way' && e.nodes[0] !== e.nodes.at(-1)) continue;
   const kind = t.natural === 'water' ? 'water' : t.natural === 'wood' || t.landuse === 'forest' ? 'wood' : t.leisure === 'park' || t.leisure === 'garden' ? 'park' : t.landuse === 'grass' ? 'grass' : t.leisure === 'pitch' ? 'pitch' : null;
-  if (kind) polygons(e).forEach((g) => areas.push({ kind, ...g }));
+  if (kind) polygons(e).forEach((g) => areas.push({ kind, ...(t.water === 'river' && { river: true }), ...g }));
 }
 const paths = ways.filter((w) => ['footway', 'path', 'pedestrian', 'steps', 'cycleway'].includes(w.tags?.highway) && !(num(w.tags.layer) < 0) && !w.tags.tunnel && w.tags.footway !== 'crossing')
   .map((w) => ({ w: w.tags.highway === 'pedestrian' ? 6 : 2.4, area: w.tags.area === 'yes' && w.nodes[0] === w.nodes.at(-1), pts: w.geometry.map(P) }));
+// Мосты: проезжие части и тротуары, по ним строится полотно над рекой
+const bridges = ways.filter((w) => w.tags?.bridge && w.tags.highway && w.tags.bridge !== 'no').map((w) => { const r = roads.find((q) => q.id === w.id); return { w: r ? r.width : num(w.tags.width) || 2.4, road: !!r && r.cls >= 2, pts: w.geometry.map(P) }; });
 const trees = nodes.filter((n) => n.tags?.natural === 'tree').map(P);
 for (const w of ways.filter((w) => w.tags?.natural === 'tree_row')) {
   const g = w.geometry.map(P);
@@ -183,6 +185,6 @@ const stops = nodes.filter((n) => n.tags?.highway === 'bus_stop').map((n) => ({ 
 const lamps = nodes.filter((n) => n.tags?.highway === 'street_lamp').map(P);
 const [x0, z1] = P({ lat: BBOX[0], lon: BBOX[1] }), [x1, z0] = P({ lat: BBOX[2], lon: BBOX[3] });
 roads.forEach((r) => delete r.ids);
-const out = { bounds: [x0, z0, x1, z1], victory: VICTORY, roads, junctions, signals, crossings, giveWay, buildings, areas, paths, trees, lamps, stops };
+const out = { bounds: [x0, z0, x1, z1], victory: VICTORY, roads, junctions, signals, crossings, giveWay, buildings, areas, bridges, paths, trees, lamps, stops };
 fs.writeFileSync(new URL('../public/minsk.json', import.meta.url), JSON.stringify(out));
 console.log(Object.fromEntries(Object.entries(out).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.length])), 'групп светофоров:', new Set(signals.map((s) => s.g)).size);

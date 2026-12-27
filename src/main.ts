@@ -14,16 +14,16 @@ import { drape, groundAt, loadTerrain } from './terrain';
 import type { CityMap, V2 } from './types';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
 renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.6;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.3, 4500);
 scene.fog = new THREE.Fog(0xc6d7e2, 250, 1500);
 // Ночью картинка идёт через свечение огней: окна, фонари, светофоры, фары
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true }));
 composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.5, 0.55, 1.05)); composer.addPass(new OutputPass());
 // На высоком качестве машина отражает улицу: окружение снимается с её места раз в секунду
-const cubeTarget = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }), cubeCamera = new THREE.CubeCamera(1, 4500, cubeTarget), cubeAt = new THREE.Vector3(1e9, 0, 0);
+const cubeTarget = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, stencilBuffer: true }), cubeCamera = new THREE.CubeCamera(1, 4500, cubeTarget), cubeAt = new THREE.Vector3(1e9, 0, 0);
 let cubeWait = 0;
 function reflect(dt: number) {
   if (quality !== 'high' || overview) { car.setEnv(null, 1); cubeAt.setScalar(1e9); return; }

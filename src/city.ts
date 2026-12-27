@@ -5,6 +5,7 @@ import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
 import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportColonnades, passportOutline, passportPlants, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
+import { buildRiver, carveRiver, riverStencil } from './river';
 import { buildVictory, victoryBeds, victoryIsland, victoryPlants, victoryWalls } from './victory';
 import { StreetKit, avenuePlants, inQuarter, lampKinds, lampPaint, plantTrees, type Plant } from './street';
 import * as tex from './textures';
@@ -29,12 +30,12 @@ const nightHooks: ((k: number) => void)[] = [];
 export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: string) => Promise<void> = async () => {}): Promise<City> {
   const roads = new SegGrid<Road>(), walls = new SegGrid<Building>(10);
   for (const r of map.roads) for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1], r.pts[i], r, r.width / 2 + 12);
-  await stage('Дороги и разметка'); buildGround(map, scene, roads);
+  carveRiver(map); await stage('Дороги и разметка'); buildGround(map, scene, roads);
   await stage('Здания'); buildBuildings(map, scene, walls);
   await stage('Деревья, знаки, фонари'); buildProps(map, scene, roads);
-  const victory = buildVictory(map, scene); nightHooks.push(victory.night);
+  const flow = buildRiver(map, scene, walls), victory = buildVictory(map, scene); nightHooks.push(victory.night);
   for (const r of victoryWalls(map)) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }, 3));
-  return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)), tick: victory.tick };
+  return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow(t); } };
 }
 
 // ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
@@ -42,17 +43,18 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   let order = -100;
   const layer = (m: Mesher, maps: tex.Pbr | null, rough = 0.95, tint = 1) => {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, ...maps, roughness: maps ? 1 : rough, depthWrite: false }); mat.color.setScalar(tint);
+    if (order > -100) Object.assign(mat, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc }); // над рекой земли нет: см. river.ts
     // Основа чуть утоплена и пишет глубину: склон закрывает то, что за ним, а слои поверх неё не мерцают
     if (order === -100) Object.assign(mat, { depthWrite: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 8 });
     const mesh = new THREE.Mesh(m.geometry(), mat);
     if (order === -100) mesh.geometry.translate(0, -0.1, 0);
     mesh.renderOrder = order++; mesh.receiveShadow = true; mesh.userData.ground = true; scene.add(mesh); return mat;
   };
-  const base = new Mesher(), S = 3000; base.flat([[-S, -S], [S, -S], [S, S], [-S, S]], [], 0, C('#b3aea4')); layer(base, tex.pbr('paving', 0.3), 1, 1.9);
+  const base = new Mesher(), S = 3000; base.flat([[-S, -S], [S, -S], [S, S], [-S, S]], [], 0, C('#b3aea4')); layer(base, tex.pbr('paving', 0.3), 1, 1.9); riverStencil(map, scene, scene.children.at(-1)!);
   const green = new Mesher(), tint = { park: '#a9cf6e', grass: '#b3d877', wood: '#8cb060', pitch: '#74c47a', water: '' };
   for (const k of ['park', 'grass', 'wood', 'pitch'] as const) for (const a of map.areas) if (a.kind === k) green.flat(a.outer, a.holes, 0, C(tint[k]));
   layer(green, tex.pbr('grass', 0.17), 1, 1.5);
-  const water = new Mesher(); for (const a of map.areas) if (a.kind === 'water') water.flat(a.outer, a.holes, 0, C('#2f4d5c')); layer(water, null, 0.05);
+  const water = new Mesher(); for (const a of map.areas) if (a.kind === 'water' && !a.river) water.flat(a.outer, a.holes, 0, C('#2f4d5c')); layer(water, null, 0.05);
   const pave = new Mesher(), slab = C('#e9e5dd');
   for (const p of map.paths) if (p.area) pave.flat(p.pts.slice(0, -1), [], 0, slab); else pave.ribbon(p.pts, p.w, 0, slab);
   for (const r of map.roads) if (r.cls >= 2) pave.ribbon(r.pts, r.width + 7, 0, slab);
@@ -163,17 +165,6 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   }
   for (const g of map.giveWay) { const w = g.oneway ? g.w - 0.6 : g.w / 2 - 0.3, c = g.oneway ? 0 : g.w / 4; for (let o = -w / 2 + 0.3; o < w / 2; o += 0.75) shape([g.p[0] - g.d[1] * (c + o), g.p[1] + g.d[0] * (c + o)], g.d, [[-0.35, -0.25], [-0.35, 0.25], [0.35, 0]]); }
   layer(mark, null, 0.55);
-
-  // Ограждения мостов
-  const rail = new Mesher(), iron = C('#4b5257');
-  for (const r of map.roads) if (r.bridge && r.cls > 0) for (const s of [-1, 1]) for (let i = 1; i < r.pts.length; i++) {
-    const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n: V2 = [(-(b[1] - a[1]) / len) * (r.width / 2 + 3) * s, ((b[0] - a[0]) / len) * (r.width / 2 + 3) * s];
-    const p: V2 = [a[0] + n[0], a[1] + n[1]], q: V2 = [b[0] + n[0], b[1] + n[1]];
-    if (roads.near((p[0] + q[0]) / 2, (p[1] + q[1]) / 2).some((e) => e.o !== r && e.o.cls > 0 && e.dist < e.o.width / 2)) continue;
-    rail.wall(p, q, 0.95, p, q, 1.1, iron); rail.wall(p, q, 0.15, p, q, 0.25, iron);
-    for (let t = 0; t < len; t += 0.5) { const x = p[0] + ((b[0] - a[0]) / len) * t, z = p[1] + ((b[1] - a[1]) / len) * t; rail.wall([x, z], [x + (b[0] - a[0]) / len * 0.06, z + (b[1] - a[1]) / len * 0.06], 0, [x, z], [x + (b[0] - a[0]) / len * 0.06, z + (b[1] - a[1]) / len * 0.06], 1, iron); }
-  }
-  scene.add(new THREE.Mesh(rail.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 }
 
 /** Решётчатая телебашня: четыре сходящиеся стойки, пояса и раскосы. */
