@@ -125,6 +125,14 @@ export const lanesSign = (n: number) => canvas(128, 128, (c) => {
     if (i) c.fillRect(8 + w * i - 1, 14, 2, 100);
   }
 }, false);
+/** Обратная сторона знака: оцинкованный лист той же формы с рёбрами жёсткости и хомутами крепления. */
+export const signBack = (front: THREE.Texture) => canvas(128, 128, (c) => {
+  c.drawImage(front.image as HTMLCanvasElement, 0, 0, 128, 128);
+  c.globalCompositeOperation = 'source-in'; const g = c.createLinearGradient(0, 0, 128, 128); g.addColorStop(0, '#aeb4b7'); g.addColorStop(1, '#868c90'); c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  c.globalCompositeOperation = 'source-atop';
+  for (const y of [40, 84]) { c.fillStyle = '#6f757a'; c.fillRect(0, y, 128, 7); c.fillStyle = '#c3c8cb'; c.fillRect(0, y - 2, 128, 2); c.fillStyle = '#4b5055'; c.fillRect(52, y - 4, 24, 15); c.fillStyle = '#2c2f33'; for (const x of [56, 70]) { c.beginPath(); c.arc(x, y + 3.5, 2.2, 0, 7); c.fill(); } }
+  grain(c, 128, 128, 10);
+}, false);
 export const mainRoadSign = () => canvas(128, 128, (c) => {
   c.clearRect(0, 0, 128, 128); c.translate(64, 64); c.rotate(Math.PI / 4);
   c.fillStyle = '#fff'; c.fillRect(-43, -43, 86, 86); c.fillStyle = '#111'; c.fillRect(-40, -40, 80, 80); c.fillStyle = '#fff'; c.fillRect(-38, -38, 76, 76); c.fillStyle = '#f5c400'; c.fillRect(-25, -25, 50, 50);

@@ -371,7 +371,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   /** Знак справа от дороги, лицом к водителю, едущему в направлении d. apart — не ближе к такому же знаку. */
   const sign = (k: string, make: () => THREE.Texture, p: V2, d: V2, w: number, apart = 0) => {
     const x = p[0] - d[1] * (w / 2 + 1.1), z = p[1] + d[0] * (w / 2 + 1.1);
-    if (onRoad(x, z, 0.2) || placed.some((s) => s.k === k && Math.hypot(s.x - x, s.z - z) < apart)) return;
+    if (onRoad(x, z, 0.6) || placed.some((s) => s.k === k && Math.hypot(s.x - x, s.z - z) < apart)) return;
     placed.push({ k, x, z });
     let pole = poles.find((q) => Math.hypot(q.x - x, q.z - z) < 1.2); if (!pole) poles.push((pole = { x, z, n: 0 }));
     let e = kinds.get(k); if (!e) kinds.set(k, (e = { t: make(), m: new Mesher(), back: new Mesher() }));
@@ -413,7 +413,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   }
   for (const e of kinds.values()) {
     scene.add(new THREE.Mesh(e.m.geometry(), new THREE.MeshStandardMaterial({ map: e.t, alphaTest: 0.5, roughness: 0.5, emissive: 0xffffff, emissiveMap: e.t, emissiveIntensity: 0.15 })));
-    scene.add(new THREE.Mesh(e.back.geometry(), new THREE.MeshStandardMaterial({ map: e.t, alphaTest: 0.5, color: 0x2c3035 })));
+    scene.add(new THREE.Mesh(e.back.geometry(), new THREE.MeshStandardMaterial({ map: tex.signBack(e.t), alphaTest: 0.5, metalness: 0.55, roughness: 0.5 })));
   }
   const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 3.7, 6).translate(0, 1.85, 0), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 }), poles.length);
   poles.forEach((p, i) => post.setMatrixAt(i, m.makeTranslation(p.x, 0, p.z))); post.castShadow = true; scene.add(post);
