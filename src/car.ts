@@ -48,6 +48,10 @@ export class Car {
   }
   /** Фары: k от 0 (день) до 1 (ночь). */
   headlights(k: number) { this.beam.intensity = k > 0.2 ? 420 * k : 0; this.lamp.emissiveIntensity = k > 0.2 ? 5 : 0.7; }
+  /** Карта отражений окружения для кузова и стёкол; null — только небо. */
+  setEnv(map: THREE.Texture | null, intensity: number) {
+    this.mesh.traverse((o) => { const m = (o as THREE.Mesh).material; if (m instanceof THREE.MeshStandardMaterial) { if (m.envMap !== map) { m.envMap = map; m.needsUpdate = true; } m.envMapIntensity = intensity; } });
+  }
   get dir(): V2 { return [Math.sin(this.heading), Math.cos(this.heading)]; }
   place(p: V2, d: V2) { [this.x, this.z] = p; this.heading = Math.atan2(d[0], d[1]); this.v = 0; this.steer = 0; }
   update(dt: number, i: Input) {

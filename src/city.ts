@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { detailAsphalt } from './asphalt';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
-import { buildPassport, finishPassports, passportFront, passportMeshers, passports } from './passport';
+import { buildPassport, finishPassports, passportFront, passportMeshers, passportTrees, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
 import * as tex from './textures';
 import type { Area, Building, CityMap, Road, V2 } from './types';
@@ -41,7 +42,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     if (order === -100) Object.assign(mat, { depthWrite: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 8 });
     const mesh = new THREE.Mesh(m.geometry(), mat);
     if (order === -100) mesh.geometry.translate(0, -0.1, 0);
-    mesh.renderOrder = order++; mesh.receiveShadow = true; mesh.userData.ground = true; scene.add(mesh);
+    mesh.renderOrder = order++; mesh.receiveShadow = true; mesh.userData.ground = true; scene.add(mesh); return mat;
   };
   const base = new Mesher(), S = 3000; base.flat([[-S, -S], [S, -S], [S, S], [-S, S]], [], 0, C('#a9a99f')); layer(base, tex.pbr('paving', 0.3), 1, 1.2);
   const green = new Mesher(), tint = { park: '#a9cf6e', grass: '#b3d877', wood: '#8cb060', pitch: '#74c47a', water: '' };
@@ -82,7 +83,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     if (gap > -1) road.quad(mx, mz, d, 1.05, gap + 1.2, 0, asphalt);
     if (!atNode(mx, mz)) axisMarks.push({ x: mx, z: mz, d });
   });
-  layer(road, tex.pbr('asphalt', 0.3, false));
+  detailAsphalt(layer(road, tex.pbr('asphalt', 0.3, false)));
 
   // Разметка
   const mark = new Mesher(), white = C('#fbfbf7');
@@ -252,7 +253,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const boxes = map.buildings.map((b) => { const xs = b.outer.map((p) => p[0]), zs = b.outer.map((p) => p[1]); return { b, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; });
   const water = map.areas.filter((a) => a.kind === 'water');
   const blocked = (x: number, z: number) => onRoad(x, z, 1.5) || Math.hypot(x - map.victory[0], z - map.victory[1]) < 22 || water.some((a) => inRing(x, z, a.outer)) || boxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
-  const spots: V2[] = map.trees.filter((t) => !onRoad(t[0], t[1], 0.3));
+  const spots: V2[] = [...map.trees, ...map.buildings.flatMap((b) => { const p = passports.get(b.id); return p ? passportTrees(b.outer, p) : []; })].filter((t) => !onRoad(t[0], t[1], 0.3));
   // Деревья в парках: в OSM отмечен только контур зелени, поэтому расставляем их случайно, но всегда одинаково
   const scatter = (a: Area, step: number) => {
     const xs = a.outer.map((p) => p[0]), zs = a.outer.map((p) => p[1]);

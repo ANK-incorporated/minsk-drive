@@ -5,6 +5,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { weather } from './asphalt';
 import { Car } from './car';
 import { buildCity, type City } from './city';
 import { Rules } from './rules';
@@ -21,6 +22,17 @@ scene.fog = new THREE.Fog(0xc6d7e2, 250, 1500);
 // Ночью картинка идёт через свечение огней: окна, фонари, светофоры, фары
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.5, 0.55, 1.05)); composer.addPass(new OutputPass());
+// На высоком качестве машина отражает улицу: окружение снимается с её места раз в секунду
+const cubeTarget = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }), cubeCamera = new THREE.CubeCamera(1, 4500, cubeTarget), cubeAt = new THREE.Vector3(1e9, 0, 0);
+let cubeWait = 0;
+function reflect(dt: number) {
+  if (quality !== 'high' || overview) { car.setEnv(null, 1); cubeAt.setScalar(1e9); return; }
+  cubeWait -= dt; if (cubeWait > 0 || car.mesh.position.distanceTo(cubeAt) < 5) return;
+  cubeWait = 1; cubeAt.copy(car.mesh.position); const shown = car.mesh.visible; car.mesh.visible = false;
+  cubeCamera.position.copy(car.mesh.position); cubeCamera.position.y += 1.2; cubeCamera.update(renderer, scene);
+  car.mesh.visible = shown; car.setEnv(cubeTarget.texture, TIMES[time].env);
+}
+function setWet(on: boolean) { weather.wet.value = on ? 1 : 0; $('#weather').textContent = `Погода: ${on ? 'после дождя' : 'сухо'} (P)`; }
 const resize = () => { renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
@@ -49,7 +61,7 @@ function setTime(name: Time) {
   SUN.copy(t.el > 0 ? dir : MOON).multiplyScalar(172); sun.color.set(t.sun); sun.intensity = t.power;
   hemi.intensity = t.hemi; hemi.color.set(t.sky); hemi.groundColor.set(name === 'night' ? 0x12161c : 0x8a8470);
   (scene.fog as THREE.Fog).color.set(t.fog); renderer.toneMappingExposure = t.exposure;
-  city?.setNight(t.night); car.headlights(t.night);
+  city?.setNight(t.night); car.headlights(t.night); cubeAt.setScalar(1e9);
   $('#time').textContent = `Время: ${t.label} (T)`;
 }
 const QUALITY = { low: { label: 'низкая', ratio: 1, shadow: 0 }, medium: { label: 'средняя', ratio: 1.5, shadow: 2048 }, high: { label: 'высокая', ratio: 2, shadow: 4096 } };
@@ -66,7 +78,7 @@ function setQuality(name: Quality) {
 const next = <T extends string>(all: Record<T, unknown>, now: T) => { const k = Object.keys(all) as T[]; return k[(k.indexOf(now) + 1) % k.length]; };
 
 const keys = new Set<string>();
-addEventListener('keydown', (e) => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') setOverview(!overview); if (e.code === 'KeyT') setTime(next(TIMES, time)); if (e.code === 'KeyG') setQuality(next(QUALITY, quality)); if (e.code === 'KeyC') view = (view + 1) % 3; if (e.code === 'KeyR' && !overview) respawn(); } keys.add(e.code); });
+addEventListener('keydown', (e) => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') setOverview(!overview); if (e.code === 'KeyT') setTime(next(TIMES, time)); if (e.code === 'KeyP') setWet(!weather.wet.value); if (e.code === 'KeyG') setQuality(next(QUALITY, quality)); if (e.code === 'KeyC') view = (view + 1) % 3; if (e.code === 'KeyR' && !overview) respawn(); } keys.add(e.code); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 const down = (...k: string[]) => (k.some((x) => keys.has(x)) ? 1 : 0);
 
@@ -160,6 +172,7 @@ function moveOverview(dt: number) {
 }
 for (const name of Object.keys(PLACES)) { const b = document.createElement('button'); b.textContent = name; b.onclick = () => { fly(name); b.blur(); }; $('#places').append(b); }
 $('#mode').onclick = () => setOverview(!overview);
+$('#weather').onclick = () => { setWet(!weather.wet.value); $('#weather').blur(); };
 $('#time').onclick = () => { setTime(next(TIMES, time)); $('#time').blur(); };
 $('#quality').onclick = () => { setQuality(next(QUALITY, quality)); $('#quality').blur(); };
 
@@ -181,7 +194,7 @@ async function start() {
   const q = new URLSearchParams(location.search); car.x = Number(q.get('x') ?? map.victory[0] - 190); car.z = Number(q.get('z') ?? map.victory[1] + 150); car.heading = Number(q.get('h') ?? 2.2); view = Number(q.get('view') ?? 0); respawn();
   let saved: string | null = null; try { saved = localStorage.getItem('quality'); } catch { /* без сохранённой настройки */ }
   const pick = <T extends string>(all: Record<T, unknown>, v: string | null, def: T) => (v && v in all ? (v as T) : def);
-  setQuality(pick(QUALITY, q.get('q') ?? saved, 'medium')); setTime(pick(TIMES, q.get('time'), 'day'));
+  setQuality(pick(QUALITY, q.get('q') ?? saved, 'medium')); setTime(pick(TIMES, q.get('time'), 'day')); setWet(q.has('wet'));
   setOverview(!q.has('drive')); if (overview) fly(q.get('place') ?? 'Весь район', true);
   $('#load').remove();
   let last = performance.now(), acc = 0; const H = 1 / 120;
@@ -189,6 +202,7 @@ async function start() {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt;
     if (overview) { acc = 0; signals.update(dt); moveOverview(dt); }
     else { while (acc >= H) { step(H); acc -= H; } moveCamera(dt); hud(); drawMini(); }
+    reflect(dt);
     if (time === 'night' && quality !== 'low') composer.render(); else renderer.render(scene, camera);
   });
   if (import.meta.env.DEV) Object.assign(window, { game: { camera, orbit, scene, car, map, signals, rules, step, keys, renderer, respawn } });
