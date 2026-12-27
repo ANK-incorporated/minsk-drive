@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mirrors } from './mirrors';
 
 export interface CarModel {
   root: THREE.Group; wheels: { pivot: THREE.Group; roll: THREE.Object3D; front: boolean }[]; radius: number;
@@ -44,7 +45,7 @@ function dashboard(root: THREE.Group) {
   if (nav) {
     nav.colorSpace = THREE.SRGBColorSpace;
     const frame = new THREE.Mesh(new THREE.BoxGeometry(0.235, 0.14, 0.02), new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.35 })), screen = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.118), new THREE.MeshBasicMaterial({ map: nav, toneMapped: false }));
-    nav.repeat.set(1, 0.56); nav.offset.set(0, 0.22); screen.position.z = 0.0105; frame.add(screen); frame.position.set(0, 1.16, 0.56); frame.lookAt(0.2, 1.3, -0.4); root.add(frame);
+    nav.repeat.set(1, 0.56); nav.offset.set(0, 0.22); screen.position.z = 0.0105; frame.add(screen); frame.position.set(0, 1.148, 0.5); frame.lookAt(0.2, 1.3, -0.4); root.add(frame);
   }
   let shown = -1;
   return (kmh: number, night: number) => {
@@ -61,6 +62,44 @@ function dashboard(root: THREE.Group) {
   };
 }
 
+/** Детали салона X1, которых нет в модели: центральная панель с дефлекторами, магнитолой и климатом, серебристая накладка, рычаг, ступица руля. Расставлены по фотографии салона. */
+function trim(root: THREE.Group, steering: THREE.Object3D | null) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 560; const g = c.getContext('2d')!;
+  const rr = (x: number, y: number, w: number, h: number, r: number, fill: string) => { g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+  rr(0, 0, 512, 560, 18, '#17181a');
+  for (const x of [26, 286]) { // дефлекторы с ламелями
+    rr(x, 22, 200, 96, 8, '#8f9498'); rr(x + 5, 27, 190, 86, 6, '#0b0c0d');
+    for (let i = 0; i < 6; i++) rr(x + 10, 33 + i * 13.5, 180, 6, 2, '#2a2c2f');
+    rr(x + 84, 60, 32, 18, 4, '#c9cdd1');
+  }
+  rr(236, 44, 40, 52, 6, '#101112'); g.fillStyle = '#d3202a'; g.beginPath(); g.moveTo(256, 54); g.lineTo(272, 84); g.lineTo(240, 84); g.fill(); g.fillStyle = '#101112'; g.beginPath(); g.moveTo(256, 64); g.lineTo(264, 80); g.lineTo(248, 80); g.fill(); // аварийка
+  rr(20, 150, 472, 178, 10, '#0d0e0f'); rr(110, 166, 292, 46, 5, '#141c2a'); // магнитола с дисплеем
+  g.fillStyle = '#ff8a3c'; g.font = 'bold 26px Arial, sans-serif'; g.textBaseline = 'middle'; g.fillText('FM  103.7', 128, 190); g.textAlign = 'right'; g.fillText('RADIUS', 388, 190); g.textAlign = 'left';
+  for (let i = 0; i < 8; i++) rr(112 + i * 37, 226, 30, 20, 4, '#2b2d30');
+  for (let i = 0; i < 6; i++) rr(132 + i * 42, 262, 34, 44, 4, '#232527');
+  rr(20, 348, 472, 190, 10, '#0d0e0f'); // климат
+  rr(186, 372, 140, 40, 5, '#141c2a'); g.fillStyle = '#ff8a3c'; g.font = 'bold 22px Arial, sans-serif'; g.textAlign = 'center'; g.fillText('21.5°   AUTO', 256, 393); g.textAlign = 'left';
+  for (let i = 0; i < 7; i++) rr(96 + i * 47, 432, 38, 26, 4, '#2b2d30');
+  for (let i = 0; i < 7; i++) rr(96 + i * 47, 476, 38, 26, 4, '#232527');
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const black = new THREE.MeshStandardMaterial({ color: 0x141517, roughness: 0.8, envMapIntensity: 0.4 }), silver = new THREE.MeshStandardMaterial({ color: 0xb9bdc1, metalness: 0.85, roughness: 0.32 }), chrome = new THREE.MeshStandardMaterial({ color: 0xe2e5e8, metalness: 1, roughness: 0.12 });
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = root) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
+  // Центральная панель: плоскость с рисунком, наклонена к водителю, и объёмные ручки
+  const stack = new THREE.Group(); stack.position.set(0, 0.975, 0.372); stack.lookAt(0.1, 1.25, -0.6); root.add(stack);
+  add(new THREE.BoxGeometry(0.262, 0.286, 0.02), black, 0, 0, -0.011, stack); add(new THREE.PlaneGeometry(0.256, 0.28), new THREE.MeshStandardMaterial({ map: t, roughness: 0.55 }), 0, 0, 0, stack);
+  const knob = new THREE.CylinderGeometry(0.017, 0.019, 0.018, 20).rotateX(Math.PI / 2), ring = new THREE.CylinderGeometry(0.021, 0.021, 0.006, 20).rotateX(Math.PI / 2);
+  for (const [x, y] of [[-0.098, 0.012], [0.098, 0.012], [-0.098, -0.088], [0.098, -0.088]]) { add(knob, black, x, y, 0.011, stack); add(ring, chrome, x, y, 0.004, stack); }
+  // Серебристая накладка перед пассажиром и боковые дефлекторы
+  add(new THREE.BoxGeometry(0.46, 0.034, 0.012), silver, -0.4, 1.03, 0.392).rotation.x = -0.25;
+  for (const x of [-0.66, 0.66]) { const v = add(new THREE.BoxGeometry(0.1, 0.062, 0.012), black, x, 1.03, 0.4); v.rotation.x = -0.25; for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.088, 0.005, 0.004), silver, 0, -0.021 + i * 0.014, 0.008, v); }
+  // Рычаг автоматической коробки с хромированной головкой на серебристой площадке
+  add(new THREE.BoxGeometry(0.15, 0.012, 0.3), silver, 0, 0.705, 0.1); add(new THREE.BoxGeometry(0.11, 0.014, 0.17), black, 0, 0.708, 0.12);
+  add(new THREE.CylinderGeometry(0.012, 0.03, 0.09, 14), black, 0, 0.755, 0.13); add(new THREE.CylinderGeometry(0.014, 0.012, 0.05, 14), silver, 0, 0.82, 0.13); add(new THREE.SphereGeometry(0.024, 16, 12).scale(0.9, 1.25, 1.2), chrome, 0, 0.862, 0.128);
+  for (const z of [-0.02, -0.11]) add(new THREE.CylinderGeometry(0.036, 0.036, 0.006, 20), black, 0, 0.712, z); // подстаканники
+  // Ступица руля: кольцо и гладкая крышка на месте эмблемы; вращается вместе с рулём (ось колонки — местная −z)
+  if (steering) { add(new THREE.CylinderGeometry(0.03, 0.03, 0.006, 24).rotateX(Math.PI / 2), chrome, 0, 0, -0.052, steering); add(new THREE.CylinderGeometry(0.026, 0.026, 0.008, 24).rotateX(Math.PI / 2), black, 0, 0, -0.054, steering); }
+}
+
 /** Какую машину показать: X1 по умолчанию, ?car=concept — концепт-кар из образцов Khronos. */
 export const carKind = () => (new URLSearchParams(location.search).get('car') === 'concept' ? 'concept' : 'x1');
 
@@ -73,9 +112,9 @@ export async function loadCarModel(): Promise<CarModel> {
   const x1 = carKind() === 'x1';
   const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${x1 ? 'bmw-x1/x1.glb' : 'car-concept/CarConcept.glb'}`);
   const root = new THREE.Group(); root.add(gltf.scene); root.updateMatrixWorld(true);
-  const mats = new Map<string, THREE.MeshStandardMaterial>();
+  const mats = new Map<string, THREE.MeshStandardMaterial>(), done = new Set<THREE.Material>();
   // В исходнике X1 материалы — просто цвета без блеска. Задаём их заново по назначению
-  const paint = new THREE.MeshPhysicalMaterial({ name: 'Paint', color: 0x0a2f7a, metalness: 0.75, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 });
+  const paint = new THREE.MeshPhysicalMaterial({ name: 'Paint', color: 0x0b2c68, metalness: 0.75, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 });
   const look: Record<string, (m: THREE.MeshStandardMaterial) => void> = {
     Material_8: (m) => { Object.assign(m, { transparent: true, opacity: 0.28, roughness: 0.04, metalness: 0, depthWrite: false }); m.color.set(0x1a262e); }, // стёкла
     Material_1: (m) => { m.color.set(0xc9cdd1); m.metalness = 0.95; m.roughness = 0.22; }, Material_15: (m) => { m.color.set(0xc9cdd1); m.metalness = 0.95; m.roughness = 0.22; }, // диски, хром
@@ -83,7 +122,8 @@ export async function loadCarModel(): Promise<CarModel> {
     Material_9: (m) => { m.color.set(0x7a0a0a); m.emissive.set(0xff1a10); m.emissiveIntensity = 0.15; m.transparent = false; m.opacity = 1; m.roughness = 0.25; }, // задние фонари
     Material_13: (m) => { m.color.set(0x5a0808); m.roughness = 0.3; },
     Material_6: (m) => { m.color.set(0xffffff); m.emissive.set(0xfff4d8); m.emissiveIntensity = 0.7; }, Material_5: (m) => { m.color.set(0xdfe3e6); m.metalness = 0.9; m.roughness = 0.15; }, // фары
-    Material_2: (m) => { m.color.set(0xb7a888); m.roughness = 0.62; }, Material_3: (m) => { m.color.set(0x141517); m.roughness = 0.55; }, Material_7: (m) => { m.color.set(0x232527); m.roughness = 0.7; }, // кожа, панель, пластик салона
+    // Салон по фотографии: потолок и стойки светлые, сиденья, двери и панель тёмные
+    Material_2: (m) => { m.color.set(0x4a4c50); m.roughness = 0.95; }, Material_2_low: (m) => { m.color.set(0x25262a); m.roughness = 0.9; m.envMapIntensity = 0.4; }, Material_3: (m) => { m.color.set(0x1d1e21); m.roughness = 0.88; m.envMapIntensity = 0.35; }, Material_7: (m) => { m.color.set(0x222427); m.roughness = 0.85; m.envMapIntensity = 0.4; }, // кожа, панель, пластик салона
     // Эмблемы марки убраны: сайт публичный. Чтобы вернуть, удалите три строки ниже
     Material_14: (m) => { m.map = null; m.color.set(0x8f9498); m.metalness = 0.9; m.roughness = 0.3; },
     Material_16: (m) => { m.color.set(0x8f9498); m.metalness = 0.9; m.roughness = 0.3; }, Material_17: (m) => { m.color.set(0x8f9498); m.metalness = 0.9; m.roughness = 0.3; },
@@ -95,7 +135,9 @@ export async function loadCarModel(): Promise<CarModel> {
     if (x1 && m0(mesh).name === 'Material_0') mesh.material = paint; // кузов: синий металлик под лаком
     if (x1 && /^Wheel/.test(mesh.parent?.name ?? mesh.name) && m0(mesh).name === 'Material_7') mesh.material = (mats.get('tyre') ?? mats.set('tyre', new THREE.MeshStandardMaterial({ name: 'tyre', color: 0x0c0d0e, roughness: 0.9 })).get('tyre'))!;
     for (const m of [mesh.material].flat() as THREE.MeshStandardMaterial[]) {
-      if (!mats.has(m.name)) { mats.set(m.name, m); if (x1) look[m.name]?.(m); }
+      // Загрузчик может завести несколько копий одного материала (с нормалями и без): настраиваем каждую
+      if (!done.has(m)) { done.add(m); if (x1) look[m.name]?.(m); }
+      if (!mats.has(m.name)) mats.set(m.name, m);
       // Настоящее преломление в стекле рисует всю сцену второй раз — заменяем на простое тонированное стекло
       if (m.name === 'Glass') Object.assign(m, { transmission: 0, transparent: true, opacity: 0.22, roughness: 0.04, metalness: 0, depthWrite: false }), m.color.set(0x1c2a33);
     }
@@ -120,6 +162,7 @@ export async function loadCarModel(): Promise<CarModel> {
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 5.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0.75 }));
   shadow.position.y = 0.03; root.add(shadow);
   const gauges = x1 ? dashboard(root) : null;
+  if (x1) { trim(root, wheelX1 ?? null); mirrors.attach(root, new THREE.Vector3(0.37, 1.24, -0.33)); }
   // Глаза водителя: у X1 руль слева, у концепта место по центру
   return { root, wheels, radius, gauges, eye: x1 ? new THREE.Vector3(0.37, 1.24, -0.33) : new THREE.Vector3(0, 1.0, 0.28), steering, head: mats.get(x1 ? 'Material_6' : 'Headlight') ?? null, brake: mats.get(x1 ? 'Material_9' : 'Brakelight') ?? null };
 }

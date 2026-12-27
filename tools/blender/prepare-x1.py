@@ -66,6 +66,13 @@ assert parts['Steering'], 'руль не найден'
 body = join([o for o in bpy.context.scene.objects if o.type == 'MESH' and o not in wheel_objs], 'Body')
 shift = mathutils.Vector((0, -MID, -GROUND))
 body.data.transform(mathutils.Matrix.Translation(shift))
+# В исходнике сиденья, двери, низ панели и потолок — один материал. Всё ниже линии окон выделяем отдельно:
+# по фотографиям салон X1 тёмный, а потолок и стойки светлые
+low = bpy.data.materials['Material_2'].copy(); low.name = 'Material_2_low'; body.data.materials.append(low)
+slot = {s.material.name: i for i, s in enumerate(body.material_slots)}
+for p in body.data.polygons:
+    c = p.center  # тёмное: всё ниже линии окон, а также сиденья и консоль внутри салона (спинки выше этой линии)
+    if p.material_index == slot['Material_2'] and (c.z < 1.13 or (abs(c.x) < 0.68 and c.z < 1.4 and -0.32 < c.y < 1.6)): p.material_index = slot['Material_2_low']
 for name, (side, y0) in WHEELS.items():
     w = join(parts[name], name); c = mathutils.Vector((0.76 * side, y0, Z))
     w.data.transform(mathutils.Matrix.Translation(-c)); w.location = c + shift  # начало координат колеса — в его центре

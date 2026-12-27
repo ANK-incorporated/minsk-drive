@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { weather } from './asphalt';
+import { mirrors } from './mirrors';
 import { Car } from './car';
 import { buildCity, type City } from './city';
 import { Rules } from './rules';
@@ -215,6 +216,7 @@ async function start() {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt;
     if (overview) { acc = 0; signals.update(dt); moveOverview(dt); }
     else { while (acc >= H) { step(H); acc -= H; } moveCamera(dt); hud(); drawMini(); }
+    if (!overview && view === 1 && car.cabin) mirrors.render(renderer, scene, car.mesh); // зеркала нужны только в виде из салона
     reflect(dt); city.tick(now / 1000);
     if (time === 'night' && quality !== 'low') composer.render(); else renderer.render(scene, camera);
   });
