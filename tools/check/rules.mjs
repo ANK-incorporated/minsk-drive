@@ -30,7 +30,7 @@ const out = await page.evaluate(async () => {
   // Линии на участке модели проспекта (у моста): осевая проходит через (221.64, −116.33), по ходу (0.756, −0.655), вправо (0.655, 0.756)
   const A = [221.64, -116.33], D = [0.756, -0.655], N = [0.655, 0.756], at = (o) => [A[0] + N[0] * o, A[1] + N[1] * o];
   const cross = (from, to) => { car.place(at(from), [N[0] * Math.sign(to - from) * 0.5 + D[0], N[1] * Math.sign(to - from) * 0.5 + D[1]].map((v, i, a) => v / Math.hypot(a[0], a[1]))); fresh(); let seen = ''; run(2.2, () => { car.v = 6; if (toast()) seen = toast(); }); return seen; };
-  out.lineDouble = cross(1.7, -2.5); out.lineDash = cross(1.7, 5); out.lineBus = cross(7.5, 10.5); out.lineCount = (await import('/src/lines.ts')).lineCount;
+  out.lineDouble = cross(1.7, -2.5); out.lineDash = cross(1.7, 5); out.lineBus = cross(7.5, 10.5);
   // Согласованность: в группе не горит зелёный обеим фазам сразу
   let conflict = 0; for (let t = 0; t < 60; t += 0.5) { signals.time = t; const m = {}; for (const s of map.signals) if (['green','blink','yellow'].includes(signals.state(s))) (m[s.g] ??= new Set()).add(s.phase); conflict += Object.values(m).filter(x => x.size > 1).length; } out.conflict = conflict;
   // Столкновение: в стену самого длинного здания
