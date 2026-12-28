@@ -37,13 +37,13 @@ const ZEBRAS: [string, number, number, number, number][] = [['kiseleva', 33, 37,
 /** Обычные белые «зебры» во всю ширину проезда: участок, от и до по s, середины крайних полос по o, число полос (по панорамам и снимку); последнее — скос: на сколько s растёт с каждым метром o. */
 const WHITE_ZEBRAS: [string, number, number, number, number, number, number?][] = [['kommunisticheskaya', 12.3, 16.2, -2.42, 2.42, 6], ['proezd-doma-38', 20.4, 25.2, -2, 2, 5],
   ['voyskovy', -11.4, -7.3, -3.5, 2.47, 7], ['voyskovy', 12.6, 16.5, -5.05, 1.05, 7],
-  ['voyskovy-yuz', 207.27, 211.5, -3.25, 3.55, 8, -0.1], ['frunze', 3.75, 7.65, -3.4, 3.05, 8, 0.45], ['frunze', 5.2, 7, 4.35, 4.35, 1]];
+  ['voyskovy-yuz', 207.27, 211.5, -3.25, 3.55, 8, -0.1], ['frunze', 3.75, 7.65, -3.4, 3.05, 8, 0.45], ['frunze', 5.2, 7, 4.35, 4.35, 1], ['kommunisticheskaya', 199.7, 203.6, -2.8, 2.2, 6]];
 /** Велопереезд: два ряда белых квадратов поперёк проезда — участок, s рядов, от и до по o. */
 const BIKE: [string, number[], number, number][] = [['kommunisticheskaya', [9.1, 11.7], -2.6, 2.6]];
 /** Искусственные неровности перед переходом: ряд жёлтых прямоугольников на своей половине дороги. */
-const HUMPS: [string, number, number, number, number][] = [['kiseleva', 27.3, 29.6, 0.4, 5.6], ['kiseleva', 40, 42, -5.5, -0.4], ['zaharova', 240.7, 242.7, 0.45, 5.8], ['zaharova', 269.9, 271.9, -5.75, -0.4]];
+const HUMPS: [string, number, number, number, number][] = [['kiseleva', 27.3, 29.6, 0.4, 5.6], ['kiseleva', 40, 42, -5.5, -0.4], ['zaharova', 240.7, 242.7, 0.45, 5.8], ['zaharova', 269.9, 271.9, -5.75, -0.4], ['kommunisticheskaya-reka', 56.5, 58.7, -1.9, 1.9]];
 /** Перед неровностью — два ряда белых квадратов вразбежку поперёк своей половины (панорамы 2026 года): участок, s, от и до по o. */
-const SQUARES: [string, number, number, number][] = [['kiseleva', 24.3, 0.4, 5.6], ['kiseleva', 45, -5.5, -0.4], ['zaharova', 238.4, 0.45, 5.8], ['zaharova', 274.1, -5.75, -0.4]];
+const SQUARES: [string, number, number, number][] = [['kiseleva', 24.3, 0.4, 5.6], ['kiseleva', 45, -5.5, -0.4], ['zaharova', 238.4, 0.45, 5.8], ['zaharova', 274.1, -5.75, -0.4], ['kommunisticheskaya-reka', 60.45, -2.4, 1.8]];
 /** Регулируемый переход: две пунктирные линии поперёк дороги. */
 const LIT: [string, number[], number, number][] = [['zaharova', [109, 113.2], -6.5, 5.9], ['rumyanceva', [8.8, 12.5], -2.4, 6.7]];
 /**
@@ -77,11 +77,14 @@ const DASHES: [string, number, number, number, number, number][] = [['voyskovy',
   ['voyskovy-yuz', 10.4, 57, 0, 6, 8.05], ['voyskovy-yuz', 63, 137, 0, 2, 7.955], ['voyskovy-yuz', 140, 186, 0, 6, 7.92]];
 /** Стрелки: участок, s середины, 1 — по ходу участка, −1 — навстречу; у каждой стрелки её вид и o. */
 const ARROWS: [string, number, 1 | -1, [Move, number][]][] = [['rumyanceva', 33.4, -1, [['R', -0.25], ['L', 4.15]]]];
-/** Места стоянки поперёк улицы, синие: участок, s первой границы, шаг, число мест, o от и до, на сколько граница уходит вдоль улицы к бордюру. Конец границы у дороги — буквой «Т». */
-const STALLS: [string, number, number, number, number, number, number][] = [['rumyanceva', 52.68, 2.697, 23, 2.38, 6.7, -1.5]];
+/** Места стоянки поперёк улицы, синие: участок, s первой границы, шаг, число мест, o от и до, на сколько граница уходит вдоль улицы к бордюру. Конец границы у дороги — буквой «Т»; true в конце — крайние границы тоже нарисованы целиком. */
+const STALLS: [string, number, number, number, number, number, number, boolean?][] = [['rumyanceva', 52.68, 2.697, 23, 2.38, 6.7, -1.5],
+  // Коммунистическая вдоль реки: шаг 2,90 м по снимку 2023 года (ошибка 0,02), наклон по панорамам и машинам на снимке
+  ['kommunisticheskaya-reka', 4.66, 2.9, 34, -2, -6.25, -2.9, true]];
 /** Платная парковка вдоль бордюра: синие штрихи по 1 м через 3 м. */
 const PARKING: [string, number, number, number][] = [['kiseleva', 109, 165, 3.5], ['kiseleva', 187, 219, 3.5], ['kiseleva', 71, 182, -3.45],
-  ['kommunisticheskaya', 28, 60, -3]]; // на плитке кармана, в 0,35 м за краем асфальта (две панорамы)
+  // на бетонном лотке у края асфальта (панорамы 2026 года); карманы у сквера один за другим
+  ['kommunisticheskaya', 28, 60, -3.4], ['kommunisticheskaya', 69.9, 99.5, -3.4], ['kommunisticheskaya', 110.3, 140.8, -3.4], ['kommunisticheskaya', 151, 198.5, -3.4]];
 
 export function streetMarks(mark: Mesher, dry: (x: number, z: number) => boolean) {
   const white = new THREE.Color('#fbfbf7'), yellow = new THREE.Color('#e8b400'), blue = new THREE.Color('#2f8fe0');
@@ -99,10 +102,10 @@ export function streetMarks(mark: Mesher, dry: (x: number, z: number) => boolean
   for (const [id, pts] of YELLOW_EDGES) mark.ribbon(pts.map(([s, o]) => axisPoint(id, s, o)), 0.13, 0, yellow, false);
   for (const [id, s0, s1, o, len, step] of DASHES) for (let s = s0; s + len <= s1; s += step) mark.ribbon([axisPoint(id, s, o), axisPoint(id, s + len, o)], 0.14, 0, white, false);
   for (const [id, s, way, lanes] of ARROWS) for (const [m, o] of lanes) for (const part of arrow(m)) mark.flat(part.map(([a, c]) => axisPoint(id, s + a * way, o + c * way)), [], 0, white);
-  for (const [id, s0, step, n, o0, o1, lean] of STALLS) for (let k = 0; k <= n; k++) {
+  for (const [id, s0, step, n, o0, o1, lean, full] of STALLS) for (let k = 0; k <= n; k++) {
     // крайние границы — у штриховки и у выступа тротуара: от них только половина перекладины
-    const s = s0 + k * step, half = 0.32; box(id, k ? s - half : s, k < n ? s + half : s, o0 - 0.08, o0 + 0.08, blue);
-    if (k && k < n) mark.ribbon([axisPoint(id, s, o0), axisPoint(id, s + lean, o1)], 0.12, 0, blue, false);
+    const s = s0 + k * step, half = 0.32; box(id, k || full ? s - half : s, k < n || full ? s + half : s, o0 - 0.08, o0 + 0.08, blue);
+    if (full || (k && k < n)) mark.ribbon([axisPoint(id, s, o0), axisPoint(id, s + lean, o1)], 0.12, 0, blue, false);
   }
   for (const { id, pts, open, lean = -0.8, step = 1.45, from, mid, count = Infinity } of HATCHES) {
     const inside = (s: number, o: number) => pts.reduce((c, a, i) => { const b = pts[(i + 1) % pts.length]; return a[1] > o !== b[1] > o && s < ((b[0] - a[0]) * (o - a[1])) / (b[1] - a[1]) + a[0] ? !c : c; }, false);

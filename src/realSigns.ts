@@ -48,6 +48,8 @@ const ZA = (s: number, o: number) => axisPoint('zaharova', s, o);
 const RU = (s: number, o: number) => axisPoint('rumyanceva', s, o);
 /** Точка на Войсковом: s от Захарова на северо-восток, o вправо. */
 const VO = (s: number, o: number) => axisPoint('voyskovy', s, o);
+/** Точки на Коммунистической: вдоль сквера (s от Киселёва, движение навстречу, курс 50) и вдоль реки (s от поворота, движение навстречу, курс 140). */
+const KS = (s: number, o: number) => axisPoint('kommunisticheskaya', s, o), KR = (s: number, o: number) => axisPoint('kommunisticheskaya-reka', s, o);
 /** Все столбы со знаками. Порядок щитков — сверху вниз: табличка относится к знаку над ней. */
 export const POSTS: Post[] = [
   // Перекрёсток с Козлова и Машерова. Въезд с Машерова (курс 128): столб справа, столб на площадке трамвая, островок у перехода
@@ -94,7 +96,7 @@ export const POSTS: Post[] = [
   { p: VO(-15.9, -5.3), faces: [{ to: 230, plates: [pl('stop', 4.3)] }], src: 'x+0663_z-0052 h250_plus3, x+0621_z-0017 h050, 2026' },
   { p: VO(10.5, 4), own: true, faces: [{ to: 50, plates: [pl('stop', 3.75), pl('oneWay', 3.03), pl('cross', 2.3)] }, { to: 230, plates: [pl('crossLeft', 2.3)] }], src: 'x+0621_z-0017 h065_plus3, x+0663_z-0052 h212_plus3, 2026' },
   { p: VO(-225.2, -5.75), own: true, faces: [{ to: 230, plates: [pl('give', 4.1), pl('cross', 3.05)] }, { to: 50, plates: [pl('crossLeft', 3.05)] }], src: 'x+0478_z+0099 h230, x+0458_z+0116 h050, 2026' },
-  { p: VO(-226.8, 4.3), own: true, faces: [{ to: 50, plates: [pl('halt', 3.2)] }], src: 'x+0458_z+0116 h050, 2026' },
+  { p: VO(-226.8, 4.3), own: true, faces: [{ to: 50, plates: [pl('stop', 3.2)] }], src: 'x+0458_z+0116 h050, 2026' },
   { p: VO(13.7, -6.6), own: true, faces: [{ to: 50, plates: [pl('park', 3.05), pl('parkWay', 2.45), pl('crossLeft', 1.85)] }], src: 'x+0621_z-0017 h040_plus3, 2026' },
   // Румянцева: столб светофора у стоп-линии, щит полос, тумбы на носу островка и у начала стоянки, столб платной стоянки у дальнего конца; щит напротив примыкания, за Захарова
   { p: RU(11.2, -3.6), faces: [{ to: 230, plates: [pl('halt', 5.2), pl('oneWayEnd', 4.42), pl('cross', 3.4, -0.55)] }], src: 'x+0598_z-0207 h230_plus2, x+0576_z-0188 h230_plus1, 2026' },
@@ -103,6 +105,15 @@ export const POSTS: Post[] = [
   { p: RU(50.3, 3.5), own: true, tub: true, faces: [{ to: 230, plates: [pl('keepRight', 1.62)] }], src: 'x+0576_z-0188 h050, x+0598_z-0207 h215_t-8_plus2, 2026' },
   { p: RU(112.6, 8.5), own: true, faces: [{ to: 230, plates: [pl('parkPaid', 3.85), pl('parkWay', 3.2), pl('parkInfo', 1.75)] }], src: 'x+0644_z-0246 h230, h200_t-3_plus3, 2026' },
   { p: ZA(101.9, 7.2), own: true, faces: [{ to: 230, plates: [pl('tee', 2.2)] }], src: 'x+0559_z-0173 h230_plus1, x+0598_z-0207 h230_plus2, 2026' },
+  // Коммунистическая. Вдоль реки: неровность и 40 на кронштейне, запрет остановки на фонаре у домов, щит стоянки у реки; у поворота — переход с двух сторон, одностороннее и стоянка; дальше запрет у домов и щит у второго кармана
+  { p: KR(97.3, 3.7), own: true, faces: [{ to: 140, plates: [pl('bump', 5.6, -1.3), pl('v40', 5.6, -2.2)] }], src: 'x+0139_z-0330 h140, 2026' },
+  { p: KR(36.3, 3.5), faces: [{ to: 140, plates: [pl('stop', 3.8), pl('arrows', 3.05)] }], src: 'x+0174_z-0284 h140, 2026' },
+  { p: KR(32.6, -8.6), own: true, faces: [{ to: 140, plates: [pl('park', 3.7), pl('parkWay', 3), pl('parkInfo', 1.6)] }], src: 'x+0174_z-0284 h140, x+0195_z-0260 h320, 2026' },
+  { p: KS(202.7, -4.6), own: true, faces: [{ to: 50, plates: [pl('cross', 3.15)] }], src: 'x+0224_z-0226 h050, h140, 2026' },
+  { p: KS(199.2, 3.2), own: true, faces: [{ to: 50, plates: [pl('crossLeft', 3.1)] }, { to: 230, plates: [pl('cross', 3.1)] }], src: 'x+0224_z-0226 h050, x+0249_z-0247 h230, 2026' },
+  { p: KS(199.2, -4.55), own: true, faces: [{ to: 50, plates: [pl('oneWay', 4.5), pl('park', 3.7), pl('parkWay', 3.05), pl('parkInfo', 1.75)] }], src: 'x+0224_z-0226 h050, 2026' },
+  { p: KS(190.3, 3.6), own: true, faces: [{ to: 50, plates: [pl('stop', 3.15)] }], src: 'x+0224_z-0226 h050, x+0249_z-0247 h230, 2026' },
+  { p: KS(100.8, -4.3), own: true, faces: [{ to: 50, plates: [pl('park', 3.7), pl('parkWay', 3.05), pl('parkInfo', 1.75)] }], src: 'x+0319_z-0307 h230, x+0296_z-0287 h050, 2026' },
   // У западного конца моста: начало и конец пешеходно-велосипедной дорожки
   { p: [112.3, -40.6], own: true, faces: [{ to: OUT, plates: [pl('footRev', 2.6)] }, { to: IN, plates: [pl('footEndRev', 2.6)] }] }, // красную черту на обороте с места не разобрать
   { p: [129.2, -16.9], own: true, faces: [{ to: IN, plates: [pl('footEnd', 2.6)] }, { to: OUT, plates: [pl('foot', 2.6)] }] },
@@ -161,7 +172,7 @@ export function signsKnown(k: string, x: number, z: number) {
   if (s > -116 && s < 275 && Math.abs(o) < 22) return true;
   const at = locate(x, z); if (at?.id === 'prospekt-kozlova-sv' && at.offset < 9) return true;
   if (at?.id === 'zaharova' && at.s > 180 && at.offset < 12) return true;
-  if (at?.id === 'rumyanceva' && at.offset < 8) return true;
+  if ((at?.id === 'rumyanceva' || at?.id === 'kommunisticheskaya') && at.offset < 8) return true;
   if (atKozlova(x, z, 7)) return true;
   return (x > 325 && x < 505 && z > -385 && z < -205) || (k === 'cross' && Math.hypot(x - 363.4, z + 380.8) < 16);
 }

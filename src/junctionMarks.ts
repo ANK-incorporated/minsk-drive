@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Mesher } from './geom';
 import { registerPath } from './lines';
 import { arrow } from './roadMarks';
-import { JUNCTIONS, KT } from './roadModel';
+import { JUNCTIONS, KT, locate } from './roadModel';
 import { axisPoint } from './streetMarks';
 import type { Move } from './survey';
 import { alongTram } from './tram';
@@ -16,11 +16,12 @@ import type { V2 } from './types';
 const inRing = (x: number, z: number, r: V2[]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 const toKT = (x: number, z: number): V2 => { const a = x - 554.99, b = z + 553.98; return [a * 0.78904 + b * 0.61434, b * 0.78904 - a * 0.61434]; };
 /** Перекрёстки, где вся разметка задана по замеру. */
-const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze'].includes(j.id)).map((j) => j.outer);
+const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot'].includes(j.id)).map((j) => j.outer);
 /** Место перекрёстка и подъездов к нему: здесь разметка по общим правилам не рисуется. margin — запас вбок, м (для знаков). */
 export function atKozlova(x: number, z: number, margin = 0) {
   // Войсковый переулок от Фрунзе до края карты тоже обследован целиком (src/streetMarks.ts): s вдоль переулка, c вправо
   const s = (x - 643.1) * 0.771 - (z + 35.1) * 0.637, c = (x - 643.1) * 0.637 + (z + 35.1) * 0.771; if (((s > -236 && s < -5) || (s > 5 && s < 60)) && c > -7.5 - margin && c < 5 + margin) return true;
+  if (x > 135 && x < 215 && z < -230 && z > -330 && (locate(x, z)?.id === 'kommunisticheskaya-reka' || (margin > 0 && locate(x + margin * 0.77, z - margin * 0.63)?.id === 'kommunisticheskaya-reka') || (margin > 0 && locate(x - margin * 0.77, z + margin * 0.63)?.id === 'kommunisticheskaya-reka'))) return true;
   const [t, o] = toKT(x, z);
   return (t > 1 && t < 146 && o > -18 - margin && o < 17.3 + margin) || KNOWN.some((ring) => inRing(x, z, ring)
     || (margin > 0 && [0, 1, 2, 3, 4, 5, 6, 7].some((k) => inRing(x + Math.cos((k * Math.PI) / 4) * margin, z + Math.sin((k * Math.PI) / 4) * margin, ring))));
