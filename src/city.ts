@@ -279,7 +279,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       const nx = ((ring[j][1] - ring[i][1]) / l) * side, nz = (-(ring[j][0] - ring[i][0]) / l) * side, out = ring.map((p) => [p[0] + nx, p[1] + nz] as V2);
       // Куски вдоль отрезка: обычный бордюр — по 2 м; отбойник — по рисунку, белый 1,95 м и чёрный 1,1 м
       const barrier = BARRIERS.has(s.id), cuts: [number, number, boolean][] = [];
-      if (barrier) for (let a = 0, w = true; a < l; w = !w) { const b = Math.min(l, a + (w ? 1.95 : 1.1)); cuts.push([a / l, b / l, w]); a = b; } else for (let k = 0; k < n; k++) cuts.push([k / n, (k + 1) / n, true]);
+      if (barrier) for (let a = 0, w = true; a < l; w = !w) { const b = Math.min(l, a + (w ? 2.0 : 1.03)); cuts.push([a / l, b / l, w]); a = b; } else for (let k = 0; k < n; k++) cuts.push([k / n, (k + 1) / n, true]);
       for (const [t0, t1, light] of cuts) {
         const at = (r: V2[], t: number): V2 => [r[i][0] + (r[j][0] - r[i][0]) * t, r[i][1] + (r[j][1] - r[i][1]) * t], [p, q, c, f] = [at(ring, t0), at(ring, t1), at(out, t0), at(out, t1)];
         const mx = (c[0] + f[0]) / 2, mz = (c[1] + f[1]) / 2, ex = mx + (mx - (p[0] + q[0]) / 2) * 5, ez = mz + (mz - (p[1] + q[1]) / 2) * 5; // точка в полутора метрах снаружи от контура
@@ -292,11 +292,18 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
         // Какая она — говорит обследование (edgePaint): жёлтая, белая или её нет; где обследования не было — общее правило вне площади и участков модели
         const surveyed = edgePaint(mx, mz), paint = surveyed !== undefined ? surveyed : own && !planned(mx, mz) && !inSection(mx, mz, 5) && !onCrossing(mx, mz) ? (noStopping(own.o) && !own.o.round ? 'yellow' : 'white') : null;
         if (paint) { const sh = (v: V2, o: number): V2 => [v[0] - (nx / 0.28) * o, v[1] - (nz / 0.28) * o]; mark.flat([sh(p, 0.2), sh(q, 0.2), sh(q, 0.35), sh(p, 0.35)], [], 0, paint === 'yellow' ? C('#e8b400') : white); }
-        if (barrier) { // отбойник: грань к дороге слегка наклонена, сверху фаска; для машины это стена
-          const u: V2 = [nx / 0.28, nz / 0.28], sh = (v: V2, o: number): V2 => [v[0] + u[0] * o, v[1] + u[1] * o], paint = light ? C('#e9e9e4') : C('#1d1f21'), H = 0.55;
-          kerb.wall(p, q, 0, sh(p, 0.07), sh(q, 0.07), H - 0.06, paint); kerb.wall(sh(p, 0.07), sh(q, 0.07), H - 0.06, sh(p, 0.13), sh(q, 0.13), H, paint); kerb.wall(sh(p, 0.13), sh(q, 0.13), H, sh(p, 0.39), sh(q, 0.39), H, paint);
-          kerb.wall(sh(p, 0.39), sh(q, 0.39), H, sh(p, 0.45), sh(q, 0.45), H - 0.06, paint); kerb.wall(sh(p, 0.45), sh(q, 0.45), H - 0.06, sh(p, 0.45), sh(q, 0.45), 0, paint);
-          barrierWalls.push([q, p]); note('kerb', mx, mz); continue; // стена обращена нормалью к дороге
+        if (barrier) { // отбойник по панорамам моста: бетонные блоки, грань к дороге с уклоном, верх скруглён, низ в грязи, в белых блоках сток
+          const u: V2 = [nx / 0.28, nz / 0.28], len = (t1 - t0) * l, g = Math.min(0.012, len / 8) / l; // между блоками шов
+          const a0 = at(ring, t0 + g), a1 = at(ring, t1 - g), sh = (v: V2, o: number): V2 => [v[0] + u[0] * o, v[1] + u[1] * o];
+          const paint = light ? C('#e3e1d8') : C('#1b1b1c'), dirty = light ? C('#a9a69c') : C('#151516'), H = 0.5;
+          // профиль от дороги к тротуару: [смещение, высота]
+          const prof: [number, number][] = [[0, 0], [0.012, 0.09], [0.06, H - 0.08], [0.085, H - 0.025], [0.13, H], [0.36, H], [0.405, H - 0.025], [0.43, H - 0.08], [0.45, 0]];
+          for (let k = 1; k < prof.length; k++) kerb.wall(sh(a0, prof[k - 1][0]), sh(a1, prof[k - 1][0]), prof[k - 1][1], sh(a0, prof[k][0]), sh(a1, prof[k][0]), prof[k][1], k === 1 ? dirty : paint);
+          if (light && len > 1.2) { // полукруглое отверстие для воды у основания, в трети длины блока
+            const c0 = (t0 * 2 + t1) / 3, hole = C('#0c0c0d'), r = 0.09;
+            for (let k = -3; k < 3; k++) { const x0 = (k / 3) * r, x1 = ((k + 1) / 3) * r, h0 = Math.sqrt(Math.max(0, r * r - ((x0 + x1) / 2) ** 2)), e0 = sh(at(ring, c0 + x0 / l), -0.004), e1 = sh(at(ring, c0 + x1 / l), -0.004); kerb.wall(e0, e1, 0, e0, e1, h0, hole); }
+          }
+          barrierWalls.push([q, p]); note('kerb', mx, mz); continue; // стена для машины обращена нормалью к дороге
         }
         const h = lowKerb(mx, mz) ? 0.03 : 0.15; note('kerb', mx, mz); kerb.wall(p, q, 0, p, q, h, stone); kerb.wall(c, f, 0, c, f, h, stone); kerb.wall(p, q, h, c, f, h, stone);
       }
