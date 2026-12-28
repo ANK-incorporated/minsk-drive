@@ -24,6 +24,10 @@ export class Signals {
       box(0.42, 0.04, 0.3, 0, y + 0.19, 0.28), box(0.38, 0.38, 0.1, 0, y, -0.165), box(0.3, 0.3, 0.04, 0, y, -0.23), box(0.03, 0.12, 0.05, 0.2, y, -0.17)])]);
     // Белая кайма экрана со стороны водителя
     const border = mergeGeometries([box(0.82, 0.05, 0.012, 0, 0.835, -0.08), box(0.82, 0.05, 0.012, 0, -0.835, -0.08), box(0.05, 1.72, 0.012, 0.385, 0, -0.08), box(0.05, 1.72, 0.012, -0.385, 0, -0.08)]);
+    // Горизонтальная секция: те же части, линзы в ряд, красный слева от водителя
+    const headFlat = mergeGeometries([box(1.32, 0.44, 0.26, 0, 0, 0.02), box(1.72, 0.82, 0.03, 0, 0, -0.1), ...ROWS.flatMap((x) => [
+      box(0.42, 0.04, 0.3, x, 0.19, 0.28), box(0.38, 0.38, 0.1, x, 0, -0.165), box(0.3, 0.3, 0.04, x, 0, -0.23), box(0.12, 0.03, 0.05, x, 0.2, -0.17)])]);
+    const borderFlat = mergeGeometries([box(1.72, 0.05, 0.012, 0, 0.385, -0.08), box(1.72, 0.05, 0.012, 0, -0.385, -0.08), box(0.05, 0.82, 0.012, 0.835, 0, -0.08), box(0.05, 0.82, 0.012, -0.835, 0, -0.08)]);
     const up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
     const sited = new Map<RealSite, Signal>();
     for (const s of list) {
@@ -32,10 +36,12 @@ export class Signals {
         sited.set(site, s); const q = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-s.d[0], -s.d[1])), rx = -s.d[1], rz = s.d[0];
         for (const h of site.heads) {
           const m = new THREE.Matrix4().compose(new THREE.Vector3(h.base[0], 0, h.base[1]), q, one), toRoad = Math.sign((s.p[0] - h.base[0]) * rx + (s.p[1] - h.base[1]) * rz) || 1;
-          const x = toRoad * h.reach, z = h.reach ? 0.12 : 0.32;
-          dark.push(head.clone().translate(x, h.y, z).applyMatrix4(m)); white.push(border.clone().translate(x, h.y, z).applyMatrix4(m));
-          for (const dy of ROWS) lensAt.push(new THREE.Matrix4().makeTranslation(x, h.y + dy, z + 0.16).premultiply(m)); this.heads.push(s);
-          if (h.reach) steel.push(box(0.06, 0.22, 0.06, x, h.y + 0.76, 0).applyMatrix4(m), box(0.05, 0.05, 0.14, x, h.y + 0.6, 0.05).applyMatrix4(m)); // подвес к консоли
+          const front = h.flat || h.front, x = toRoad * h.reach, z = front ? 0.24 : h.reach ? 0.12 : 0.32;
+          dark.push((h.flat ? headFlat : head).clone().translate(x, h.y, z).applyMatrix4(m)); white.push((h.flat ? borderFlat : border).clone().translate(x, h.y, z).applyMatrix4(m));
+          for (const dy of ROWS) lensAt.push(new THREE.Matrix4().makeTranslation(h.flat ? x - dy : x, h.flat ? h.y : h.y + dy, z + 0.16).premultiply(m)); this.heads.push(s);
+          // секция перед консолью: два хомута
+          if (front) steel.push(...[-0.3, 0.3].map((e) => box(0.07, 0.2, 0.22, x + e, h.y, 0.08).applyMatrix4(m)));
+          else if (h.reach) steel.push(box(0.06, 0.22, 0.06, x, h.y + 0.76, 0).applyMatrix4(m), box(0.05, 0.05, 0.14, x, h.y + 0.6, 0.05).applyMatrix4(m)); // подвес к консоли
           else for (const y of [h.y - 0.45, h.y + 0.45]) steel.push(box(0.07, 0.05, 0.28, 0, y, 0.15).applyMatrix4(m), box(0.2, 0.09, 0.06, 0, y, 0).applyMatrix4(m)); // кронштейны с хомутами на опоре
         }
         continue;
@@ -70,10 +76,12 @@ export class Signals {
     }
     // Собственные столбы с консолью: консоль направлена к ближайшей стоп-линии
     for (const p of REAL_POLES) {
-      const s = [...sited.values()].sort((a, b) => Math.hypot(a.p[0] - p.base[0], a.p[1] - p.base[1]) - Math.hypot(b.p[0] - p.base[0], b.p[1] - p.base[1]))[0]; if (!s) continue;
+      const s = p.site !== undefined ? sited.get(REAL_SITES[p.site]) : [...sited.values()].sort((a, b) => Math.hypot(a.p[0] - p.base[0], a.p[1] - p.base[1]) - Math.hypot(b.p[0] - p.base[0], b.p[1] - p.base[1]))[0]; if (!s) continue;
       const rx = -s.d[1], rz = s.d[0], side = Math.sign((s.p[0] - p.base[0]) * rx + (s.p[1] - p.base[1]) * rz) || 1;
       const m = new THREE.Matrix4().compose(new THREE.Vector3(p.base[0], 0, p.base[1]), new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-s.d[0], -s.d[1])), one);
-      steel.push(new THREE.CylinderGeometry(0.08, 0.12, p.height, 10).translate(0, p.height / 2, 0).applyMatrix4(m), box(p.reach + 0.35, 0.12, 0.12, (side * p.reach) / 2, p.height - 0.15, 0).applyMatrix4(m), new THREE.CylinderGeometry(0.2, 0.24, 0.25, 10).translate(0, 0.125, 0).applyMatrix4(m));
+      if (p.reach) steel.push(box(p.reach + 0.35, 0.12, 0.12, (side * p.reach) / 2, p.height - 0.15, 0).applyMatrix4(m));
+      if (p.lamp) continue;
+      steel.push(new THREE.CylinderGeometry(0.08, 0.12, p.height, 10).translate(0, p.height / 2, 0).applyMatrix4(m), new THREE.CylinderGeometry(0.2, 0.24, 0.25, 10).translate(0, 0.125, 0).applyMatrix4(m));
       this.poles.push(p.base);
     }
     // Пешеходные секции в жёлтом корпусе: красный человечек сверху, зелёный снизу

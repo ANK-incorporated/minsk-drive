@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
 import { alignRoads, barrierAt, drawSections, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nodeFindings, openEdge, ownStops, sectionCuts, sectionSurfaces } from './roadModel';
+import { settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape, smoothRing } from './geom';
@@ -116,7 +117,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   for (const s of map.surfaces) { if (turn(s.outer) < 0) s.outer.reverse(); s.holes = s.holes.map((h) => (turn(h) < 0 ? h.slice().reverse() : h)); }
   // вырезы перекрёстков сети (площадки трамвая) не сглаживаются: по тем же точкам площадку строит src/tram.ts, а сглаживание на стыке длинной прямой с носом давало выброс
   for (const s of map.surfaces) { s.outer = smoothRing(s.outer); if (s.id > -500) s.holes = s.holes.map(smoothRing); } // плавные дуги вместо ломаных: край асфальта и бордюр на поворотах не гранёные // плавные дуги вместо ломаных: край асфальта и бордюр на поворотах не гранёные
-  settleSignals(map.signals, map.roads);
+  settleSignals(map.signals, map.roads); settleSites(map.signals);
   for (const r of map.roads) { const fix = LANES[r.id]; if (fix) Object.assign(r, fix); } // ручные поправки полос — до всего, что зависит от ширины
   alignRoads(map.roads); // оси дорог, заменённых участками сети, — на осевые участков
   const roads = new SegGrid<Road>(), walls = new SegGrid<Building>(10);
