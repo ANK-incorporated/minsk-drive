@@ -4,9 +4,10 @@ import { detailAsphalt } from './asphalt';
 import { ISLANDS } from './markings';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
-import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportColonnades, passportOutline, passportPlants, passports } from './passport';
+import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportParts, passportColonnades, passportOutline, passportPlants, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
 import { buildPark, parkParts } from './park';
+import { buildPlates } from './plates';
 import { buildRiver, carveRiver, riverStencil } from './river';
 import { buildVictory, victoryBeds, victoryIsland, victoryPlants, victoryWalls } from './victory';
 import { StreetKit, avenuePlants, inQuarter, lampKinds, lampPaint, loadTrees, plantTrees, type Plant } from './street';
@@ -152,7 +153,16 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     const w = s.oneway ? s.w - 0.5 : s.w / 2 - 0.4, o = s.oneway ? 0 : s.w / 4;
     mark.quad(s.p[0] - s.d[1] * o - s.d[0] * 3, s.p[1] + s.d[0] * o - s.d[1] * 3, s.d, 0.4, w, 0, white);
   }
-  for (const p of ISLANDS) mark.ribbon([...p, p[0]], 0.22, 0, white, false); // белая кайма островков
+  for (const p of ISLANDS) { // белая кайма островков и косая штриховка внутри, как на схеме
+    mark.ribbon([...p, p[0]], 0.22, 0, white, false);
+    const u: V2 = [Math.SQRT1_2, Math.SQRT1_2], n: V2 = [-u[1], u[0]], ks = p.map((q) => q[0] * n[0] + q[1] * n[1]);
+    for (let k = Math.min(...ks) + 1.2; k < Math.max(...ks) - 0.6; k += 1.9) {
+      const hits: number[] = []; // где полоса штриховки пересекает стороны островка
+      p.forEach((a, i) => { const b = p[(i + 1) % p.length], ka = a[0] * n[0] + a[1] * n[1] - k, kb = b[0] * n[0] + b[1] * n[1] - k; if (ka * kb < 0) { const t = ka / (ka - kb); hits.push((a[0] + (b[0] - a[0]) * t) * u[0] + (a[1] + (b[1] - a[1]) * t) * u[1]); } });
+      if (hits.length !== 2) continue; const [s0, s1] = hits.sort((x, y) => x - y); if (s1 - s0 < 1.4) continue;
+      mark.ribbon([[n[0] * k + u[0] * (s0 + 0.45), n[1] * k + u[1] * (s0 + 0.45)], [n[0] * k + u[0] * (s1 - 0.45), n[1] * k + u[1] * (s1 - 0.45)]], 0.32, 0, white, false);
+    }
+  }
   for (const { x, z, d } of axisMarks) for (const e of [-0.2, 0.2]) mark.quad(x - d[1] * e, z + d[0] * e, d, 1.05, 0.16, 0, white);
   // Бордюрный камень высотой 15 см: его нет на перекрёстках, переходах и по оси проспекта
   const kerb = new Mesher(), stone = C('#a9a7a1');
@@ -270,7 +280,9 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
     }
     if (y0 > 0.5) plain.flat(b.outer, b.holes, y0, body, false);
   }
-  lift(0); nightHooks.push(finishPassports(scene));
+  lift(0); const pp = passportParts;
+  buildPlates(map, scene, [modern, plain, fm.wall, fm.rust, pp.wall, pp.granite, pp.roof], [fm.glass, fm.lit, pp.glass, pp.lit, pp.sign], [classic], [shop]);
+  nightHooks.push(finishPassports(scene));
   const add = (m: Mesher, map: THREE.Texture | null, roughness = 0.88) => {
     const mesh = new THREE.Mesh(m.geometry(), new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness }));
     mesh.castShadow = mesh.receiveShadow = true; mesh.userData.level = true; scene.add(mesh);

@@ -164,6 +164,14 @@ for (const e of els) {
 }
 parts.forEach((p) => pushBuilding(p.e, p.g, p.kind ?? 'yes'));
 
+// ---------- Адреса: улица по-белорусски (как на табличках), её название в игре и номер ----------
+const ruName = new Map(ways.filter((w) => w.tags?.highway && w.tags.name).map((w) => [w.tags.name, w.tags['name:ru'] ?? w.tags.name]));
+const drawn = new Map(buildings.map((b) => [b.id, b]));
+const addresses = els.filter((e) => e.type !== 'node' && e.tags?.building && e.tags['addr:street'] && e.tags['addr:housenumber']).flatMap((e) => {
+  const a = { id: e.id, s: e.tags['addr:street'], ru: ruName.get(e.tags['addr:street']), n: e.tags['addr:housenumber'] }, b = drawn.get(e.id);
+  return b ? [a] : polygons(e).slice(0, 1).map((g) => ({ ...a, outer: g.outer })); // здание, нарисованное частями, остаётся только контуром
+});
+
 // ---------- Вода, зелень, дорожки, деревья ----------
 const areas = [];
 for (const e of els) {
@@ -185,6 +193,6 @@ const stops = nodes.filter((n) => n.tags?.highway === 'bus_stop').map((n) => ({ 
 const lamps = nodes.filter((n) => n.tags?.highway === 'street_lamp').map(P);
 const [x0, z1] = P({ lat: BBOX[0], lon: BBOX[1] }), [x1, z0] = P({ lat: BBOX[2], lon: BBOX[3] });
 roads.forEach((r) => delete r.ids);
-const out = { bounds: [x0, z0, x1, z1], victory: VICTORY, roads, junctions, signals, crossings, giveWay, buildings, areas, bridges, paths, trees, lamps, stops };
+const out = { bounds: [x0, z0, x1, z1], victory: VICTORY, roads, junctions, signals, crossings, giveWay, buildings, areas, bridges, paths, trees, lamps, stops, addresses };
 fs.writeFileSync(new URL('../public/minsk.json', import.meta.url), JSON.stringify(out));
 console.log(Object.fromEntries(Object.entries(out).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.length])), 'групп светофоров:', new Set(signals.map((s) => s.g)).size);

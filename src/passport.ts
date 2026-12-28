@@ -45,6 +45,7 @@ export const covered = new Set(entries.flatMap((p) => p.covers ?? []));
 type P3 = [number, number, number];
 type Ground = (x: number, z: number) => number;
 export const passportMeshers = Object.values(parts);
+export const passportParts = parts;
 export const finishPassports = (scene: THREE.Scene) => finish(scene, pbr('plaster', 1, false));
 /** Концы стен главного фасада: по ним выбирается уровень пола. */
 export const passportFront = (outer: V2[], p: Passport) => Object.keys(p.edges).flatMap((i) => [outer[+i], outer[(+i + 1) % outer.length]]);
