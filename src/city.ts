@@ -84,7 +84,10 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const island = victoryIsland(map);
   const curb = new Mesher(); for (const r of map.roads) if (r.cls >= 1) curb.ribbon(r.pts, r.width + 0.6, 0, C('#8f8d88')); layer(curb, null);
   const road = new Mesher(), asphalt = C('#4d4f53');
-  for (const r of map.roads) road.ribbon(r.pts, r.width, 0, asphalt);
+  for (const r of map.roads) { // внутри настоящего контура лента не нужна: она шире или уже действительной дороги и вылезает за бордюр
+    let run: V2[] = []; const flush = () => { if (run.length > 1) road.ribbon(run, r.width, 0, asphalt); run = []; };
+    r.pts.forEach((p, i) => { if (i && onSurface(map, p[0], p[1]) && onSurface(map, r.pts[i - 1][0], r.pts[i - 1][1])) { flush(); return; } if (!run.length && i) run.push(r.pts[i - 1]); run.push(p); }); flush();
+  }
   const atNode = (x: number, z: number) => map.junctions.some((j) => Math.hypot(x - j.p[0], z - j.p[1]) < j.r + 2) || map.crossings.some((c) => Math.hypot(x - c.p[0], z - c.p[1]) < c.w / 2 + 1 && Math.abs((x - c.p[0]) * c.d[0] + (z - c.p[1]) * c.d[1]) < 3.4);
   /** В OSM широкий проспект — две встречные проезжие части. Ищет встречную слева: расстояние между осями и её ширину. */
   const twin = (r: Road, x: number, z: number, d: V2) => {
@@ -201,7 +204,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const edging = ([a, b, c, f]: [V2, V2, V2, V2]) => { kerb.wall(a, b, 0, a, b, 0.15, stone); kerb.wall(c, f, 0, c, f, 0.15, stone); kerb.wall(a, b, 0.15, c, f, 0.15, stone); };
   for (const r of map.roads) if (r.cls >= 2) for (let i = 1; i < r.pts.length; i++) for (const e of [-1, 1]) {
     const [p, q] = [r.pts[i - 1], r.pts[i]], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, d: V2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
-    strip(r.pts, i, false, e * (r.width / 2 + 0.02), e * (r.width / 2 + 0.3), (k, x, z, m) => { if (!(e < 0 && twin(r, m[0], m[1], d)) && !covered(x + (x - m[0]) * 0.02, z + (z - m[1]) * 0.02, r) && !atIsland(r, x, z, m) && !onSurface(map, x, z)) edging(k); });
+    strip(r.pts, i, false, e * (r.width / 2 + 0.02), e * (r.width / 2 + 0.3), (k, x, z, m) => { if (!(e < 0 && twin(r, m[0], m[1], d)) && !covered(x + (x - m[0]) * 0.02, z + (z - m[1]) * 0.02, r) && !atIsland(r, x, z, m) && !onSurface(map, x, z) && !onSurface(map, m[0], m[1])) edging(k); }); // если ось дороги на настоящем асфальте, её край задаёт контур, а не лента
   }
   // Бордюр по настоящему контуру проезжей части. Пропускается там, где контур пересекает дорогу (стык с соседним участком);
   // понижен до 3 см у переходов и в точках, где в OSM отмечен пониженный или утопленный бордюр
@@ -213,7 +216,8 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       for (let k = 0; k < n; k++) {
         const at = (r: V2[], t: number): V2 => [r[i][0] + (r[j][0] - r[i][0]) * t, r[i][1] + (r[j][1] - r[i][1]) * t], [p, q, c, f] = [at(ring, k / n), at(ring, (k + 1) / n), at(out, k / n), at(out, (k + 1) / n)];
         const mx = (c[0] + f[0]) / 2, mz = (c[1] + f[1]) / 2, ex = mx + (mx - (p[0] + q[0]) / 2) * 5, ez = mz + (mz - (p[1] + q[1]) / 2) * 5; // точка в полутора метрах снаружи от контура
-        if (roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5) || onSurface(map, ex, ez) || inIsland(ex, ez)) continue; // островок нарисован на том же асфальте
+        // Бордюр контура прерывается только там, где через него уходит дорога, которая дальше идёт уже вне контура
+        if (roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || onSurface(map, ex, ez) || inIsland(ex, ez)) continue; // островок нарисован на том же асфальте
         const h = lowKerb(mx, mz) ? 0.03 : 0.15; kerb.wall(p, q, 0, p, q, h, stone); kerb.wall(c, f, 0, c, f, h, stone); kerb.wall(p, q, h, c, f, h, stone);
       }
     });
