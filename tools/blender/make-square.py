@@ -467,12 +467,39 @@ Q = Part(); R = random.Random(8); tuft(Q, 34, (0, 0, .02), .3, .19, 'leaf', .13,
 Q = Part(); R = random.Random(9); Q.stack([[Vector(v) for v in ((.6, -.4, -.1), (.6, .4, -.1), (-.6, .4, -.1), (-.6, -.4, -.1))], [Vector(v) for v in ((.6, -.4, .55), (.6, .4, .55), (-.6, .4, .55), (-.6, -.4, .55))]], 'stone', .5, .7)
 Q.cap([Vector(v) for v in ((.6, -.4, .55), (.6, .4, .55), (-.6, .4, .55), (-.6, -.4, .55))], 'stone', .5, 1, hole=[Vector(v) for v in ((.5, -.3, .5), (.5, .3, .5), (-.5, .3, .5), (-.5, -.3, .5))]); tuft(Q, 900, (0, 0, .42), .98, .55, 'leaf', .2, .022, lambda R: (R.uniform(.5, .95), R.uniform(.65, 1.05), R.uniform(.6, 1.1)), R, .5); build('Juniper', Q, 0, 24, .4)
 
+# ================= Балюстрада проспекта у парка: секция, тумба, высокая ваза и чаша =================
+# Мерки — по панорамам h049, h246 и фото с Викисклада: между тумбами 12,9 м, три секции по десять балясин, перила на высоте 1,1 м.
+# Секция: X вдоль от 0 до BAY, −Y — к проспекту. Дальняя — та же с гранёными балясинами.
+BAY = 3.95
+def lathe2(s, prof, mat, n, at, flute=0, deep=0, zone=(0, 0)):
+    """Точёное тело; flute — число ложков на участке высоты zone."""
+    o = Vector(at); w = lambda z: max(0, min(1, (z - zone[0]) / .06, (zone[1] - z) / .06)) if flute else 0
+    R = [[o + Vector((math.cos(TAU * i / n) * r * (1 - deep * w(z) * (.5 - .5 * math.cos(TAU * i / n * flute))), math.sin(TAU * i / n) * r * (1 - deep * w(z) * (.5 - .5 * math.cos(TAU * i / n * flute))), z)) for i in range(n)] for r, z in prof]
+    for q, k in zip(R, R[1:]):
+        for i in range(n): j = (i + 1) % n; s.face([q[i], q[j], k[j], k[i]], mat, 1, 1, True)
+def mould(s, x0, x1, prof, mat, step):
+    """Тяга вдоль X: профиль (отступ от оси, высота) снизу вверх, симметричный."""
+    for (a, z0), (b, z1) in zip(prof, prof[1:]):
+        s.patch((x0, -a, z0), (x1, -a, z0), (x1, -b, z1), (x0, -b, z1), mat, step); s.patch((x1, a, z0), (x0, a, z0), (x0, b, z1), (x1, b, z1), mat, step)
+BELLY = [(.052, .245), (.082, .25), (.082, .285), (.05, .3), (.055, .36), (.082, .46), (.075, .51), (.046, .54), (.064, .56), (.046, .58), (.068, .63), (.084, .69), (.066, .77), (.045, .83), (.05, .845), (.08, .85), (.08, .88)]
+for name, n, prof in (('Bay', 8, BELLY), ('BayFar', 5, [BELLY[i] for i in (1, 3, 5, 7, 11, 13, 16)])):
+    Q = Part(); st = .33 if name == 'Bay' else 1.4
+    mould(Q, 0, BAY, [(.24, -.3), (.24, .12), (.2, .16), (.2, .25)], 'cast', st); Q.patch((0, -.2, .25), (BAY, -.2, .25), (BAY, .2, .25), (0, .2, .25), 'cast', st)
+    mould(Q, 0, BAY, [(.14, .88), (.17, .93), (.17, 1.0), (.215, 1.03), (.215, 1.09), (.17, 1.115)], 'cast', st); Q.patch((0, -.17, 1.115), (BAY, -.17, 1.115), (BAY, .17, 1.115), (0, .17, 1.115), 'cast', st); Q.patch((0, .14, .88), (BAY, .14, .88), (BAY, -.14, .88), (0, -.14, .88), 'cast', st)
+    for a, b in ((0, .2), (BAY - .2, BAY)): Q.box((a, -.14, .25), (b, .14, .88), 'cast', 9, 1, '-z +z')
+    for i in range(10): lathe2(Q, [(r * 1.25, z) for r, z in prof], 'cast', n, (.2 + (BAY - .4) * (i + .5) / 10, 0, 0))
+    build(name, Q, 0, 40 if name == 'Bay' else 24, .3)
+Q = Part(); T = [sq(.62, -.4), sq(.62, .12), sq(.6, .2), sq(.53, .3), sq(.5, .34), sq(.5, 1.36), sq(.54, 1.4), sq(.54, 1.46), sq(.61, 1.55), sq(.61, 1.62), sq(.55, 1.66)]; Q.stack(T, 'cast', .5); Q.cap(T[-1], 'cast', .5); build('Pier', Q, 0, 48, .35)
+foot = [(.27, .1), (.27, .15), (.2, .2), (.13, .27), (.13, .3)]
+Q = Part(); Q.box((-.3, -.3, 0), (.3, .3, .1), 'cast', 9, 1, '-z'); lathe2(Q, foot + [(.17, .34), (.27, .44), (.36, .58), (.42, .74), (.43, .82), (.44, .83), (.44, .88), (.42, .89), (.41, .98), (.35, 1.07), (.32, 1.13), (.33, 1.22), (.39, 1.32), (.47, 1.39), (.5, 1.42), (.5, 1.47), (.47, 1.48), (.4, 1.4), (.3, 1.25), (.05, 1.2)], 'cast', 60, (0, 0, 0), 20, .1, (.36, .82)); build('Urn', Q, 0, 40, .35)
+Q = Part(); Q.box((-.3, -.3, 0), (.3, .3, .1), 'cast', 9, 1, '-z'); lathe2(Q, foot + [(.2, .34), (.34, .43), (.46, .56), (.53, .72), (.55, .76), (.55, .82), (.56, .83), (.58, .92), (.64, .96), (.65, 1.0), (.62, 1.02), (.55, .96), (.4, .85), (.05, .8)], 'cast', 60, (0, 0, 0), 20, .09, (.36, .74)); build('Bowl', Q, 0, 40, .35)
+
 bpy.ops.export_scene.gltf(filepath=args[0], export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=True, export_animations=False)
 if len(args) > 2:
     sc = bpy.context.scene
     for k, x, b in mats.values(): k.node_tree.links.new(x.outputs[2], b.inputs['Base Color'])
     at = {'Wreath': (10.5, -10.6, 0), 'City': (22, -20, -1), 'Bollard': (23.6, -20, -1), 'Flame': (-6, -23.4, -1), 'Lamp': (30, -10, -1), 'LampBulb': (30, -10, -1), 'LampFar': (34, -10, -1), 'Rail': (36, -10, -1), 'RailPost': (36, -10, -1), 'LampFarBulb': (34, -10, -1), 'Garland': (30, -10, -1), 'RingStar': (30, -10, -1), 'Vase': (26, -20, -1), 'Clump': (28, -20, -1), 'Juniper': (30, -20, -1)}
-    at.update(Exit=(22, -34, -1), Speakers=(30, -10, -1), Name4=(22, -20, -1), Bollard=(22, -19.3, -1))
+    at.update(Exit=(22, -34, -1), Speakers=(30, -10, -1), Name4=(22, -20, -1), Bollard=(22, -19.3, -1), Bay=(45, -20, -1), Pier=(44.4, -20, -1), Urn=(44.4, -20, .66), Bowl=(49.6, -20, -1))
     for n, p in at.items():
         if n in bpy.data.objects: bpy.data.objects[n].location = p
     if want('Wreath'): bpy.data.objects['Wreath'].rotation_euler = (0, 0, TAU / 8)
@@ -483,6 +510,6 @@ if len(args) > 2:
     w = sc.world = bpy.data.worlds.new('w'); w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.6, .75, 1, 1)
     l = bpy.data.objects.new('l', bpy.data.lights.new('l', 'SUN')); l.data.energy = 3.5; l.rotation_euler = (.8, .35, .3); sc.collection.objects.link(l)
     c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(c); sc.camera = c; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 12; sc.cycles.use_denoising = False; sc.render.resolution_x, sc.render.resolution_y = 900, 640
-    shots = (('m1', (30, -46, 1.4), (0, 0, 7), 30), ('m2', (4, -22, 3), (0, 0, 7.5), 34), ('m3', (6, -60, 30), (0, 0, 33), 90)) if want('Monument') else (('m4', (22.5, -21.6, .75), (22, -19.8, -.35), 40), ('m5', (34, -17, 2), (30, -10, .6), 45), ('m6', (35, -20, 6), (30, -10, 8), 40), ('m7', (25, -47, 2.2), (22, -34, -1), 30), ('m8', (17, -23, 4), (22, -34, -1), 30), ('m9', (-9, -32, 2), (-6, -23.4, -1), 35))
+    shots = (('m1', (30, -46, 1.4), (0, 0, 7), 30), ('m2', (4, -22, 3), (0, 0, 7.5), 34), ('m3', (6, -60, 30), (0, 0, 33), 90)) if want('Monument') else (('m4', (22.5, -21.6, .75), (22, -19.8, -.35), 40), ('m5', (46, -25, .8), (46.9, -20, .3), 32), ('m6', (35, -20, 6), (30, -10, 8), 40), ('m7', (25, -47, 2.2), (22, -34, -1), 30), ('m8', (17, -23, 4), (22, -34, -1), 30), ('m9', (-9, -32, 2), (-6, -23.4, -1), 35))
     for n, p, t, f in shots:
         c.location = p; c.rotation_euler = (Vector(t) - Vector(p)).to_track_quat('-Z', 'Y').to_euler(); c.data.lens = f; sc.render.filepath = f'{args[2]}/{n}.png'; bpy.ops.render.render(write_still=True)

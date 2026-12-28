@@ -59,6 +59,8 @@ export function look() {
   };
   for (const k of ['black', 'red', 'stone', 'grain', 'patina', 'cast', 'pole', 'rim', 'metal', 'iron', 'leaf', 'flower']) lampTouched(mats[k]); return mats;
 }
+/** Сколько света от площади и проспекта предмет получает ночью помимо ближних фонарей. */
+const LIT: Record<string, number> = { City: 0.4, Pier: 0.12, Urn: 0.12, Bowl: 0.12 };
 /** Расставляет предмет экземплярами. level — матрицы уже на своей высоте, иначе предмет поднимет рельеф. */
 export function scatter(scene: THREE.Scene, name: string, at: THREE.Matrix4[], { level = false, shadow = true, petals }: { level?: boolean; shadow?: boolean; petals?: number } = {}) {
   if (!at.length) return;
@@ -66,7 +68,7 @@ export function scatter(scene: THREE.Scene, name: string, at: THREE.Matrix4[], {
     const g = new THREE.Group(); at[0].decompose(g.position, g.quaternion, g.scale); g.userData.level = level; for (const { mat, geo } of piece(name)) { const o = new THREE.Mesh(geo, look()[mat]); o.castShadow = shadow && mat !== 'bulb'; o.receiveShadow = true; g.add(o); } scene.add(g); return;
   }
   for (const { mat, geo } of piece(name)) {
-    const own = new THREE.BufferGeometry(); own.index = geo.index; Object.assign(own.attributes, geo.attributes); own.setAttribute('lampGlow', new THREE.InstancedBufferAttribute(new Float32Array(at.map((m) => glow(m.elements[12], m.elements[14]) + (name === 'City' ? 0.4 : 0))), 1));
+    const own = new THREE.BufferGeometry(); own.index = geo.index; Object.assign(own.attributes, geo.attributes); own.setAttribute('lampGlow', new THREE.InstancedBufferAttribute(new Float32Array(at.map((m) => glow(m.elements[12], m.elements[14]) + (LIT[name] ?? 0))), 1));
     const o = new THREE.InstancedMesh(own, look()[name === 'RingStar' && mat === 'flower' ? 'star' : mat], at.length), c = new THREE.Color(petals ?? 0xc81a18); at.forEach((m, i) => { o.setMatrixAt(i, m); if (mat === 'flower') o.setColorAt(i, c); });
     o.castShadow = shadow && mat !== 'bulb'; o.receiveShadow = true; o.userData.level = level; o.computeBoundingSphere(); scene.add(o);
   }

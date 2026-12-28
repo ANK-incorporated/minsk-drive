@@ -22,6 +22,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `docs/oktyabrskaya.jpg` — фото (слева) и модель (справа): Дворец культуры профсоюзов (два ракурса), дома 22 и 23. Фото: Vlad Podvorny и Anna Chervonets, Wikimedia Commons, CC BY-SA 3.0.
 - `docs/ploshchad-pobedy.jpg` — фото (слева) и модель (справа): площадь Победы днём и ночью. Фото: Julian Nyča (CC BY-SA 4.0), Дмитрий Ванькевич (CC BY-SA 3.0), Ritzo ten Cate (CC BY-SA 2.0), Wikimedia Commons.
 - `docs/goroda-geroi.jpg` — фото (слева) и модель (справа): камни городов-героев на площади Победы. Фото: EugeneZelenko, Wikimedia Commons, CC BY-SA 4.0. Буквы на камнях начерчены в `tools/blender/make-square.py`, чужой шрифт не используется.
+- `docs/balyustrada.jpg` — фото (слева) и модель (справа): балюстрада с вазами и круглая лестница в парк у проспекта. Фото: Чаховіч Уладзіслаў, Wikimedia Commons, CC BY-SA 3.0.
 - `docs/tsirk.jpg` — фото (слева) и модель (справа): цирк. Фото: Vlad Podvorny (CC BY-SA 3.0) и Unomano (CC BY-SA 4.0), Wikimedia Commons.
 - `docs/ansambl.jpg` — фото (слева) и модель (справа): дома 33, 34, 35 и колоннада у площади Победы. Фото: Cherryyyxxx (CC BY-SA 4.0), Дмитрий Ванькевич (CC BY-SA 3.0), Homoatrox (CC BY-SA 3.0), Wikimedia Commons.
 - `docs/svisloch.jpg` — фото (слева) и модель (справа): Свислочь, мост проспекта и набережная. Фото: Антон Субоч и Homoatrox (CC BY-SA 3.0), Wikimedia Commons.
@@ -58,6 +59,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `src/plates.ts` — таблички с адресами: улица и номер из OSM (`addresses` в карте), вид и цвет — таблицы `HOUSES` и `STREETS`, место на стене ищется само;
 - `src/park.ts` — вход в парк Горького: пропилеи, две ротонды, ограда; части этих зданий из OSM пропускаются (`parkParts`);
 - `src/victory.ts` — площадь Победы: расстановка по спутниковому снимку (фонари, вазоны, ели, камни городов-героев, выходы метро), мощение островка, терраса кафе, контуры столкновений;
+- `src/promenade.ts` — край парка вдоль проспекта от моста до перехода: белая балюстрада с вазами, газон, деревья, круглые лестницы; `src/embankment.ts` — откос между проспектом и парком (1,15 м), который добавляется к рельефу;
 - `src/squareKit.ts` — загрузка моделей площади, их материалы, расстановка копиями; `detailNear` — подробная модель только у ближайших предметов;
 - `tools/blender/make-square.py` → `public/models/obelisk.glb`, `public/models/square.glb` — обелиск с рельефами, блоки с венками, вечный огонь, фонарь проспекта (подробный и лёгкий), вазон, цветы, выход метро на островке. Пересборка: `blender -b --python tools/blender/make-square.py -- public/models/obelisk.glb Monument,Wreath` и `… -- public/models/square.glb rest`. Рельефы — обобщённые фигуры, а не копия барельефов;
 - `src/ornament.ts` — колонны, статуи, шпили и здание-«храм» с колоннадами (`temple` в паспорте);
