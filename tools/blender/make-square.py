@@ -16,7 +16,7 @@ START = time.time()
 TAU = math.tau
 MATS = {'granite': ((.17, .19, .18), .5, 0), 'step': ((.42, .41, .38), .7, 0), 'black': ((.03, .033, .036), .2, 0), 'red': ((.3, .09, .07), .3, 0), 'bronze': ((.09, .08, .06), .45, .6), 'gold': ((.75, .5, .12), .3, .9), 'silver': ((.8, .78, .72), .3, .8),
         'ruby': ((.45, .01, .03), .2, 0), 'cast': ((.78, .77, .72), .5, 0), 'pole': ((.33, .35, .35), .5, .3), 'dome': ((.5, .46, .33), .5, 0), 'rim': ((.1, .09, .07), .5, .3), 'bulb': ((.9, .9, .88), .1, 0), 'iron': ((.02, .02, .022), .5, .4),
-        'leaf': ((.06, .13, .03), .8, 0), 'flower': ((.55, .01, .015), .6, 0), 'stone': ((.36, .36, .35), .6, 0), 'metal': ((.1, .12, .12), .4, .5)}
+        'leaf': ((.06, .13, .03), .8, 0), 'flower': ((.55, .01, .015), .6, 0), 'stone': ((.36, .36, .35), .6, 0), 'metal': ((.1, .12, .12), .4, .5), 'grain': ((.42, .42, .4), .6, 0), 'patina': ((.09, .12, .11), .45, .5)}
 mats = {}
 for n, (c, r, m) in MATS.items():
     k = bpy.data.materials.new(n); k.use_nodes = True; b = k.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = r; b.inputs['Metallic'].default_value = m
@@ -256,15 +256,72 @@ for k in range(4):
         for j in range(9): t, u = -.6 + j * .5, -.1 + j * .5; f = [ring(x, y, RT + .07) for x, y in ((a - .022, t), (a + .022, t), (a + .022, u), (a - .022, u))]; B.face(f, 'bronze', 1, 1.25 if q % 2 else .95, True)
 build('Wreath', B, -1.0, 40)
 
-# ================= Камень города-героя: плита, глыба со скошенным верхом, звезда «Золотая Звезда» =================
-H = Part(); H.box((-1.05, -.95, -.3), (1.05, .75, .1), 'black', .8, 1, '-z')
-p = [(-.55, -.55, .1), (.55, -.55, .1), (.55, .5, .1), (-.55, .5, .1)]; t = [(-.53, -.53, .5), (.53, -.53, .5), (.53, .48, .8), (-.53, .48, .8)]; H.stack([[Vector(v) for v in p], [Vector(v) for v in t]], 'stone', .4, .5); H.face(t, 'stone', .5)
-T = Matrix.Translation((.16, -.16, .612)) @ Matrix.Rotation(math.atan(.3 / 1.01), 4, 'X') @ Matrix.Rotation(-math.pi / 2, 4, 'X') @ Matrix.Rotation(0, 4, 'Y'); gem(H, .16, .065, -.012, .035, 'metal', T); H.box((-.07, -.03, .16), (.07, -.005, .3), 'metal', 9, 1, '+y', T)
-build('City', H, 0, 48)
-L = Part(); n = 16; r = .125
-for i in range(n):
-    a, b = TAU * i / n, TAU * (i + 1) / n; P = lambda q, z: Vector((math.cos(q) * r, math.sin(q) * r, z)); top = lambda q: .86 + math.sin(q) * .1; L.face([P(a, 0), P(b, 0), P(b, top(b)), P(a, top(a))], 'metal', 1, .55, True)
-L.face([Vector((math.cos(TAU * i / n) * r, math.sin(TAU * i / n) * r, .86 + math.sin(TAU * i / n) * .1)) for i in range(n)], 'metal', 1, .8); L.lathe([(.2, 0), (.2, .03), (.13, .035)], 'metal', 16, tint=.5); L.face([Vector((math.cos(TAU * i / n) * .1, math.sin(TAU * i / n) * .1, .872 + math.sin(TAU * i / n) * .08)) for i in range(n)], 'bulb', 1, 1); build('Bollard', L, 0, 32)
+# ================= Камень города-героя: цельная глыба со скошенным верхом, «Золотая Звезда», название накладными буквами =================
+# Ноль — земля в середине камня, −Y — к зрителю; плита под рядом (верх 0,09 м) строится в игре.
+# Размеры рассчитаны по углам камня на трёх фотографиях: перед 0,40 м, зад 0,52 м над цоколем, столбик 1,27 м в 0,35 м за камнем.
+LOW, HIGH, HALF = .56, .685, .5; SLOPE = (HIGH - LOW) / (2 * HALF); MID = (LOW + HIGH) / 2
+def slab8(a, c, z): return [Vector((x, y, z(y) if callable(z) else z)) for x, y in ((a, -a + c), (a, a - c), (a - c, a), (-a + c, a), (-a, a - c), (-a, -a + c), (-a + c, -a), (a - c, -a))]
+def relief(s, pts, h, mat, F, base=0, bevel=0, tint=1.0):
+    """Накладка на верх камня: многоугольник (против часовой, u вправо, v вверх по склону), толщина h."""
+    n = len(pts); c = [Vector(p) for p in pts]; E = [(c[(i + 1) % n] - c[i]).normalized() for i in range(n)]; N = [Vector((-e.y, e.x)) for e in E]; q = [c[i] + (N[i - 1] + N[i]) / max(.35, 1 + N[i - 1].dot(N[i])) * bevel for i in range(n)]
+    lo = [F(p.x, p.y, base) for p in c]; up = [F(p.x, p.y, base + h - bevel) for p in c]; top = [F(p.x, p.y, base + h) for p in q]
+    for i in range(n):
+        j = (i + 1) % n; s.face([lo[i], lo[j], up[j], up[i]], mat, 1, tint * .8)
+        if bevel: s.face([up[i], up[j], top[j], top[i]], mat, 1, tint * 1.25)
+    s.face(top, mat, 1, tint)
+H = Part(); H.stack([slab8(HALF - .03, .01, .06), slab8(HALF - .03, .01, .17)], 'black', .5)
+z = lambda y: MID + y * SLOPE; B0 = slab8(HALF, .012, .165); H.face(B0[::-1], 'grain', .2, .5)
+H.stack([B0, slab8(HALF, .012, lambda y: z(y) - .016), slab8(HALF - .016, .012, z)], 'grain', .22, .2); H.face(slab8(HALF - .016, .012, z), 'grain', .2)
+c, n = math.cos(math.atan(SLOPE)), math.sin(math.atan(SLOPE)); ON = lambda u, v, h: Vector((u, v * c - h * n, MID + v * n + h * c))
+SY, TY = -.19, 0                                          # середина звезды и низ колодки
+half = [(.024, -.03), (.034, -.008), (.095, -.008), (.105, 0), (.105, .018), (.09, .028), (.09, .1), (.105, .11), (.105, .122), (.094, .128)]
+relief(H, [(0, TY - .036)] + [(u, TY + v) for u, v in half] + [(-u, TY + v) for u, v in half[::-1]], .014, 'patina', ON, 0, .004, .9)
+relief(H, [(.088, TY + .016), (.088, TY + .114), (-.088, TY + .114), (-.088, TY + .016)], .006, 'patina', ON, .014, .001, 1.05)
+H.tube([ON(math.cos(a) * .014, TY - .052 + math.sin(a) * .014, .012) for a in [k * TAU / 12 for k in range(13)]], .0035, 'patina', 5, ends=False); H.tube([ON(0, TY - .045, .016), ON(0, TY - .008, .018)], .006, 'patina', 6)
+p = [(math.cos(math.pi / 2 + k * TAU / 10) * (.07 if k % 2 else .123), SY + math.sin(math.pi / 2 + k * TAU / 10) * (.07 if k % 2 else .123)) for k in range(10)]
+for i in range(10):
+    a, b = p[i], p[(i + 1) % 10]; H.face([ON(*a, 0), ON(*b, 0), ON(*b, .01), ON(*a, .01)], 'patina', 1, .8); H.face([ON(*a, .01), ON(*b, .01), ON(0, SY, .032)], 'patina', 1, 1.25 if i % 2 else .85)
+build('City', H, .1, 64)
+
+# Буквы собственного начертания по фотографии: тонкие, геометрические. Линии — середины штрихов, высота буквы 1.
+def bow(cx, cy, r, a, b, n=8): return [(cx + math.cos(math.radians(a + (b - a) * i / n)) * r, cy + math.sin(math.radians(a + (b - a) * i / n)) * r) for i in range(n + 1)]
+W = .076; TOP = 1 - W
+ABC = {'А': (.86, [[(.06, 0), (.43, .84), (.8, 0)], [(.2, .27), (.66, .27)]]), 'Л': (.84, [[(.06, 0), (.42, .84), (.78, 0)]]), 'М': (1.06, [[(.07, 0), (.2, .86), (.53, .2), (.86, .86), (.99, 0)]]), 'У': (.84, [[(.07, 1), (.44, .4)], [(.78, 1), (.2, 0)]]),
+       'К': (.78, [[(W, 0), (W, 1)], [(.7, 1), (.16, .42)], [(.32, .62), (.74, 0)]]), 'Д': (.94, [[(.22, .2), (.47, .84), (.72, .2)], [(.07, -.12), (.07, .12), (.87, .12), (.87, -.12)]]), 'О': (1.0, [bow(.5, .5, .41, 0, 360, 24)]), 'С': (.88, [bow(.5, .5, .41, 48, 312, 18)]),
+       'Р': (.64, [[(W, 0), (W, TOP), (.33, TOP), *bow(.33, .67, .24, 80, -80), (.33, .43), (W, .43)]]), 'В': (.68, [[(W, .52), (W, TOP), (.32, TOP), *bow(.32, .715, .195, 80, -80), (.32, .52), (W, .52)], [(W, .52), (W, W), (.36, W), *bow(.36, .305, .215, -80, 80), (.36, .52)]]),
+       'Б': (.68, [[(.58, TOP), (W, TOP), (W, W), (.36, W), *bow(.36, .325, .235, -80, 80), (.36, .56), (W, .56)]]), 'Ь': (.68, [[(W, 1), (W, W), (.36, W), *bow(.36, .325, .235, -80, 80), (.36, .56), (W, .56)]]), 'Я': (.68, [[(.59, 0), (.59, TOP), (.35, TOP), *bow(.35, .67, .24, 100, 260), (.35, .43), (.59, .43)], [(.36, .43), (.08, 0)]]),
+       'Е': (.62, [[(.58, TOP), (W, TOP), (W, W), (.58, W)], [(W, .5), (.53, .5)]]), 'Н': (.8, [[(W, 0), (W, 1)], [(.71, 0), (.71, 1)], [(W, .5), (.71, .5)]]), 'И': (.8, [[(W, 0), (W, 1)], [(.71, 0), (.71, 1)], [(W, .05), (.71, .95)]]), 'Й': (.8, [[(W, 0), (W, 1)], [(.71, 0), (.71, 1)], [(W, .05), (.71, .95)], [(.24, 1.26), (.33, 1.15), (.47, 1.15), (.56, 1.26)]]),
+       'Г': (.6, [[(W, 0), (W, TOP), (.56, TOP)]]), 'П': (.78, [[(W, 0), (W, TOP), (.69, TOP), (.69, 0)]]), 'Т': (.7, [[(.02, TOP), (.68, TOP)], [(.35, 0), (.35, TOP)]]), 'Ч': (.74, [[(W, 1), (W, .6), *bow(.27, .6, .18, 190, 260, 4), (.65, .42)], [(.65, 0), (.65, 1)]])}
+def stroke(s, pts, F, h, tint):
+    """Штрих постоянной ширины со скосом на изломах."""
+    P = [Vector(p) for p in pts]; loop = (P[0] - P[-1]).length < 1e-6; P = P[:-1] if loop else P; n = len(P); L, Q = [], []
+    for i in range(n):
+        d0 = (P[i] - P[i - 1]).normalized() if loop or i else None; d1 = (P[(i + 1) % n] - P[i]).normalized() if loop or i < n - 1 else None; d0 = d0 or d1; d1 = d1 or d0; a, b = Vector((-d0.y, d0.x)), Vector((-d1.y, d1.x)); m = (a + b).normalized(); k = min(2.1, 1 / max(.2, m.dot(a))) * W
+        L.append(P[i] + m * k); Q.append(P[i] - m * k)
+    for i in range(n if loop else n - 1):
+        j = (i + 1) % n; f = lambda p, t: F(p.x, p.y, t)
+        s.face([f(Q[i], h), f(Q[j], h), f(L[j], h), f(L[i], h)], 'patina', 1, tint); s.face([f(Q[i], 0), f(Q[j], 0), f(Q[j], h), f(Q[i], h)], 'patina', 1, tint * .8); s.face([f(L[j], 0), f(L[i], 0), f(L[i], h), f(L[j], h)], 'patina', 1, tint * .8)
+    if not loop:
+        for a, b in ((L[0], Q[0]), (Q[-1], L[-1])): s.face([F(a.x, a.y, 0), F(b.x, b.y, 0), F(b.x, b.y, h), F(a.x, a.y, h)], 'patina', 1, tint * .8)
+CITIES = ['ЛЕНИНГРАД', 'ВОЛГОГРАД', 'СЕВАСТОПОЛЬ', 'КЕРЧЬ', 'БРЕСТСКАЯ КРЕПОСТЬ', 'СМОЛЕНСК', 'МУРМАНСК', 'ТУЛА', 'НОВОРОССИЙСК', 'ОДЕССА', 'КИЕВ', 'МОСКВА']
+for i, name in enumerate(CITIES):
+    Q = Part(); SZ = .068; lines = name.split(' ')
+    for r, w in enumerate(lines):
+        wide = sum(ABC[l][0] for l in w); gap = min(.6 if len(w) < 6 else .42, (.88 / SZ - wide) / (len(w) - 1)); x = -(wide + gap * (len(w) - 1)) / 2; y = (.352 if len(lines) == 1 else .4 - r * .1) - SZ / 2 
+        for l in w:
+            for k, q in enumerate(ABC[l][1]): stroke(Q, [(x + a, b) for a, b in q], lambda u, v, h: ON(u * SZ, y + v * SZ, h), .026 - k * .0004, .85)
+            x += ABC[l][0] + gap
+    build(f'Name{i}', Q, None, 24, .35)
+
+# ================= Чёрный столбик-светильник за камнем: спереди косой срез, сверху круглая шапка =================
+L = Part(); n, r = 40, .105; cut = lambda z: -r + max(0, z - .67) / .47 * .095; hs = [.03] + [.67 + .47 * k / 15 for k in range(16)]
+def hoop(z, flat=True): return [Vector((math.cos(TAU * i / n) * r, max(math.sin(TAU * i / n) * r, cut(z) if flat else -r), z)) for i in range(n)]
+R = [hoop(z) for z in hs]
+for q, w in zip(R, R[1:]):
+    for i in range(n):
+        j = (i + 1) % n; f = [q[i], q[j], w[j], w[i]]; mid = sum(f, Vector()) / 4; face = mid.y < cut(mid.z) + .004 and mid.z > .67
+        if (f[0] - f[1]).length + (f[2] - f[3]).length > 1e-5: L.face(f, 'black', 1, 1.5 if face else .85, not face)
+cap = hoop(1.14, False); L.face(cap[::-1], 'bulb', 1, 1); L.lathe([(r, 1.14), (r, 1.2), (.099, 1.225), (.08, 1.247), (.045, 1.262), (.001, 1.267)], 'black', n); L.lathe([(.15, 0), (.15, .025), (.14, .032), (r, .034)], 'black', n, tint=.7); build('Bollard', L, 0, 32)
 
 # ================= Вечный огонь: плиты красного гранита и квадратная чаша с горелкой =================
 F = Part(); F.stack([sq(3.25, -.5), sq(3.25, .1)], 'red', 1); F.cap(sq(3.25, .1), 'red', .9, 1, hole=sq(2.45, .1)); F.stack([sq(2.45, .1), sq(2.45, .24), sq(2.42, .26)], 'red', 1); F.cap(sq(2.42, .26), 'red', .8, 1, hole=sq(1.18, .3))
@@ -406,7 +463,7 @@ for k in range(5):
     T = Matrix.Rotation(k * TAU / 5, 4, 'Z'); Q.tube([T @ Vector((x, 0, z)) for x, z in ((.44, .02), (.36, .06), (.24, .25), (.19, .45), (.24, .62), (.36, .76), (.42, .86))], .012, 'iron', 5)
 for r, z in ((.2, .42), (.255, .24), (.4, .84)): Q.tube([(math.cos(t * TAU / 20) * r, math.sin(t * TAU / 20) * r, z) for t in range(21)], .01, 'iron', 4)
 Q.lathe([(0, .6), (.2, .62), (.34, .76), (.42, .92), (.38, .92)], 'iron', 16); tuft(Q, 330, (0, 0, .92), .58, .36, 'leaf', .17, .06, green, R, .2); tuft(Q, 170, (0, 0, 1.0), .5, .36, 'flower', .1, .055, redc, R, .8); build('Vase', Q, 0, 24, .4)
-Q = Part(); R = random.Random(8); tuft(Q, 26, (0, 0, .02), .3, .2, 'leaf', .16, .05, green, R); tuft(Q, 34, (0, 0, .1), .3, .24, 'flower', .11, .06, redc, R, .8); build('Clump', Q, None, 8, .6)
+Q = Part(); R = random.Random(8); tuft(Q, 34, (0, 0, .02), .3, .19, 'leaf', .13, .04, green, R); tuft(Q, 62, (0, 0, .07), .27, .23, 'flower', .065, .03, redc, R, 1.1); build('Clump', Q, None, 8, .6)
 Q = Part(); R = random.Random(9); Q.stack([[Vector(v) for v in ((.6, -.4, -.1), (.6, .4, -.1), (-.6, .4, -.1), (-.6, -.4, -.1))], [Vector(v) for v in ((.6, -.4, .55), (.6, .4, .55), (-.6, .4, .55), (-.6, -.4, .55))]], 'stone', .5, .7)
 Q.cap([Vector(v) for v in ((.6, -.4, .55), (.6, .4, .55), (-.6, .4, .55), (-.6, -.4, .55))], 'stone', .5, 1, hole=[Vector(v) for v in ((.5, -.3, .5), (.5, .3, .5), (-.5, .3, .5), (-.5, -.3, .5))]); tuft(Q, 900, (0, 0, .42), .98, .55, 'leaf', .2, .022, lambda R: (R.uniform(.5, .95), R.uniform(.65, 1.05), R.uniform(.6, 1.1)), R, .5); build('Juniper', Q, 0, 24, .4)
 
@@ -415,7 +472,7 @@ if len(args) > 2:
     sc = bpy.context.scene
     for k, x, b in mats.values(): k.node_tree.links.new(x.outputs[2], b.inputs['Base Color'])
     at = {'Wreath': (10.5, -10.6, 0), 'City': (22, -20, -1), 'Bollard': (23.6, -20, -1), 'Flame': (-6, -23.4, -1), 'Lamp': (30, -10, -1), 'LampBulb': (30, -10, -1), 'LampFar': (34, -10, -1), 'Rail': (36, -10, -1), 'RailPost': (36, -10, -1), 'LampFarBulb': (34, -10, -1), 'Garland': (30, -10, -1), 'RingStar': (30, -10, -1), 'Vase': (26, -20, -1), 'Clump': (28, -20, -1), 'Juniper': (30, -20, -1)}
-    at.update(Exit=(22, -34, -1), Speakers=(30, -10, -1))
+    at.update(Exit=(22, -34, -1), Speakers=(30, -10, -1), Name4=(22, -20, -1), Bollard=(22, -19.3, -1))
     for n, p in at.items():
         if n in bpy.data.objects: bpy.data.objects[n].location = p
     if want('Wreath'): bpy.data.objects['Wreath'].rotation_euler = (0, 0, TAU / 8)
@@ -426,6 +483,6 @@ if len(args) > 2:
     w = sc.world = bpy.data.worlds.new('w'); w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.6, .75, 1, 1)
     l = bpy.data.objects.new('l', bpy.data.lights.new('l', 'SUN')); l.data.energy = 3.5; l.rotation_euler = (.8, .35, .3); sc.collection.objects.link(l)
     c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(c); sc.camera = c; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 12; sc.cycles.use_denoising = False; sc.render.resolution_x, sc.render.resolution_y = 900, 640
-    shots = (('m1', (30, -46, 1.4), (0, 0, 7), 30), ('m2', (4, -22, 3), (0, 0, 7.5), 34), ('m3', (6, -60, 30), (0, 0, 33), 90)) if want('Monument') else (('m4', (27, -29, .8), (27, -20, .2), 38), ('m5', (34, -17, 2), (30, -10, .6), 45), ('m6', (35, -20, 6), (30, -10, 8), 40), ('m7', (25, -47, 2.2), (22, -34, -1), 30), ('m8', (17, -23, 4), (22, -34, -1), 30), ('m9', (-9, -32, 2), (-6, -23.4, -1), 35))
+    shots = (('m1', (30, -46, 1.4), (0, 0, 7), 30), ('m2', (4, -22, 3), (0, 0, 7.5), 34), ('m3', (6, -60, 30), (0, 0, 33), 90)) if want('Monument') else (('m4', (22.5, -21.6, .75), (22, -19.8, -.35), 40), ('m5', (34, -17, 2), (30, -10, .6), 45), ('m6', (35, -20, 6), (30, -10, 8), 40), ('m7', (25, -47, 2.2), (22, -34, -1), 30), ('m8', (17, -23, 4), (22, -34, -1), 30), ('m9', (-9, -32, 2), (-6, -23.4, -1), 35))
     for n, p, t, f in shots:
         c.location = p; c.rotation_euler = (Vector(t) - Vector(p)).to_track_quat('-Z', 'Y').to_euler(); c.data.lens = f; sc.render.filepath = f'{args[2]}/{n}.png'; bpy.ops.render.render(write_still=True)

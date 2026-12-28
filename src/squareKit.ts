@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { hash } from './geom';
 import { flood, lampTouched } from './nightlight';
 import { granite, weathered } from './passportLook';
 
@@ -29,6 +30,18 @@ export function painted(name: string) {
 /** Основания фонарей площади: ночью предметы рядом с ними освещены. */
 export const lampSpots: [number, number][] = [];
 const glow = (x: number, z: number) => lampSpots.reduce((s, [a, b]) => { const d = Math.hypot(a - x, b - z); return d > 14 ? s : s + (0.62 * (1 - d / 14)) / (1 + (d * d) / 60); }, 0);
+/** Зернистый гранит без швов: 0,6 м на картинку. Цвет задаёт материал. */
+const grain = () => tiled(512, 512, (c) => {
+  c.fillStyle = '#cfcdc8'; c.fillRect(0, 0, 512, 512); const spot = (n: number, r: number, tone: (h: number) => string) => { for (let i = 0; i < n; i++) { const x = hash(i * 1.7 + r * 91) * 512, y = hash(i * 2.3 + r * 57) * 512, q = r * (0.5 + hash(i * 3.1 + r) * 0.9); c.fillStyle = tone(hash(i * 4.9 + r * 7)); for (const dx of [0, -512, 512]) for (const dy of [0, -512, 512]) if (x + dx > -9 && x + dx < 521 && y + dy > -9 && y + dy < 521) { c.beginPath(); c.ellipse(x + dx, y + dy, q, q * 0.7, x, 0, 7); c.fill(); } } };
+  spot(3000, 4, (h) => `rgba(${215 + h * 35},${208 + h * 34},${196 + h * 32},0.55)`); spot(8000, 1.9, (h) => (h < 0.62 ? `rgba(${70 + h * 60},${72 + h * 60},${76 + h * 60},0.5)` : `rgba(240,236,228,0.6)`)); spot(9000, 1.1, (h) => (h < 0.5 ? 'rgba(40,42,46,0.6)' : 'rgba(246,244,240,0.6)'));
+});
+/** Тёмный полированный камень с белыми прожилками, 3 м на картинку, стыки через 1,5 м. */
+export const veined = () => tiled(1024, 1024, (c) => {
+  c.fillStyle = '#54585e'; c.fillRect(0, 0, 1024, 1024); const d = c.getImageData(0, 0, 1024, 1024); for (let i = 0; i < d.data.length; i += 4) { const n = (hash(i * 0.37) - 0.5) * 34; for (let k = 0; k < 3; k++) d.data[i + k] += n; } c.putImageData(d, 0, 0); c.lineCap = 'round';
+  for (let i = 0; i < 60; i++) { let x = hash(i * 7.7) * 1024, y = hash(i * 3.9) * 1024, a = -0.9 + (hash(i * 5.3) - 0.5) * 0.7; const thick = 0.8 + hash(i * 9.1) ** 4 * 9; for (let k = 0; k < 14; k++) { const u = x + Math.cos(a) * 15, v = y + Math.sin(a) * 15; a += (hash(i * 31 + k) - 0.5) * 0.7; c.strokeStyle = `rgba(214,216,220,${0.18 + hash(i * 17 + k * 3) * 0.45})`; c.lineWidth = thick * (0.4 + hash(i * 13 + k)); for (const dx of [0, -1024, 1024]) for (const dy of [0, -1024, 1024]) { c.beginPath(); c.moveTo(x + dx, y + dy); c.lineTo(u + dx, v + dy); c.stroke(); } x = u; y = v; } }
+  c.fillStyle = 'rgba(20,22,25,0.8)'; for (const x of [0, 512]) c.fillRect(x, 0, 2.5, 1024);
+});
+function tiled(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) { const el = document.createElement('canvas'); el.width = w; el.height = h; draw(el.getContext('2d', { willReadFrequently: true })!); const t = new THREE.CanvasTexture(el); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 let mats: Record<string, THREE.MeshStandardMaterial> | null = null;
 /** Материалы площади — общие для всех предметов. */
 export function look() {
@@ -41,9 +54,10 @@ export function look() {
     black: std({ color: 0x2b2f33, roughness: 0.22, metalness: 0.1 }), red: std({ map: slabs, color: 0xa1503f, roughness: 0.35 }), stone: std({ map: slabs, color: 0xa3a5a2, roughness: 0.6 }), bronze,
     gold: std({ color: 0xd9a93a, side: THREE.DoubleSide, roughness: 0.28, metalness: 0.75, emissive: 0x6b4a10, emissiveIntensity: 0.25 }), silver: std({ color: 0xd4d5d2, side: THREE.DoubleSide, roughness: 0.28, metalness: 0.8 }), ruby: std({ color: 0xb5162a, side: THREE.DoubleSide, roughness: 0.22, emissive: 0x9c0a18, emissiveIntensity: 0.3 }),
     cast: std({ color: TONE.cast, side: THREE.DoubleSide, roughness: 0.6 }), pole: std({ color: TONE.pole, roughness: 0.5, metalness: 0.2 }), rim: std({ color: TONE.rim, roughness: 0.6 }), metal: std({ color: 0x3d4447, roughness: 0.45, metalness: 0.4 }), iron: std({ color: 0x1d1f20, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.4 }),
+    grain: std({ map: grain(), color: 0xa9a79f, roughness: 0.55 }), patina: std({ color: 0x5b6d67, side: THREE.DoubleSide, roughness: 0.45, metalness: 0.45 }),
     leaf: std({ color: 0x55803a, side: THREE.DoubleSide, roughness: 0.85 }), flower: std({ color: 0xffffff, side: THREE.DoubleSide, roughness: 0.7 }), star: std({ color: 0xffffff, side: THREE.DoubleSide, roughness: 0.5, emissive: 0xe0141c, emissiveIntensity: 0 }), bulb: std({ color: 0xffe2b4, emissive: 0xffc98a, emissiveIntensity: 0.9 }),
   };
-  for (const k of ['black', 'red', 'stone', 'cast', 'pole', 'rim', 'metal', 'iron', 'leaf', 'flower']) lampTouched(mats[k]); return mats;
+  for (const k of ['black', 'red', 'stone', 'grain', 'patina', 'cast', 'pole', 'rim', 'metal', 'iron', 'leaf', 'flower']) lampTouched(mats[k]); return mats;
 }
 /** Расставляет предмет экземплярами. level — матрицы уже на своей высоте, иначе предмет поднимет рельеф. */
 export function scatter(scene: THREE.Scene, name: string, at: THREE.Matrix4[], { level = false, shadow = true, petals }: { level?: boolean; shadow?: boolean; petals?: number } = {}) {
@@ -56,6 +70,11 @@ export function scatter(scene: THREE.Scene, name: string, at: THREE.Matrix4[], {
     const o = new THREE.InstancedMesh(own, look()[name === 'RingStar' && mat === 'flower' ? 'star' : mat], at.length), c = new THREE.Color(petals ?? 0xc81a18); at.forEach((m, i) => { o.setMatrixAt(i, m); if (mat === 'flower') o.setColorAt(i, c); });
     o.castShadow = shadow && mat !== 'bulb'; o.receiveShadow = true; o.userData.level = level; o.computeBoundingSphere(); scene.add(o);
   }
+}
+/** Разные предметы одного материала — одной сеткой; матрицы уже на своей высоте. */
+export function joined(scene: THREE.Scene, mat: string, items: [string, THREE.Matrix4][], light = 0.4) {
+  const g = mergeGeometries(items.flatMap(([name, m]) => piece(name).filter((p) => p.mat === mat).map((p) => p.geo.clone().applyMatrix4(m)))); g.setAttribute('lampGlow', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(light), 1));
+  const o = new THREE.Mesh(g, look()[mat]); o.castShadow = o.receiveShadow = true; o.userData.level = true; scene.add(o); return o;
 }
 /** Подробная модель вместо лёгкой у n ближайших к глазу экземпляров. Возвращает обновление на каждый кадр. */
 export function detailNear(far: THREE.InstancedMesh, fine: THREE.BufferGeometry, n = 8) {

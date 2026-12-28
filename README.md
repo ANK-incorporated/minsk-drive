@@ -21,6 +21,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `docs/kvartal-27.jpg` — фото (слева) и модель (справа) домов 29, 26 и 24; внизу — та же улица днём и ночью. Фото: Чаховіч Уладзіслаў и Anna Chervonets, Wikimedia Commons, CC BY-SA 3.0.
 - `docs/oktyabrskaya.jpg` — фото (слева) и модель (справа): Дворец культуры профсоюзов (два ракурса), дома 22 и 23. Фото: Vlad Podvorny и Anna Chervonets, Wikimedia Commons, CC BY-SA 3.0.
 - `docs/ploshchad-pobedy.jpg` — фото (слева) и модель (справа): площадь Победы днём и ночью. Фото: Julian Nyča (CC BY-SA 4.0), Дмитрий Ванькевич (CC BY-SA 3.0), Ritzo ten Cate (CC BY-SA 2.0), Wikimedia Commons.
+- `docs/goroda-geroi.jpg` — фото (слева) и модель (справа): камни городов-героев на площади Победы. Фото: EugeneZelenko, Wikimedia Commons, CC BY-SA 4.0. Буквы на камнях начерчены в `tools/blender/make-square.py`, чужой шрифт не используется.
 - `docs/tsirk.jpg` — фото (слева) и модель (справа): цирк. Фото: Vlad Podvorny (CC BY-SA 3.0) и Unomano (CC BY-SA 4.0), Wikimedia Commons.
 - `docs/ansambl.jpg` — фото (слева) и модель (справа): дома 33, 34, 35 и колоннада у площади Победы. Фото: Cherryyyxxx (CC BY-SA 4.0), Дмитрий Ванькевич (CC BY-SA 3.0), Homoatrox (CC BY-SA 3.0), Wikimedia Commons.
 - `docs/svisloch.jpg` — фото (слева) и модель (справа): Свислочь, мост проспекта и набережная. Фото: Антон Субоч и Homoatrox (CC BY-SA 3.0), Wikimedia Commons.

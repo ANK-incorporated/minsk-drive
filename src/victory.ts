@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { Mesher, hash, inRing, offsetRing } from './geom';
-import { dark } from './nightlight';
-import { lampSpots, loadSquare, look, scatter } from './squareKit';
+import { dark, lampTouched } from './nightlight';
+import { joined, lampSpots, loadSquare, look, scatter, veined } from './squareKit';
 import type { Plant } from './street';
 import { groundAt } from './terrain';
+import * as tex from './textures';
 import type { Building, CityMap, V2 } from './types';
 
 // Площадь Победы. План островка снят со спутникового снимка (12 см на точку), вид предметов — с панорам и фотографий.
@@ -49,24 +50,32 @@ function clip(r: V2[], planes: [number, number, number][]) {
 const LAWNS: [number, number, number][][] = [
   [[0, 1, -20.4], [-1, 0, -2.4]], [[-1, 1, -27.6], [0, 1, -3.4], [-1, 0, -2.4]], [[-1, 0, -19.4], [0, 1, -3.4]], // дуга за обелиском, разрезанная проходами
   [[0, -1, -2.7], [0, 1, 20.3], [-1, -0.4, -20.4], [-1, 0, -16.1]], // цветник с косыми рядами
-  [[0, -1, -20.3], [0, 1, 38.3], [-1, 0, -15]], // ели за гранитной стенкой
+  [[0, -1, -20.3], [0, 1, 38.3], [-1, 0, -15.7], [1, 0, 18.4]], // полоса между камнями и гранитной стенкой
   [[0, -1, -42.8], [0, 1, 67.5], [-1, 0, -14.6]], // газон вокруг выхода метро
 ];
 /** Края островка внутрь на d. */
 const inset = (d: number) => { const a = offsetRing(shore, d), b = offsetRing(shore, -d), far = (r: V2[]) => r.reduce((s, p) => s + Math.hypot(p[0], p[1] - 23), 0); return far(a) < far(b) ? a : b; };
 const lawns = (gap: number) => { const r = inset(gap); return [-1, 1].flatMap((k) => LAWNS.map((l) => clip(r, l.map(([a, b, c]) => [a * k, b, c + a * k * AXIS] as [number, number, number])))).filter((q) => q.length > 2); };
+// Ряды камней и приподнятая клумба с елями стоят на 0,22 м юго-восточнее оси обелиска; всё снято со снимка. x — наружу от MID.
+const MID = 0.62, ROW = (k: number) => Array.from({ length: 6 }, (_, i) => 23.3 - k * 0.15 + i * 2.3), WALL = { high: 0.34, wide: 0.32 };
+/** Клумба с елями, края стенки снаружи: четыре угла, счёт от ближнего к обелиску внутреннего. От стенки до кромки дороги не меньше метра: бордюр и щебень. */
+const terrace = (k: number, d = 0): V2[] => {
+  const r = inset(1), edge = (z: number) => r.reduce((b, p, i) => { const q = r[(i + 1) % r.length]; return p[1] > z !== q[1] > z && Math.sign(p[0]) === k ? Math.abs(p[0] + ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]) - MID) : b; }, 99), out = k < 0 ? 22.9 : 23.5, z0 = 20.3 - k * 0.2, z1 = z0 + 17.5;
+  return [[18.05 + d, z0 + d], [Math.min(out, edge(z0)) - d, z0 + d], [Math.min(out, edge(z1)) - d, z1 - d], [18.05 + d, z1 - d]].map(([x, z]): V2 => [MID + k * x, z]);
+};
+const turf = new THREE.Color('#93bd62');
 /** Слои земли: гранитные плиты со всем рисунком одной картинкой, поверх — трава. */
 export function islandGround(island: V2[]) {
-  const plaza = new Mesher(), grass = new Mesher(), white = new THREE.Color('#ffffff'), turf = new THREE.Color('#a4c565');
-  plaza.flat(island, [], 0, white); for (const l of lawns(0.55)) grass.flat(l.map((p) => world(...p)), [], 0, turf); return { plaza, grass, map: paving() };
+  const plaza = new Mesher(), grass = new Mesher(), white = new THREE.Color('#ffffff');
+  plaza.flat(island, [], 0, white); for (const l of lawns(0.8)) grass.flat(l.map((p) => world(...p)), [], 0, turf); return { plaza, grass, map: paving() };
 }
 /** Швы между плитами 1,2 × 0,6 м и зерно гранита: вблизи картинки на весь островок не хватает. */
 export function slabDetail(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile = (s) => { s.uniforms.uDark = dark; s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.72, 0.42) * uDark * 0.17;').replace('#include <common>', '#include <common>\nuniform float uDark; float gr(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }').replace('#include <map_fragment>', `#include <map_fragment>
     { vec2 q = vec2(vMapUv.x * 56.0, vMapUv.y * 106.0); float row = floor(q.y / 0.6), w = max(fwidth(q.x), fwidth(q.y)), pink = step(79.5, q.y) * step(abs(q.x - 27.4), 13.0);
       vec2 e = vec2(mod(q.x + mod(row, 2.0) * 0.6, 1.2), q.y - row * 0.6); vec2 d = min(e, vec2(1.2, 0.6) - e);
-      float joint = 1.0 - smoothstep(0.006, 0.006 + max(w, 0.006), min(d.x, d.y)), near = clamp(1.0 - w * 9.0, 0.0, 1.0);
-      diffuseColor.rgb *= 1.0 - joint * near * (1.0 - pink) * 0.38; float g = gr(floor(q * 90.0)) - 0.5, g2 = gr(floor(q * 31.0) + 7.0) - 0.5; diffuseColor.rgb *= 1.0 + (g * 0.26 + g2 * 0.12) * clamp(1.0 - w * 60.0, 0.0, 1.0); }`); };
+      float grit = 1.0 - smoothstep(0.1, 0.16, diffuseColor.r), joint = (1.0 - smoothstep(0.006, 0.006 + max(w, 0.006), min(d.x, d.y))) * (1.0 - grit), near = clamp(1.0 - w * 9.0, 0.0, 1.0);
+      diffuseColor.rgb *= 1.0 - joint * near * (1.0 - pink) * 0.38; float g = gr(floor(q * 90.0)) - 0.5, g2 = gr(floor(q * 31.0) + 7.0) - 0.5; diffuseColor.rgb *= 1.0 + mix(g * 0.26 + g2 * 0.12, g * 0.5 + g2 * 1.3, grit) * clamp(1.0 - w * 60.0, 0.0, 1.0); }`); };
   m.customProgramCacheKey = () => 'square-slabs';
 }
 /** Плиты островка. Картинка накрывает прямоугольник местных осей X0…X1 на Z0…Z1. */
@@ -82,6 +91,9 @@ function paving() {
   // Юго-западный край: прямоугольники розового гранита в серой сетке и узкая розовая полоса вдоль площади
   for (let i = -5; i < 6; i++) for (let j = 0; j < 7; j++) { const x = AXIS + i * 2.6 + 0.15, z = 50.5 + j * 3.6; if (Math.abs(x + 1 - AXIS) > 12 || (Math.abs(i + 0.4) > 3.4 && j < 1)) continue; for (let a = 0; a < 2; a++) for (let b = 0; b < 5; b++) slab(x + a * 1.05, z + b * 0.6, 1.05, 0.6, [168, 124, 110], i * 31 + j * 17 + a * 3 + b); }
   for (const x of [-12.2, 12.2]) for (let z = 41; z < 74; z += 1.2) slab(AXIS + x, z, 0.5, 1.2, [170, 122, 106], z * 3.3 + x);
+  // Щебень между бордюром и клумбами
+  c.save(); c.beginPath(); for (const p of shore) c.lineTo(...p); c.closePath(); c.clip(); c.beginPath(); for (const k of [-1, 1]) for (const [z, l] of [[2.7, 35.6], [42.8, 24.7]]) c.rect(k < 0 ? X0 : AXIS + 14.6, z, AXIS - 14.6 - X0, l); c.clip(); c.fillStyle = c.strokeStyle = '#4b4a47'; c.lineWidth = 1.7; c.beginPath(); for (const p of shore) c.lineTo(...p); c.closePath(); c.stroke();
+  for (const k of [-1, 1]) { const q = terrace(k); c.fillRect(Math.min(q[1][0], q[1][0] + k * 5), q[0][1], 5, q[2][1] - q[0][1]); } c.restore();
   // Каменная кромка газонов и следы времени
   c.lineWidth = 0.44; c.strokeStyle = '#8d8e88'; for (const l of lawns(0.3)) { c.beginPath(); for (const p of l) c.lineTo(...p); c.closePath(); c.stroke(); }
   for (let i = 0; i < 260; i++) { const x = X0 + hash(i) * (X1 - X0), z = Z0 + hash(i + 500) * (Z1 - Z0), r = 0.8 + hash(i + 900) * 3.4, g = c.createRadialGradient(x, z, 0, x, z, r); g.addColorStop(0, hash(i + 70) < 0.6 ? 'rgba(60,62,58,0.09)' : 'rgba(235,235,225,0.1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x - r, z - r, r * 2, r * 2); }
@@ -114,7 +126,7 @@ export const surveyed = (x: number, z: number) => x > 338 && x < 492 && z > -350
 export const squareVases = (wet: (x: number, z: number) => boolean) => VASES.map((p) => clear(p, wet, 1));
 
 /** Ели в ряд за гранитной стенкой: по пять с каждой стороны. */
-export const victoryPlants = (): Plant[] => [-1, 1].flatMap((k) => [23.6, 26.5, 29.4, 32.3, 35.2].map((z, i): Plant => ({ p: world(AXIS + k * 19.8, z), kind: 'spruce', scale: 0.42 + hash(i * 3.7 + k) * 0.06 })));
+export const victoryPlants = (): Plant[] => [-1, 1].flatMap((k) => ROW(k).map((z, i): Plant => { const p = world(MID + k * (20 - k * 0.2), z), h = hash(p[0] * 1.9 + p[1] * 5.3); return { p, kind: 'spruce', blue: true, stout: 1.2, scale: ((k < 0 ? 0.33 : 0.3) + hash(i * 3.7 + k) * 0.03) / (0.78 + h * 0.36) }; }));
 /** Саженцы в клумбах вдоль дома 37 на улице Киселёва. */
 export const streetSaplings = (wet: (x: number, z: number) => boolean): Plant[] => ([[383.3, -373.1], [377.8, -390.4], [397.5, -369], [409.5, -355.3]] as V2[]).map((p) => ({ p: clear(p, wet, 1.6), kind: 'sapling', bed: Math.atan2(0.768, -0.64) }));
 /** Выход метро на островке: 5,9 на 3,7 м в каждую сторону от середины, срезанные углы — к дороге. */
@@ -123,14 +135,12 @@ const exitRing = (k: number, pad = 0, cut = 0): V2[] => { const { x, z, a, b, c 
 /** Проёмы в земле под выходами. */
 export const exitHoles = () => [-1, 1].map((k) => exitRing(k, -0.2));
 export const inExit = (x: number, z: number, pad: number) => [-1, 1].some((k) => inRing(x, z, exitRing(k, pad, -pad)));
-/** Гранитная стенка вокруг елей: вдоль дороги и с торцов. Линии по середине верха. */
-const curbs = (k: number): V2[] => { const x = (z: number) => { const r = inset(1.5); let best = k * 20; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; if (p[1] > z !== q[1] > z && Math.sign(p[0]) === k) best = p[0] + ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]); }); return best; }; return [[AXIS + k * 15.3, 20.7], [x(20.7), 20.7], [x(29), 29], [x(37.9), 37.9], [AXIS + k * 15.3, 37.9]]; };
 const box = (x0: number, x1: number, z0: number, z1: number): V2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => world(x, z));
 /** Во что упирается машина. */
 export function victoryWalls(): V2[][] {
   const out: V2[][] = [Array.from({ length: 16 }, (_, k) => { const i = k >> 1, a = (i * Math.PI) / 4, R = i % 2 ? 17.2 : 15, w = i % 2 ? 2.3 : 6, s = k % 2 ? 1 : -1; return world(Math.cos(a) * R - Math.sin(a) * w * s, Math.sin(a) * R + Math.cos(a) * w * s); }), box(-3.3, 3.3, 20, 26.6)];
   out.push(cafe(-0.1).outline);
-  for (const k of [-1, 1]) { const c = curbs(k), z = [22.4, 37.8], x = AXIS + k * 14.2; out.push(c.map((p) => world(...p)), exitRing(k), box(x - 0.9, x + 0.9, z[0], z[1])); }
+  for (const k of [-1, 1]) { const x = MID + k * 14.97, z = ROW(k); out.push(terrace(k).map((p) => world(...p)), exitRing(k), box(x - 0.75, x + 0.75, z[0] - 1.1, z[5] + 1.1)); }
   return out;
 }
 /** Добавляет препятствия: нормаль [dz, −dx] каждого ребра должна смотреть наружу. */
@@ -204,9 +214,10 @@ export function buildVictory(scene: THREE.Scene, wet: (x: number, z: number) => 
   scatter(scene, 'Monument', [put(0, 0, 0, base)], { level: true });
   scatter(scene, 'Wreath', [0, 1, 2, 3].map((i) => { const a = Math.PI / 4 + (i * Math.PI) / 2; return put(Math.sin(a) * 14.95, Math.cos(a) * 14.95, a, base); }), { level: true });
   scatter(scene, 'Flame', [put(0.2, 23.3)]); scatter(scene, 'Exit', [-1, 1].map((k) => tilted(AXIS + k * EXIT.x, EXIT.z, k)), { level: true });
-  // Камни двенадцати городов-героев лицом к площади, между ними низкие светильники
-  const stones = [-1, 1].flatMap((k) => Array.from({ length: 6 }, (_, i) => put(AXIS + k * 14.3, 23.4 + i * 2.75, (-k * Math.PI) / 2))); scatter(scene, 'City', stones);
-  scatter(scene, 'Bollard', [-1, 1].flatMap((k) => Array.from({ length: 5 }, (_, i) => put(AXIS + k * 14.75, 24.78 + i * 2.75, (-k * Math.PI) / 2))));
+  // Камни двенадцати городов-героев лицом к площади: порядок названий — от обелиска, за каждым чёрный светильник
+  const at = (k: number, x: number, z: number, y = 0) => put(MID + k * x, z, (-k * Math.PI) / 2, y), rows = [-1, 1].flatMap((k) => ROW(k).map((z) => [k, z])), stones = rows.map(([k, z]) => at(k, 15.2, z));
+  scatter(scene, 'City', stones); scatter(scene, 'Bollard', rows.map(([k, z]) => at(k, 16.05, z)));
+  joined(scene, 'patina', rows.map(([k, z], i) => [`Name${i}`, at(k, 15.2, z, groundAt(...world(MID + k * 15.2, z)))]));
   // Стланик в ящиках: у проходов и вдоль газона за выходом
   const pots = [-1, 1].flatMap((k) => [[k * 20.6, -5.2, 1], [k * 18.7, -12, 0.6], [k * 4.2, -21.95, 0], [k * 6.6, -21.75, 0], [k * 15.4, 58.2, 1.5], [k * 15.4, 60.8, 1.6], [k * 15.4, 63.4, 1.5]] as [number, number, number][]).map(([x, z, a], i) => put(AXIS + x, z, a, 0, 0.85 + hash(i) * 0.25)); scatter(scene, 'Juniper', pots);
   // Цветы: косые ряды, лента вдоль бордюра у выходов и на задней дуге
@@ -219,11 +230,26 @@ export function buildVictory(scene: THREE.Scene, wet: (x: number, z: number) => 
     for (let t = 0.2; t < l; t += 0.38) for (let w = 0; w < 3; w++) { const x = p[0] + ((q[0] - p[0]) * t) / l + n[0] * s * w * 0.36, z = p[1] + ((q[1] - p[1]) * t) / l + n[1] * s * w * 0.36, side = Math.abs(x - AXIS); if (z > 43.4 && side > 15.4) clump(red[x < 0 ? 2 : 3], x, z); else if (z < -4.2 && side > 3 && w < 2) clump(yellow, x, z); } });
   for (const l of red) scatter(scene, 'Clump', l, { shadow: false }); scatter(scene, 'Clump', yellow, { shadow: false, petals: 0xe6b422 });
   for (const m of [...stones, ...pots]) note('monument', m.elements[12], m.elements[14]);
-  // Стенка вокруг елей: полированный гранит, верх светлее
-  const wall = new Mesher(), dark = new THREE.Color('#3a3f42'), pale = new THREE.Color('#8e9392');
-  for (const k of [-1, 1]) { const c = curbs(k); c.forEach((p, i) => { const q = c[i + 1]; if (!q) return; const l = Math.hypot(q[0] - p[0], q[1] - p[1]), d: V2 = [((q[0] - p[0]) / l) * 0.24, ((q[1] - p[1]) / l) * 0.24], e = (v: V2, s: number, t: number): V2 => world(v[0] + d[0] * t - d[1] * s, v[1] + d[1] * t + d[0] * s), a = e(p, 1, -1), b = e(q, 1, 1), f = e(p, -1, -1), g = e(q, -1, 1);
-    const side = (u: V2, v: V2) => { for (const [m, n] of [[u, v], [v, u]]) wall.wall(m, n, -0.3, m, n, 0.46, dark, [0, l / 3], [0, 0.25]); }; side(a, b); side(f, g); side(a, f); side(b, g); wall.flat([a, b, g, f], [], 0.46, pale); }); }
-  const w = new THREE.Mesh(wall.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.1 })); w.castShadow = w.receiveShadow = true; scene.add(w);
+  // Плиты под камнями и стенка клумбы: брус от p до q, ширина откладывается вправо по ходу; развёртка в метрах / size
+  // Низ — у самой земли: плиты площади не пишут глубину, и всё, что ниже них на 10 см, было бы видно
+  const bar = (m: Mesher, p: V2, q: V2, wide: number, y0: number, y1: number, color: THREE.Color, size: number) => {
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]), n: V2 = [(-(q[1] - p[1]) / l) * wide, ((q[0] - p[0]) / l) * wide], r = [p, q, [q[0] + n[0], q[1] + n[1]], [p[0] + n[0], p[1] + n[1]]].map((v) => world(v[0], v[1])), c = r.reduce((s, v) => [s[0] + v[0] / 4, s[1] + v[1] / 4], [0, 0]), u0 = hash(p[0] + p[1] * 3.3) * 2, high = (y1 - y0) / size;
+    r.forEach((a, i) => { let b = r[(i + 1) % 4], e = a; const out = (b[1] - a[1]) * (a[0] - c[0]) - (b[0] - a[0]) * (a[1] - c[1]); if (out < 0) [e, b] = [b, e]; const w = Math.hypot(b[0] - e[0], b[1] - e[1]) / size; m.wall(e, b, y0, e, b, y1, color, [u0, u0 + w], [i * 0.23, i * 0.23 + high]); });
+    const P = r.map((v): [number, number, number] => [v[0], y1, v[1]]), U: V2[] = [[u0, 0.5], [u0 + l / size, 0.5], [u0 + l / size, 0.5 + wide / size], [u0, 0.5 + wide / size]], turn = (r[1][0] - r[0][0]) * (r[2][1] - r[0][1]) - (r[1][1] - r[0][1]) * (r[2][0] - r[0][0]) < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    for (const t of [0, 3]) { const [i, j, k] = turn.slice(t, t + 3); m.tri(P[i], P[j], P[k], [0, 1, 0], color, [U[i], U[j], U[k]]); }
+  };
+  const lit = (m: Mesher, mat: THREE.Material) => { const g = m.geometry(); g.setAttribute('lampGlow', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(0.35), 1)); const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; scene.add(o); };
+  const slab = new Mesher(), wall = new Mesher(), dim = new THREE.Color(0.47, 0.5, 0.55), white = new THREE.Color('#ffffff');
+  for (const k of [-1, 1]) {
+    const z = ROW(k), cuts = [z[0] - 1.1, ...z.flatMap((v) => [v - 0.52, v + 0.52]), z[5] + 1.1]; for (let i = 0; i + 1 < cuts.length; i++) bar(slab, [MID + k * 14.97 + 0.75, cuts[i] + 0.003], [MID + k * 14.97 + 0.75, cuts[i + 1] - 0.003], 1.5, -0.01, 0.09 - (i % 2) * 0.0015, dim, 0.6);
+    const [a, b, c, d] = terrace(k), w = WALL.wide, y = WALL.high, side = k * w; // сначала длинные стороны, потом торцы между ними
+    bar(wall, k > 0 ? [a[0] + w, a[1]] : a, k > 0 ? [d[0] + w, d[1]] : d, w, -0.03, y, white, 3); bar(wall, k > 0 ? b : [b[0] + w, b[1]], k > 0 ? c : [c[0] + w, c[1]], w, -0.03, y, white, 3);
+    for (const [p, q, t] of [[a, b, 0], [d, c, -w]] as [V2, V2, number][]) { const u: V2 = [p[0] + side, p[1] + t], v: V2 = [q[0] - side, q[1] + t]; bar(wall, k > 0 ? u : v, k > 0 ? v : u, w, -0.03, y, white, 3); }
+  }
+  // Трава клумбы вровень с верхом стенки — отдельной сеткой: слои земли не пишут глубину, сквозь них просвечивала бы стенка
+  const top = new Mesher(); for (const k of [-1, 1]) top.flat(terrace(k, WALL.wide - 0.02).map((p) => world(...p)), [], WALL.high - 0.02, turf);
+  const lawn = new THREE.Mesh(top.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, ...tex.pbr('grass', 0.3), roughness: 1 })); lawn.material.color.setScalar(1.5); lawn.receiveShadow = true; scene.add(lawn);
+  lit(slab, look().grain); const vein = new THREE.MeshStandardMaterial({ vertexColors: true, map: veined(), roughness: 0.32 }); lampTouched(vein); lit(wall, vein);
 
   // Пламя: несколько языков с прозрачностью к краям
   const el = document.createElement('canvas'); el.width = 64; el.height = 128; const c = el.getContext('2d')!;
