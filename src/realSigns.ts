@@ -4,6 +4,7 @@ import { arrow, ringArrow } from './roadMarks';
 import { atKozlova } from './junctionMarks';
 import { KT, locate, placeAt } from './roadModel';
 import { REAL_POLES } from './realSignals';
+import { axisPoint } from './streetMarks';
 import { aheadRightSign, mainRoadSign, walker } from './textures';
 import type { V2 } from './types';
 
@@ -37,6 +38,8 @@ const IN = 49, OUT = 229; // проспект: к площади и от пло�
 const pl = (k: Kind, y: number, out = 0): Plate => ({ k, y, out });
 /** Фонари справа за перекрёстком с Козлова: по теням на снимке и двум панорамам, точность 1–2 м. */
 const KOZLOVA = [placeAt('prospekt-kozlova-sv', 4, 'right', 1.65).p, placeAt('prospekt-kozlova-sv', 38.6, 'right', 1.55).p, placeAt('prospekt-kozlova-sv', 67.5, 'right', 1.75).p];
+/** Точка на Захарова: s от площади, o вправо от осевой. */
+const ZA = (s: number, o: number) => axisPoint('zaharova', s, o);
 /** Все столбы со знаками. Порядок щитков — сверху вниз: табличка относится к знаку над ней. */
 export const POSTS: Post[] = [
   // Перекрёсток с Козлова и Машерова. Въезд с Машерова (курс 128): столб справа, столб на площадке трамвая, островок у перехода
@@ -67,6 +70,16 @@ export const POSTS: Post[] = [
   // Проспект за перекрёстком с Козлова: полоса для маршрутных ТС и остановка «Козлова»
   { p: KOZLOVA[0], faces: [{ to: 31, plates: [pl('busLane', 3.1)] }], src: 'x+0622_z-0516 h038_plus2, 2026' },
   { p: KOZLOVA[1], faces: [{ to: 31, plates: [pl('stop', 5.35), pl('arrows', 4.6), pl('bus', 3.6)] }], src: 'x+0622_z-0516 h038_plus2, 2026' },
+  // Захарова у Войскового переулка: два приподнятых перехода без светофоров. Точность мест 1–2 м
+  { p: ZA(189, 7.6), faces: [{ to: 141, plates: [pl('bump', 4.2), pl('v40', 3.4)] }], src: 'x+0580_z-0108 h148_plus3, 2026' },
+  { p: ZA(199, 11), own: true, faces: [{ to: 231, plates: [pl('noEntry', 2.4)] }], src: 'x+0580_z-0108 h148_plus3, 2026' }, // въезд во двор
+  { p: ZA(231.7, 8.7), own: true, faces: [{ to: 141, plates: [pl('main', 2.85)] }], src: 'x+0621_z-0062 h141_plus1, 2026' },
+  { p: ZA(248.7, 8.4), own: true, faces: [{ to: 141, plates: [pl('crossYellow', 2.8)] }, { to: 321, plates: [pl('crossYellowLeft', 2.8)] }], src: 'x+0621_z-0062 h152_plus3, x+0644_z-0034 h302_plus2, 2026' },
+  { p: ZA(264.5, 8.4), own: true, faces: [{ to: 141, plates: [pl('crossYellow', 3.3)] }, { to: 321, plates: [pl('crossYellowLeft', 3.3)] }, { to: 231, plates: [pl('stop', 4.5)] }], src: 'x+0644_z-0034 h141, x+0664_z-0009 h316_plus3, 2026' },
+  { p: ZA(275.5, 7.6), faces: [{ to: 141, plates: [pl('stop', 4.2)] }], src: 'x+0644_z-0034 h160_plus2, 2026' },
+  { p: ZA(269.5, -8.5), own: true, faces: [{ to: 321, plates: [pl('main', 4), pl('crossYellow', 2.9)] }, { to: 141, plates: [pl('crossYellowLeft', 2.9)] }], src: 'x+0664_z-0009 h334_plus3, 2026' },
+  { p: ZA(250, -8.5), own: true, faces: [{ to: 321, plates: [pl('crossYellow', 2.9)] }, { to: 141, plates: [pl('crossYellowLeft', 2.9)] }], src: 'x+0664_z-0009 h334_plus3, x+0621_z-0062 h134_plus3, 2026' },
+  { p: ZA(242, -7.8), faces: [{ to: 321, plates: [pl('stop', 4.1), pl('arrows', 3.33)] }], src: 'x+0644_z-0034 h321_plus1, 2026' },
   // У западного конца моста: начало и конец пешеходно-велосипедной дорожки
   { p: [112.3, -40.6], own: true, faces: [{ to: OUT, plates: [pl('footRev', 2.6)] }, { to: IN, plates: [pl('footEndRev', 2.6)] }] }, // красную черту на обороте с места не разобрать
   { p: [129.2, -16.9], own: true, faces: [{ to: IN, plates: [pl('footEnd', 2.6)] }, { to: OUT, plates: [pl('foot', 2.6)] }] },
@@ -124,6 +137,7 @@ export function signsKnown(k: string, x: number, z: number) {
   const s = (x - 144) * 0.7573 - (z + 48.9) * 0.6531, o = (x - 144) * 0.6531 + (z + 48.9) * 0.7573; // вдоль проспекта от моста и вправо
   if (s > -116 && s < 275 && Math.abs(o) < 22) return true;
   const at = locate(x, z); if (at?.id === 'prospekt-kozlova-sv' && at.offset < 9) return true;
+  if (at?.id === 'zaharova' && at.s > 180 && at.offset < 12) return true;
   if (atKozlova(x, z, 7)) return true;
   return (x > 325 && x < 505 && z > -385 && z < -205) || (k === 'cross' && Math.hypot(x - 363.4, z + 380.8) < 16);
 }
