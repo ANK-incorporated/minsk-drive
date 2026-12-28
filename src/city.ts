@@ -326,6 +326,8 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   }
   // Бордюр по настоящему контуру проезжей части. Пропускается там, где контур пересекает дорогу (стык с соседним участком);
   // понижен до 3 см у переходов и в точках, где в OSM отмечен пониженный или утопленный бордюр
+  // Там, где у бордюра лежит красно-белая лента, краевой линии нет: она оказывалась под лентой и торчала из-под её конца
+  const ribbonPts = island.length ? RIBBONS.flatMap((l) => smooth(l)) : [], atRibbon = (x: number, z: number) => ribbonPts.some((p, i) => { const q = ribbonPts[i + 1]; if (!q || Math.hypot(q[0] - p[0], q[1] - p[1]) > 8) return Math.hypot(p[0] - x, p[1] - z) < 1.3; const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z) < 1.3; });
   const lowKerb = (x: number, z: number) => onCrossing(x, z) || map.kerbPoints.some((k) => k.kerb !== 'raised' && Math.hypot(k.p[0] - x, k.p[1] - z) < 3);
   for (const s of map.surfaces) for (const ring of [s.outer, ...s.holes]) {
     const side = ring === s.outer ? 0.28 : -0.28; // наружу от асфальта: у выреза это внутрь островка
@@ -356,7 +358,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
         // Краевая линия на настоящем контуре идёт вдоль бордюра, в 0,2 м от него: жёлтая там, где остановка запрещена. Площадь и участки модели размечены отдельно
         const own = roads.near(mx, mz).filter((e) => e.o.cls >= 3).sort((u, v) => u.dist - v.dist)[0];
         // Какая она — говорит обследование (edgePaint): жёлтая, белая или её нет; где обследования не было — общее правило вне площади и участков модели
-        const surveyed = edgePaint(mx, mz), paint = surveyed !== undefined ? surveyed : own && !planned(mx, mz) && !onCrossing(mx, mz) ? (noStopping(own.o) && !own.o.round ? 'yellow' : 'white') : null;
+        const surveyed = atRibbon(mx, mz) ? null : edgePaint(mx, mz), paint = surveyed !== undefined ? surveyed : own && !planned(mx, mz) && !onCrossing(mx, mz) ? (noStopping(own.o) && !own.o.round ? 'yellow' : 'white') : null;
         if (paint) { const sh = (v: V2, o: number): V2 => [v[0] - (nx / 0.28) * o, v[1] - (nz / 0.28) * o]; mark.flat([sh(p, 0.2), sh(q, 0.2), sh(q, 0.35), sh(p, 0.35)], [], 0, paint === 'yellow' ? C('#e8b400') : white); }
         if (mayBar && barrierAt(mx, mz)) { // отбойник по панорамам моста: бетонные блоки, грань к дороге с уклоном, верх скруглён, низ в грязи, в белых блоках сток
           const u: V2 = [nx / 0.28, nz / 0.28], len = (t1 - t0) * l, g = Math.min(0.012, len / 8) / l; // между блоками шов
