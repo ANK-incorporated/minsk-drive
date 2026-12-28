@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
-import { alignRoads, barrierAt, drawSections, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nodeFindings, openEdge, ownStops, sectionCuts, sectionSurfaces } from './roadModel';
+import { alignRoads, barrierAt, drawSections, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nodeFindings, openEdge, ownStops, sectionCuts, sectionLow, sectionSurfaces } from './roadModel';
 import { settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, type FacadeMeshers } from './facade';
@@ -340,7 +340,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   // понижен до 3 см у переходов и в точках, где в OSM отмечен пониженный или утопленный бордюр
   // Там, где у бордюра лежит красно-белая лента, краевой линии нет: она оказывалась под лентой и торчала из-под её конца
   const ribbonPts = island.length ? RIBBONS.flatMap((l) => smooth(l)) : [], atRibbon = (x: number, z: number) => ribbonPts.some((p, i) => { const q = ribbonPts[i + 1]; if (!q || Math.hypot(q[0] - p[0], q[1] - p[1]) > 8) return Math.hypot(p[0] - x, p[1] - z) < 1.3; const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z) < 1.3; });
-  const lowKerb = (x: number, z: number) => lowEdge(x, z) || onCrossing(x, z) || map.kerbPoints.some((k) => k.kerb !== 'raised' && Math.hypot(k.p[0] - x, k.p[1] - z) < 3);
+  const lowKerb = (x: number, z: number) => lowEdge(x, z) || sectionLow(x, z) || onCrossing(x, z) || map.kerbPoints.some((k) => k.kerb !== 'raised' && Math.hypot(k.p[0] - x, k.p[1] - z) < 3);
   // У перекрёстка сети открытые края заданы явно (open) или лежат на асфальте соседнего участка: правило «торца» там не нужно и на скруглении угла съедало бордюр.
   // Половины площади Победы (instead) пока по-старому: их стыки проверены с этим правилом
   const ownOpen = new Set(JUNCTIONS.filter((j) => !j.instead).map(junctionSurfaceId));
