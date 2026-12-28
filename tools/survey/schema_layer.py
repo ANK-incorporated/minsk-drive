@@ -23,7 +23,9 @@ road = (B - R > 12) & (B > 170) & (B < 232) & (R > 130) & (R < 215) & (abs(G - (
 # Сдвиг ищется по краям участков сети рядом с самим местом (±15 м): объекты схемы сдвинуты относительно спутника каждый по-своему, до 1,5 м,
 # поэтому общий сдвиг на весь снимок даёт ошибку около метра, а местный — совмещает схему с тем, что уже измерено здесь
 saved = {}
-if True:
+forced = os.environ.get('SCHEMA_SHIFT')  # «dx,dz» — взять сдвиг, найденный в соседнем месте (например, для куска кольца, рядом с которым нет участков сети)
+if forced: shift = np.array(list(map(float, forced.split(',')))); print(f'схема {name}: сдвиг задан: {shift[0]:+.2f}, {shift[1]:+.2f} м')
+else:
     non = ~road; solid = non.copy()
     for dy in range(-2, 3):
         for dx in range(-2, 3): solid &= np.roll(np.roll(non, dy, 0), dx, 1)
@@ -52,7 +54,6 @@ if True:
     if rms is None or count < 60: print(f'схема {name}: рядом мало краёв участков сети (точек {count}) — местный сдвиг не найден, взят из index.json: возможна ошибка до 3 м'); t = np.zeros(2)
     else: print(f'схема {name}: местный сдвиг {t[0]:+.2f}, {t[1]:+.2f} м по {count} точкам, среднеквадратичное {rms:.2f} м')
     shift = t
-else: shift = np.array([saved[key]['dx'], saved[key]['dz']])
 tx, tz = tile['x'] - W / 2 * m + shift[0], tile['z'] - H / 2 * mz + shift[1]
 w, h = round((x1 - x0) / px), round((z1 - z0) / px)
 warp = im.transform((w, h), Image.AFFINE, (px / m, 0, (x0 - tx) / m, 0, px / mz, (z0 - tz) / mz), Image.BICUBIC)
