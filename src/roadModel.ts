@@ -49,7 +49,9 @@ export interface Section {
   /** Контур из OSM, который обрезается по концу участка: дальше него асфальт идёт уже по контуру, а не из модели. */
   trim?: number;
   /** Контур из OSM, который идёт сквозь участок и дальше: из него вырезается вся длина участка; остаются часть до начала и часть за концом. Профили обоих узлов берутся из точек обреза. */
-  through?: number | string; // строка — имя участка, после которого остался кусок того же контура за его концом
+  through?: number | string;
+  /** Профиль у начала / конца участка остаётся измеренным и не берётся с обрезанного контура: за узлом — перекрёсток сети (JUNCTIONS), который сам подходит к этим краям. */
+  fixedStart?: boolean; fixedEnd?: boolean; // строка — имя участка, после которого остался кусок того же контура за его концом
   /** Контуры и ручные добавки, которые обрезаются по началу участка (у узла): за узлом асфальт строит уже участок. Профиль узла берётся из точек обреза. */
   trimStart?: number[];
   /** Сдвиг обычной прерывистой (2 через 6) вдоль дороги для каждой стороны, м: где на снимке начинается штрих. */
@@ -177,7 +179,7 @@ export const SECTIONS: Section[] = [{
   // Край асфальта по снимку (tools/survey/kerb-edge.py): слева 11,34 ± 0,04 м по всей длине; справа виден только на s 96–120 (11,5 м), остальное в тени домов.
   // Бордюр на 0,3 м дальше края, как на участке до площади. Первая и последняя строки заменяются при сборке профилем обрезанного контура (стык с площадью и с дорогой дальше)
   kerb: [[0, 11.65, 11.85], [6, 11.65, 11.85], [60, 11.65, 11.85], [130, 11.65, 11.75], [173, 11.65, 11.75], [179, 11.65, 11.75]],
-  surface: [0, 179], from: 'pobedy-prospekt-sv', to: 'prospekt-sv-perehod', through: 5382402,
+  surface: [0, 179], from: 'pobedy-prospekt-sv', to: 'prospekt-sv-perehod', through: 5382402, fixedEnd: true,
   dashPhase: { right: 5.3, left: 0 }, // справа штрихи 5,3–7,3, дальше через 8 м (13 штрихов подряд по снимку)
   gaps: [],
   // От площади: обычные штрихи до s = 110, линия приближения 110–158, сплошная до стоп-линии на s = 178. Линия автобусной полосы сплошная всю длину.
@@ -194,7 +196,7 @@ export const SECTIONS: Section[] = [{
   ref: [[625.7, -535.91], [669.53, -609.9]], zero: 0,
   right: [drive(3.3), drive(2.75), drive(2.73), bus(3.25)], left: [drive(3.3), drive(2.75), drive(2.78), bus(3.35)],
   kerb: [[0, 12.18, 12.03], [6, 12.18, 12.03], [80, 12.18, 12.03], [86, 12.18, 12.03]],
-  surface: [0, 86], from: 'prospekt-kozlova', to: 'prospekt-sv-kray', through: 'prospekt-pobedy-sv',
+  surface: [0, 86], from: 'prospekt-kozlova', to: 'prospekt-sv-kray', through: 'prospekt-pobedy-sv', fixedStart: true,
   // У автобусных полос рядом со сплошной идёт прерывистая со стороны общих полос: там на автобусную полосу заезжать можно
   sideDash: { right: [0, 59, 'in'], left: [21, 78, 'in'] },
   gaps: [],
@@ -302,8 +304,8 @@ export function sectionCuts() {
       const from = typeof sec.through === 'string' ? -500 - SECTIONS.findIndex((k) => k.id === sec.through) : sec.through;
       cuts.push({ ids: [from], tailId: -500 - SECTIONS.indexOf(sec), p: p0, d: d0, keep: 'behind', local: false, tail: { p: p1, d: d1 }, join(points, tailPoints = []) {
         const o = profile(p0, d0, points), e = profile(p1, d1, tailPoints);
-        if (o.length >= 2) { sec.kerb = sec.kerb.filter((r) => r[0] > start + 0.5); sec.kerb.unshift([start, -Math.min(...o), Math.max(...o)]); }
-        if (e.length >= 2) { sec.kerb = sec.kerb.filter((r) => r[0] < end - 0.5); sec.kerb.push([end, -Math.min(...e), Math.max(...e)]); }
+        if (o.length >= 2 && !sec.fixedStart) { sec.kerb = sec.kerb.filter((r) => r[0] > start + 0.5); sec.kerb.unshift([start, -Math.min(...o), Math.max(...o)]); }
+        if (e.length >= 2 && !sec.fixedEnd) { sec.kerb = sec.kerb.filter((r) => r[0] < end - 0.5); sec.kerb.push([end, -Math.min(...e), Math.max(...e)]); }
       } });
     }
     if (sec.trimStart) {
@@ -346,6 +348,41 @@ export function alignRoads(roads: { id: number; pts: V2[]; width: number }[]) {
     r.pts = out; r.width = sum(sec.right) + sum(sec.left);
   }
 }
+/**
+ * Перекрёстки сети: асфальт между узлами участков одним многоугольником, с вырезами под приподнятые площадки и островки.
+ * `replaces` — участок, после которого остался кусок старого контура между узлами: перекрёсток встаёт на его место.
+ * `open` — отрезки края, где бордюра нет (дорога продолжается дальше по общим правилам).
+ */
+export interface Junction { id: string; name: string; source: string; replaces: string; outer: V2[]; holes: V2[][]; open: [V2, V2][] }
+// Система координат перекрёстка с Козлова и Машерова — вдоль трамвайной оси: t от (554.99, −553.98) к Козлова, o вправо по ходу
+const KT = (t: number, o: number): V2 => [554.99 + 0.78904 * t - 0.61434 * o, -553.98 + 0.61434 * t + 0.78904 * o];
+export const JUNCTIONS: Junction[] = [{
+  id: 'kozlova-masherova',
+  name: 'перекрёсток проспекта Независимости с улицами Козлова и Машерова (с трамваем)',
+  source: 'края улиц — Esri 07.06.2025 (tools/survey/kerb-edge.py, край + 0,3 м): Машерова −15,4 и +16,7 (юг — по концу стоп-линии, сам край в тени), Козлова −17,4 и +13,0; закругления четырёх углов — снимок с беспилотника 01.09.2018 (OpenAerialMap, 8 см на точку, Darafei Praliaskouski, CC BY 4.0), привязанный к Esri по пяти краям, с поправкой +0,3 по t и +0,6 по o до измеренных краёв; площадки и островок трамвая — обследование сессии «Здания» (src/tram.ts). Точность углов около 0,4 м',
+  replaces: 'prospekt-pobedy-sv',
+  outer: [
+    KT(6, -15.4), KT(44, -15.4), KT(46.3, -15.45), KT(48.8, -15.9), KT(50.3, -17.4), KT(50.9, -19.4), KT(52.3, -22.9), KT(54.0, -26.4), KT(54.9, -28.0), // Машерова, северный край и северо-западный угол
+    [615.47, -542.55], [636.3, -530.21], // поперёк начала участка prospekt-kozlova-sv (с заходом на него 0,5 м)
+    KT(79.3, -27.5), KT(79.4, -25.0), KT(79.8, -22.2), KT(81.0, -20.0), KT(84.3, -18.2), KT(88.3, -17.6), KT(91.8, -17.4), KT(135, -17.4), // северо-восточный угол и северный край Козлова
+    KT(135, 13.0), KT(92.3, 13.0), KT(90.8, 13.3), KT(87.3, 14.6), KT(84.3, 17.1), KT(82.3, 20.6), KT(81.3, 24.1), KT(81.0, 26.8), // южный край Козлова и юго-восточный угол
+    [601.08, -481.52], [583.08, -496.47], // поперёк конца участка prospekt-pobedy-sv
+    KT(57.4, 26.5), KT(55.9, 23.6), KT(53.6, 20.2), KT(49.8, 17.6), KT(45.3, 16.9), KT(40, 16.7), KT(6, 16.7), // юго-западный угол и южный край Машерова
+  ],
+  holes: [
+    [KT(6.5, 3.1), KT(39.4, 3.1), KT(40.4, 3.5), KT(40.6, 3.95), KT(40.4, 4.4), KT(39.4, 4.75), KT(6.5, 4.75)], // площадка Машерова (дальше t = 6 пока по общим правилам)
+    [KT(48.6, 2.9), KT(49.2, 2.3), KT(52.4, 2.3), KT(53, 2.9), KT(53, 4.8), KT(52.4, 5.4), KT(49.2, 5.4), KT(48.6, 4.8)], // островок у перехода Машерова
+    [KT(88.2, -6.6), KT(87.4, -6.0), KT(87, -5.2), KT(87.4, -4.3), KT(88.2, -3.8), KT(134.5, -3.8), KT(134.5, -6.4)], // площадка Козлова
+  ],
+  open: [[KT(6, -15.4), KT(6, 16.7)], [KT(135, -17.4), KT(135, 13.0)]],
+}];
+/** Точка на открытом крае перекрёстка: бордюр там не ставится. */
+export function openEdge(x: number, z: number) {
+  for (const j of JUNCTIONS) for (const [a, b] of j.open) { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); if (Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < 0.6) return true; }
+  return false;
+}
+/** Номер контура, который занимает перекрёсток: кусок старого контура за концом участка `replaces`. */
+export const junctionSurfaceId = (j: Junction) => -500 - SECTIONS.findIndex((k) => k.id === j.replaces);
 /** Точка лежит на участке, у которого стоп-линии заданы в модели: по общим правилам их там рисовать не нужно. */
 export function ownStops(x: number, z: number) { const at = locate(x, z); return !!at && at.offset < 0.5 && !!SECTIONS.find((k) => k.id === at.id)?.stops; }
 /**

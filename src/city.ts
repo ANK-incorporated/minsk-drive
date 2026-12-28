@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
-import { alignRoads, barrierAt, drawSections, inSection, nodeFindings, ownStops, sectionCuts, sectionSurfaces } from './roadModel';
+import { alignRoads, barrierAt, drawSections, inSection, JUNCTIONS, junctionSurfaceId, nodeFindings, openEdge, ownStops, sectionCuts, sectionSurfaces } from './roadModel';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape, smoothRing } from './geom';
@@ -106,6 +106,8 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
     }
     cut.join(seam);
   }
+  // Перекрёстки сети встают на место остатка старого контура между узлами
+  for (const j of JUNCTIONS) { const id = junctionSurfaceId(j), old = map.surfaces.find((q) => q.id === id); if (old) { old.outer = j.outer.slice(); old.holes = j.holes.map((h) => h.slice()); } else map.surfaces.push({ id, outer: j.outer.slice(), holes: j.holes.map((h) => h.slice()) }); }
   // Асфальт участков единой модели дороги: край, полосы и разметка там из одного источника
   for (const g of sectionSurfaces()) map.surfaces.push({ id: g.id, outer: g.outer, holes: [] });
   // Все контуры — в одном направлении обхода: от него зависит, с какой стороны встанет бордюр (у ручных добавок он был обратным, и бордюра вдоль них не было)
@@ -348,6 +350,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       // (торец контура: конец моста, стык участков); где сразу за ним асфальт другого контура или островок, нарисованный на том же асфальте
       const edge = (t: number) => {
         const mx = ring[i][0] + (ring[j][0] - ring[i][0]) * t + nx, mz = ring[i][1] + (ring[j][1] - ring[i][1]) * t + nz, ex = mx + nx * 5, ez = mz + nz * 5; // ex — точка в полутора метрах снаружи
+        if (openEdge(mx, mz)) return false; // открытый край перекрёстка сети: дорога продолжается
         if (roads.near(mx, mz).some((e) => e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) return false;
         if (onSurface(map, mx - nx * 0.9, mz - nz * 0.9)) return false; // сам отрезок лежит на асфальте другого контура: это шов, а не край
         return !(roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || onSurface(map, ex, ez) || onSurface(map, mx + (ex - mx) * 0.15, mz + (ez - mz) * 0.15) || inIsland(ex, ez));
