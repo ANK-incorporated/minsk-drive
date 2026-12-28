@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
-import { ISLANDS, LANES, SURFACE_PATCHES } from './markings';
+import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES } from './markings';
 import { drawSections, inSection } from './roadModel';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
@@ -44,6 +44,13 @@ const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
 export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: string) => Promise<void> = async () => {}): Promise<City> {
+  // Ручные правки контура из OSM по снимку — до всего, что читает map.surfaces (в том числе островок монумента)
+  for (const f of RING_FIXES) {
+    const s = map.surfaces.find((q) => q.id === f.id); if (!s) continue;
+    const r = s.outer, n = r.length, near = (p: V2) => r.reduce((b, q, i) => (Math.hypot(q[0] - p[0], q[1] - p[1]) < Math.hypot(r[b][0] - p[0], r[b][1] - p[1]) ? i : b), 0), ia = near(f.a), ib = near(f.b), fwd = (ib - ia + n) % n;
+    const keep = (from: number, count: number) => Array.from({ length: Math.max(0, count) }, (_, k) => r[(from + k) % n]);
+    s.outer = fwd <= n - fwd ? [...f.pts, ...keep(ib + 1, n - fwd - 1)] : [...f.pts.slice().reverse(), ...keep(ia + 1, fwd - 1)];
+  }
   // Ручные добавки к контуру проезжей части — до всего, что спрашивает onSurface. Обход как у контуров из карты
   SURFACE_PATCHES.forEach((p, i) => { const area = p.reduce((t, a, k) => { const b = p[(k + 1) % p.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0); map.surfaces.push({ id: -1 - i, outer: area > 0 ? p.slice().reverse() : p, holes: [] }); });
   settleSignals(map.signals, map.roads);
@@ -192,7 +199,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       // Где остановка запрещена (src/survey.ts), она жёлтая
       const edge = noStopping(r) && !r.round ? C('#e8b400') : white;
       if (r.cls >= 3 || edge !== white) for (const e of [-1, 1]) strip(r.pts, i, false, e * (r.width / 2 - 0.25) - 0.075, e * (r.width / 2 - 0.25) + 0.075, (q, x, z, m) => {
-        if (!(e < 0 && paired(r, m[0], m[1], d)) && !covered(x, z, r) && !atIsland(r, x, z, m) && !onSurface(map, x, z) && !planned(x, z, r)) line(q, e > 0 || !r.oneway ? edge : white); // внутри настоящего контура край ленты — не край дороги
+        if (!(e < 0 && paired(r, m[0], m[1], d)) && !covered(x, z, r) && !atIsland(r, x, z, m) && !onSurface(map, x, z) && !planned(x, z, r) && !inSection(x, z, 5)) line(q, e > 0 || !r.oneway ? edge : white); // внутри настоящего контура край ленты — не край дороги
       });
       for (let s = 0.5; s < len; s += 1) for (let k = 1; k < r.lanes; k++) {
         const centre = !r.oneway && k === half, solid = centre && r.lanes >= 4;

@@ -40,7 +40,7 @@ bg = [sorted(sm[max(0, i - 40):i + 41])[len(sm[max(0, i - 40):i + 41]) // 4] for
 peaks = []
 for i in range(3, N - 3):
     h = sm[i] - bg[i]
-    if h > 6 and sm[i] == max(sm[i - 6:i + 7]):
+    if h > 6 and sm[i] == max(sm[max(0, i - 6):i + 7]):
         # положение пика уточняется параболой по трём точкам
         a, b, c = sm[i - 1], sm[i], sm[i + 1]; d = 0.5 * (a - c) / (a - 2 * b + c) if a - 2 * b + c else 0
         peaks.append((-HALF + (i + d) * STEP, h))
