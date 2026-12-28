@@ -12,8 +12,8 @@ type P3 = [number, number, number];
 const ANGLE = -0.877, SIN = Math.sin(ANGLE), COS = Math.cos(ANGLE);
 const world = (map: CityMap, x: number, z: number): V2 => [map.victory[0] + COS * x + SIN * z, map.victory[1] - SIN * x + COS * z];
 
-/** Край островка: внутренняя кромка кольцевой дороги. */
-export function victoryIsland(map: CityMap): V2[] {
+/** Запасной край островка — по осям кольцевой дороги, если контура проезжей части нет. */
+function islandByRoads(map: CityMap): V2[] {
   const [vx, vz] = map.victory, rest = map.roads.filter((r) => r.round && r.pts.every((p) => Math.hypot(p[0] - vx, p[1] - vz) < 90)), ring: V2[] = [];
   if (!rest.length) return []; const w = rest[0].width; ring.push(...rest.shift()!.pts);
   while (rest.length) { const t = ring[ring.length - 1], i = rest.findIndex((r) => Math.hypot(r.pts[0][0] - t[0], r.pts[0][1] - t[1]) < 1); if (i < 0) break; ring.push(...rest.splice(i, 1)[0].pts.slice(1)); }
@@ -21,10 +21,19 @@ export function victoryIsland(map: CityMap): V2[] {
   const area = (r: V2[]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)), a = offsetRing(clean, w / 2 + 0.3), b = offsetRing(clean, -w / 2 - 0.3);
   return area(a) < area(b) ? a : b;
 }
+/** Край островка — внутренний край настоящего контура проезжей части. В OSM кольцо разрезано на две половины: их внутренние дуги сходятся в двух общих точках. */
+export function victoryIsland(map: CityMap): V2[] {
+  const far = (p: V2) => Math.hypot(p[0] - map.victory[0], p[1] - map.victory[1]), same = (a: V2, b: V2) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05, long = (r: V2[]) => r.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - r[i - 1][0], p[1] - r[i - 1][1]) : 0), 0);
+  const [a, b] = map.surfaces.map((s) => s.outer).filter((r) => r.some((p) => far(p) < 35)); if (!a || !b) return islandByRoads(map);
+  const seam = a.filter((p) => b.some((q) => same(p, q))).sort((p, q) => far(p) - far(q)), from = seam[0], to = seam.find((p) => (p[0] - map.victory[0]) * (from[0] - map.victory[0]) + (p[1] - map.victory[1]) * (from[1] - map.victory[1]) < 0); if (!from || !to) return islandByRoads(map);
+  /** Кратчайший путь по кромке половины от одного шва до другого. */
+  const arc = (r: V2[], p: V2, q: V2) => { const i = r.findIndex((v) => same(v, p)), turn = [...r.slice(i), ...r.slice(0, i)], k = turn.findIndex((v) => same(v, q)), one = turn.slice(0, k + 1), two = [turn[0], ...turn.slice(k).reverse()]; return long(one) < long(two) ? one : two; };
+  return [...arc(a, from, to).slice(0, -1), ...arc(b, to, from).slice(0, -1)];
+}
 /** Газоны и цветники островка. */
 export function victoryBeds(map: CityMap): { pts: V2[]; color: string }[] {
   const bed = (k: number, l: V2[], color: string) => ({ pts: l.map(([x, z]) => world(map, x * k, z)), color }), out = [];
-  for (const k of [-1, 1]) out.push(bed(k, [[16.5, 14], [24, 14], [24.5, 34], [21.5, 56], [16.5, 58]], '#a9cf6e'), bed(k, [[15.6, 14], [16.5, 14], [16.5, 58], [15.6, 58]], '#d8332c'), bed(k, [[14.9, 14], [15.6, 14], [15.6, 58], [14.9, 58]], '#f0cf35'));
+  for (const k of [-1, 1]) out.push(bed(k, [[16.5, 14], [21.4, 14], [21.4, 50], [20.4, 56], [16.5, 58]], '#a9cf6e'), bed(k, [[15.6, 14], [16.5, 14], [16.5, 58], [15.6, 58]], '#d8332c'), bed(k, [[14.9, 14], [15.6, 14], [15.6, 58], [14.9, 58]], '#f0cf35'));
   return out;
 }
 export const victoryPlants = (map: CityMap): Plant[] => ([[-19, 20], [-21.5, 24], [-19, 28], [-21, 32.5], [-19, 37], [20, 22], [21, 40]] as V2[]).map(([x, z], i) => ({ p: world(map, x, z), kind: 'spruce', scale: 0.36 + hash(i + 3) * 0.12 }));
