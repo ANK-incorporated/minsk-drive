@@ -26,7 +26,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `docs/svisloch.jpg` — фото (слева) и модель (справа): Свислочь, мост проспекта и набережная. Фото: Антон Субоч и Homoatrox (CC BY-SA 3.0), Wikimedia Commons.
 - `docs/park-gorkogo.jpg` — фото (слева) и модель (справа): главный вход в парк Горького и ротонда. Фото: Pracar (CC0) и Homoatrox (CC BY-SA 3.0), Wikimedia Commons.
 - `docs/tablichki.jpg` — фото (слева) и модель (справа): таблички на домах 33 (Независимости) и 1 (Киселёва). Фото: Cherryyyxxx (CC BY-SA 4.0) и Homoatrox (CC BY-SA 3.0), Wikimedia Commons.
-- `docs/lipa.jpg` — деревья: парковое, прежнее подробное и новая липа из Blender (пока включается ключом `?trees=new`).
+- `docs/derevya.jpg` — деревья из Blender: липа, клён, берёза, каштан, ива, ель, саженец на проспекте, берег Свислочи.
 
 Картографические данные © участники OpenStreetMap, лицензия ODbL. Указание авторства в игре обязательно.
 
@@ -55,8 +55,9 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `src/park.ts` — вход в парк Горького: пропилеи, две ротонды, ограда; части этих зданий из OSM пропускаются (`parkParts`);
 - `src/victory.ts` — площадь Победы: обелиск, вечный огонь, мощение, цветники, контуры столкновений;
 - `src/ornament.ts` — колонны, статуи, шпили и здание-«храм» с колоннадами (`temple` в паспорте);
-- `tools/blender/make-linden.py` — липа целиком скриптом (листья, ветви, крона) → `public/models/trees/linden.glb`; кора — Bark Willow, Poly Haven (Dario Barresi, Dimitrios Savva), CC0;
-- `src/street.ts` — фонари, скамейки, урны, остановки и подробные деревья; подробные деревья ставятся в радиусе 175 м от дома 27 (`inQuarter`), дальше — облегчённые;
+- `tools/blender/make-trees.py` — все породы деревьев скриптом (листья, ветви, крона) → `public/models/trees/`; кора — Bark Willow, Poly Haven (Dario Barresi, Dimitrios Savva), CC0;
+- `src/trees.ts` — сборка деревьев из осей ветвей и веточек, четыре степени подробности по расстоянию (`LEVELS`, `RANGE`), выбор породы по месту (`chooseTree`);
+- `src/street.ts` — фонари, скамейки, урны, остановки, саженцы в клумбах вдоль проспекта (в радиусе 175 м от дома 27, `inQuarter`);
 - `src/passportLook.ts` — материалы этих домов: штукатурка с подтёками, гранит, стёкла, мягкие тени;
 - `src/passports/<id здания в OSM>.json` — один файл на здание;
 - `docs/` — сравнения «фото / модель».

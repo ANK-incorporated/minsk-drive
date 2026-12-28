@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS } from './markings';
 import { buildFacade, type FacadeMeshers } from './facade';
@@ -10,8 +9,9 @@ import { buildPark, parkParts } from './park';
 import { buildPlates } from './plates';
 import { buildRiver, carveRiver, riverStencil } from './river';
 import { buildVictory, victoryBeds, victoryIsland, victoryPlants, victoryWalls } from './victory';
-import { StreetKit, avenuePlants, inQuarter, lampKinds, lampPaint, loadTrees, plantTrees, type Plant } from './street';
+import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type Plant } from './street';
 import * as tex from './textures';
+import { chooseTree, loadTrees, plantForest } from './trees';
 import type { Area, Building, CityMap, Road, V2 } from './types';
 
 const C = (c: string | number) => new THREE.Color(c as THREE.ColorRepresentation);
@@ -27,7 +27,7 @@ const color = (s: string | undefined, fallback: THREE.Color) => {
 };
 
 export interface City { roads: SegGrid<Road>; walls: SegGrid<Building>; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
-const nightHooks: ((k: number) => void)[] = [];
+const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
 export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: string) => Promise<void> = async () => {}): Promise<City> {
@@ -38,7 +38,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   await stage('Деревья, знаки, фонари'); await loadTrees(); buildProps(map, scene, roads);
   const flow = buildRiver(map, scene, walls), victory = buildVictory(map, scene); nightHooks.push(victory.night, buildPark(map, scene, walls));
   for (const r of victoryWalls(map)) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }, 3));
-  return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow(t); } };
+  return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow(t); tickHooks.forEach((f) => f()); } };
 }
 
 // ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
@@ -314,49 +314,14 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     }
   };
   for (const a of map.areas) if (a.kind === 'wood') scatter(a, 8); else if (a.kind === 'park') scatter(a, 14);
-  // Вокруг дома 27 — подробные деревья из street.ts, дальше — облегчённые
-  for (let i = spots.length - 1; i >= 0; i--) if (inQuarter(spots[i])) plants.push({ p: spots.splice(i, 1)[0], kind: 'linden' });
-  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 4, 5, 1, true).translate(0, 2, 0), trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b4a3a, roughness: 1 });
-  const blob = (x: number, y: number, z: number, r: number) => {
-    const raw = new THREE.IcosahedronGeometry(r, 1); raw.deleteAttribute('uv'); raw.deleteAttribute('normal');
-    const g = mergeVertices(raw, 0.01), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const k = 0.86 + 0.28 * hash(Math.round(p.getX(i) * 50) + Math.round(p.getY(i) * 50) * 7 + Math.round(p.getZ(i) * 50) * 13); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
-    g.computeVertexNormals(); return g.translate(x, y, z);
-  };
-  const crownGeo = mergeGeometries([blob(0, 5.6, 0, 1.75), blob(1.1, 4.7, 0.5, 1.25), blob(-0.9, 4.8, -0.8, 1.3), blob(0.1, 7, 0.2, 1.15)]), crownMat = new THREE.MeshStandardMaterial({ roughness: 1 });
-  // Листва: карточки с пучками листьев вокруг тёмного ядра кроны; нормали направлены от центра, чтобы свет ложился мягко
-  const leafGeo = new THREE.BufferGeometry(), lp: number[] = [], ln: number[] = [], lu: number[] = [], lc: number[] = [];
-  const CL = [[0, 5.6, 0, 2.1], [1.1, 4.7, 0.5, 1.5], [-0.9, 4.8, -0.8, 1.6], [0.1, 7, 0.2, 1.4]], v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  for (let k = 0; k < 88; k++) {
-    const [cx, cy, cz, r] = CL[k % 4], th = hash(k * 1.7) * 6.283, ph = Math.acos(1.7 * hash(k * 3.1 + 1) - 0.8), dir = v3(Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th));
-    const o = v3(cx, cy, cz).addScaledVector(dir, r * (0.7 + 0.35 * hash(k + 0.3))), s = 0.75 + 0.5 * hash(k * 5.3);
-    const t1 = v3(hash(k * 7.1) - 0.5, hash(k * 9.7) - 0.5, hash(k * 2.9) - 0.5).cross(dir).normalize(), t2 = dir.clone().cross(t1).normalize();
-    const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => o.clone().addScaledVector(t1, a * s).addScaledVector(t2, b * s));
-    for (const i of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { // обе стороны карточки
-      const p = P[i], n = p.clone().sub(v3(0, 4.6, 0)).normalize(), sh = 0.55 + 0.45 * Math.min(1, Math.max(0, (p.y - 3.4) / 3.6));
-      lp.push(p.x, p.y, p.z); ln.push(n.x, n.y, n.z); lu.push(i === 0 || i === 3 ? 0 : 1, i < 2 ? 0 : 1); lc.push(sh, sh, sh);
-    }
-  }
-  leafGeo.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); leafGeo.setAttribute('normal', new THREE.Float32BufferAttribute(ln, 3)); leafGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lu, 2)); leafGeo.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
-  const leafMat = new THREE.MeshStandardMaterial({ map: tex.leaves(), alphaTest: 0.5, roughness: 1, vertexColors: true });
-  // Издалека дерево — четыре простых объёма цвета листвы
-  const farGeo = mergeGeometries([[0, 5.6, 0, 2.3], [1.1, 4.7, 0.5, 1.7], [-0.9, 4.8, -0.8, 1.8], [0.1, 7, 0.2, 1.6]].map(([x, y, z, r]) => { const g = new THREE.IcosahedronGeometry(r, 0); g.deleteAttribute('uv'); const k = mergeVertices((g.deleteAttribute('normal'), g), 0.01); k.computeVertexNormals(); return k.translate(x, y, z); }));
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
-  // Деревья разбиты на квадраты 120 м, чтобы не рисовать те, что вне кадра
-  const cells = new Map<string, V2[]>();
-  for (const p of spots) { const k = `${Math.floor(p[0] / 120)},${Math.floor(p[1] / 120)}`; const l = cells.get(k); if (l) l.push(p); else cells.set(k, [p]); }
-  for (const list of cells.values()) {
-  const trunk = new THREE.InstancedMesh(trunkGeo, trunkMat, list.length), crown = new THREE.InstancedMesh(crownGeo, crownMat, list.length), leaf = new THREE.InstancedMesh(leafGeo, leafMat, list.length), far = new THREE.InstancedMesh(farGeo, crownMat, list.length);
-  list.forEach((p, n) => {
-    const i = n + Math.round(p[0] * 7);
-    const s = 0.8 + hash(i) * 0.7; q.setFromAxisAngle(up, hash(i + 0.5) * 6.28); m.compose(new THREE.Vector3(p[0], 0, p[1]), q, new THREE.Vector3(s, s * (0.9 + hash(i + 9) * 0.3), s));
-    trunk.setMatrixAt(n, m); crown.setMatrixAt(n, m); leaf.setMatrixAt(n, m); const hue = 0.23 + hash(i + 3) * 0.06, lum = 0.3 + hash(i + 7) * 0.1;
-    crown.setColorAt(n, c.setHSL(hue, 0.4, lum * 0.5)); leaf.setColorAt(n, c.setHSL(hue, 0.38, lum * 0.8)); far.setMatrixAt(n, m); far.setColorAt(n, c.setHSL(hue, 0.36, lum * 0.55));
+  // Порода и размер дерева — по месту: вода, улица, стены рядом
+  const near = (rings: V2[][], pad: number) => { const g = new SegGrid<null>(); for (const k of rings) k.forEach((p, i) => g.add(p, k[(i + 1) % k.length], null, pad)); return (x: number, z: number) => g.near(x, z).reduce((d, s) => Math.min(d, s.dist), 99); };
+  const wallAt = near(map.buildings.filter((b) => b.min < 9).map((b) => b.outer), 7), shoreAt = near(water.map((a) => a.outer), 14);
+  const trees = spots.map((p) => {
+    const road = roads.near(p[0], p[1]).filter((s) => s.o.cls >= 2 && s.dist < s.o.width / 2 + 9).sort((a, b) => a.dist - b.dist)[0];
+    return chooseTree(p, { water: shoreAt(p[0], p[1]), street: road?.o.name, room: wallAt(p[0], p[1]), signal: map.signals.reduce((d, s) => Math.min(d, Math.hypot(s.p[0] - p[0], s.p[1] - p[1])), 99) });
   });
-  trunk.castShadow = crown.castShadow = crown.receiveShadow = leaf.receiveShadow = true;
-  const lod = new THREE.LOD(), near = new THREE.Group(), cx = list.reduce((s, p) => s + p[0], 0) / list.length, cz = list.reduce((s, p) => s + p[1], 0) / list.length;
-  near.add(trunk, crown, leaf); lod.position.set(cx, 0, cz); near.position.set(-cx, 0, -cz); far.position.copy(near.position); lod.addLevel(near, 0); lod.addLevel(far, 190, 0.08); scene.add(lod);
-  }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
 
   // Фонари вдоль главных улиц
   const lamps: { p: V2; a: number }[] = map.lamps.filter((p) => !onRoad(p[0], p[1], 0)).map((p) => ({ p, a: 0 }));
@@ -374,7 +339,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const placeLamps = (g: THREE.BufferGeometry, mat: THREE.Material, list: typeof lamps) => { const o = new THREE.InstancedMesh(g, mat, list.length); list.forEach((l, i) => o.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one))); scene.add(o); return o; };
   for (const e of lampSets) placeLamps(e.g.post, paint, e.list).castShadow = true;
   const free = (x: number, z: number) => !onRoad(x, z, 0.9) && !boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1);
-  plants.push(...victoryPlants(map), ...avenuePlants(map, lamps.map((l) => l.p), free)); plantTrees(scene, plants);
+  plants.push(...victoryPlants(map), ...avenuePlants(map, lamps.map((l) => l.p), free)); plantBeds(scene, plants); tickHooks.push(plantForest(scene, [...trees, ...plants.map(treeOf)]));
   // Плафоны и пятна света под фонарями: включаются в сумерках
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xe4e4dc }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
   for (const e of lampSets) placeLamps(e.g.bulb, bulbMat, e.list);

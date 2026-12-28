@@ -1,0 +1,121 @@
+import * as THREE from 'three';
+import { hash } from './geom';
+import { groundAt } from './terrain';
+import type { V2 } from './types';
+
+// Деревья: породы сделаны в Blender (tools/blender/make-trees.py), в файлах — оси ветвей и места веточек.
+// Здесь из них собираются четыре степени подробности, и каждые несколько метров пути деревья раскладываются по ним заново.
+export type Species = 'linden' | 'maple' | 'birch' | 'chestnut' | 'willow' | 'poplar' | 'spruce' | 'sapling';
+export interface Tree { p: V2; kind: Species; scale: number; /** голубая ель */ blue?: boolean }
+interface Variant { h: number; mid: number; wide: number; wood: number[][]; cards: number[][] }
+type G = THREE.BufferGeometry;
+const NAMES: Species[] = ['linden', 'maple', 'birch', 'chestnut', 'willow', 'poplar', 'spruce', 'sapling'];
+/** Радиус кроны и высота взрослого дерева при scale = 1. */
+export const CROWN: Record<Species, number> = { linden: 4.3, maple: 4.9, birch: 3, chestnut: 5, willow: 5, poplar: 1.8, spruce: 3.5, sapling: 1.35 };
+/** Сколько веточек остаётся, насколько они заполняют крону взамен убранных, какие ветви видны и порог прозрачности. */
+const LEVELS = [{ cards: 1, fill: 1, wood: 0, sides: [10, 6, 4, 3], cut: 0.4 }, { cards: 0.26, fill: 0.84, wood: 0.03, sides: [6, 5, 4, 3], cut: 0.34 }, { cards: 0.075, fill: 0.74, wood: 0.075, sides: [5, 4, 3, 3], cut: 0.28 }, { cards: 0.024, fill: 0.7, wood: 0.1, sides: [4, 3, 3, 3], cut: 0.22 }];
+const RANGE = [38, 100, 240];
+let data: Record<Species, Variant[]> | undefined, tex: { leaves: THREE.Texture; bark: THREE.Texture; birch: THREE.Texture };
+
+export async function loadTrees() {
+  const at = (f: string) => `${import.meta.env.BASE_URL}models/trees/${f}`, img = new THREE.TextureLoader();
+  const map = async (f: string, tile: boolean) => { const t = await img.loadAsync(at(f)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (tile) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+  const [leaves, bark, birch, ...files] = await Promise.all([map('leaves.webp', false), map('bark.webp', true), map('birch.webp', true), ...NAMES.map(async (n) => { const r = await fetch(at(`${n}.json`)); if (!r.ok) throw new Error(`Не загрузилось дерево ${n}`); return ((await r.json()) as { variants: Variant[] }).variants; })]);
+  tex = { leaves, bark, birch }; data = Object.fromEntries(NAMES.map((n, i) => [n, files[i]])) as Record<Species, Variant[]>;
+}
+
+const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+class Build {
+  p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; i: number[] = [];
+  add(p: THREE.Vector3, n: THREE.Vector3, u: number, v: number, c: number) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.u.push(u, v); this.c.push(c, c, c); return this.p.length / 3 - 1; }
+  geometry() { const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', this.p, 3], ['normal', this.n, 3], ['uv', this.u, 2], ['color', this.c, 3]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(this.i); return g; }
+}
+function wood(v: Variant, level: number, birch: boolean) {
+  const m = new Build(), { wood: least, sides } = LEVELS[level];
+  v.wood.forEach((w, first) => {
+    const n = w.length / 4, r0 = w[Math.min(7, w.length - 1)] / 1e4; if (first && (r0 < least || level > 2)) return; // вдали — только ствол
+    const step = level < 2 ? 1 : level === 2 ? 3 : 6, pick: number[] = []; for (let k = 0; k < n - 1; k += step) pick.push(k); pick.push(n - 1);
+    const at = (k: number) => v3(w[k * 4] / 1e3, w[k * 4 + 1] / 1e3, w[k * 4 + 2] / 1e3), S = sides[r0 > 0.1 ? 0 : r0 > 0.045 ? 1 : r0 > 0.02 ? 2 : 3], tile = Math.max(1, Math.round((r0 * 6.28) / 0.7)), ref = v3(1, 0, 0); let run = first * 0.37, prev = -1, last = at(0);
+    pick.forEach((k, j) => {
+      const p = at(k), d = at(pick[Math.min(pick.length - 1, j + 1)]).sub(at(pick[Math.max(0, j - 1)])).normalize(); ref.addScaledVector(d, -ref.dot(d)); if (ref.lengthSq() < 0.01) ref.set(0, 0, 1).cross(d); ref.normalize(); const o = d.clone().cross(ref), r = w[k * 4 + 3] / 1e4, base = m.p.length / 3; run += p.distanceTo(last); last = p;
+      for (let s = 0; s <= S; s++) {
+        const t = (s / S) * Math.PI * 2, q = r * (first || r < 0.12 ? 1 : 1 + 0.55 * Math.exp(-Math.max(0, p.y + 0.05) / 0.28) * (1 + 0.35 * Math.sin(t * 5 + 1))), e = ref.clone().multiplyScalar(Math.cos(t)).addScaledVector(o, Math.sin(t)); // у земли — корневые наплывы
+        m.add(p.clone().addScaledVector(e, q), e, (s / S) * tile, run / 0.9, birch && r < 0.035 ? 0.35 : 1); // тонкие ветки берёзы тёмные
+      }
+      if (prev >= 0) for (let s = 0; s < S; s++) m.i.push(prev + s, prev + s + 1, base + s + 1, prev + s, base + s + 1, base + s);
+      prev = base;
+    });
+  });
+  return m.geometry();
+}
+function foliage(v: Variant, level: number, kind: Species) {
+  const L = LEVELS[level], n = level ? Math.max(kind === 'spruce' ? 40 : 14, Math.round(v.cards.length * L.cards)) : v.cards.length, k = Math.max(1, Math.sqrt(v.cards.length / n) * L.fill), m = new Build(), rows = level ? 1 : 2, up = v3(0, 1, 0);
+  for (const c of v.cards.slice(0, n)) {
+    const y = v3(c[3], c[4], c[5]).normalize(), nr = v3(c[6], c[7], c[8]).normalize(), x = y.clone().cross(nr), small = c[9] / 100, size = small * k, o = v3(c[0], c[1], c[2]).divideScalar(100).addScaledVector(y, small - size), cell = c[10] % 100, flip = c[10] >= 100 ? -1 : 1, base = m.p.length / 3, cols = level < 2 ? [-0.5, 0, 0.5] : [-0.5, 0.5];
+    for (let j = 0; j <= rows; j++) for (const a of cols) {
+      const b = j / rows, p = o.clone().addScaledVector(x, a * size).addScaledVector(y, b * size).addScaledVector(nr, (Math.abs(a) * -0.24 - b * b * 0.18) * small), ball = v3(p.x, (p.y - v.mid) * 0.8, p.z).normalize().multiplyScalar(0.75).addScaledVector(nr, 0.45).addScaledVector(up, 0.15).normalize(), ao = (c[11] + (c[12] - c[11]) * (level ? 0.35 + 0.65 * b : b)) / 100;
+      m.add(p, ball, ((cell % 4) + 0.004 + (0.5 + a * flip) * 0.992) / 4, (Math.floor(cell / 4) + 0.004 + b * 0.992) / 4, ao);
+    }
+    const w = cols.length; for (let j = 0; j < rows; j++) for (let a = 0; a < w - 1; a++) { const q = base + j * w + a; m.i.push(q, q + 1, q + w + 1, q, q + w + 1, q + w); }
+  }
+  return m.geometry();
+}
+/** Листва двусторонняя, но нормали заданы вручную: переворачивать их на изнанке нельзя. */
+function leafMaterial(cut: number) {
+  const m = new THREE.MeshStandardMaterial({ map: tex.leaves, alphaTest: cut, side: THREE.DoubleSide, roughness: 0.85, vertexColors: true });
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
+  return m;
+}
+
+/** Ставит деревья; возвращает функцию, которую надо звать каждый кадр. */
+export function plantForest(scene: THREE.Scene, trees: Tree[]) {
+  if (!data) throw new Error('Деревья ещё не загружены');
+  const lib = data, bark = new THREE.MeshStandardMaterial({ map: tex.bark, roughness: 1, vertexColors: true }), birch = new THREE.MeshStandardMaterial({ map: tex.birch, roughness: 0.9, vertexColors: true }), leaf = LEVELS.map((l) => leafMaterial(l.cut));
+  const M = new Float32Array(trees.length * 16), C = new Float32Array(trees.length * 3), W = new Float32Array(trees.length * 3), slot = new Uint8Array(trees.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = v3(0, 1, 0);
+  interface Lot { wood: THREE.InstancedMesh; leaf: THREE.InstancedMesh; n: number }
+  const lots: Lot[] = [], index = new Map<string, number>(), lotOf: number[][] = [], total = new Map<string, number>();
+  const variant = (t: Tree, level: number) => (level > 1 ? 0 : Math.floor(hash(t.p[0] * 3.7 + t.p[1]) * lib[t.kind].length)), key = (t: Tree, level: number) => `${t.kind}:${variant(t, level)}:${level}`;
+  for (const t of trees) for (let l = 0; l < 4; l++) total.set(key(t, l), (total.get(key(t, l)) ?? 0) + 1);
+  trees.forEach((t, i) => {
+    const h = hash(t.p[0] * 1.9 + t.p[1] * 5.3), s = t.scale; m.compose(v3(t.p[0], groundAt(t.p[0], t.p[1]), t.p[1]), q.setFromAxisAngle(up, h * 40), v3(s, s * (0.94 + hash(h * 99) * 0.14), s)).toArray(M, i * 16);
+    const lum = 1 + hash(h * 7) * 0.26, warm = 0.93 + hash(h * 13) * 0.16; if (t.blue) c.setRGB(1.5 * lum, 1.35 * lum, 2.2 * lum); else c.setRGB(lum * warm, lum, lum * 0.95); c.toArray(C, i * 3);
+    const y = 0.8 + hash(h * 31) * 0.3; W.set(t.kind === 'birch' ? [1, 1, 1] : t.kind === 'spruce' ? [0.75 * y, 0.6 * y, 0.52 * y] : t.kind === 'chestnut' || t.kind === 'maple' ? [0.8 * y, 0.77 * y, 0.74 * y] : [y, y, y], i * 3);
+    lotOf.push([0, 1, 2, 3].map((l) => {
+      const k = key(t, l); let n = index.get(k);
+      if (n === undefined) {
+        const v = lib[t.kind][variant(t, l)], cap = l === 3 ? total.get(k)! : Math.min(total.get(k)!, [260, 900, 2600][l]), mk = (g: G, mat: THREE.Material) => { const o = new THREE.InstancedMesh(g, mat, cap); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.setColorAt(0, c); o.instanceColor!.setUsage(THREE.DynamicDrawUsage); o.count = 0; o.frustumCulled = false; o.castShadow = l < 3; o.receiveShadow = l < 3; o.userData.level = true; scene.add(o); return o; };
+        n = lots.push({ wood: mk(wood(v, l, t.kind === 'birch'), t.kind === 'birch' ? birch : bark), leaf: mk(foliage(v, l, t.kind), leaf[l]), n: 0 }) - 1; index.set(k, n);
+      }
+      return n;
+    }));
+  });
+  // Камеру узнаём от самой отрисовки: зеркала и отражения (near > 0,5) не в счёт, а отражение в воде ниже земли
+  const eye = v3(1e9, 0, 0), from = v3(1e9, 0, 0), now = v3(); let sun: THREE.Light | undefined, was = 0;
+  const probe = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, -500, 0, 0, -500, 0, 0, -500, 0], 3)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); probe.frustumCulled = false; probe.userData.level = true; scene.add(probe);
+  probe.onBeforeRender = (_r, _s, cam) => { if (cam instanceof THREE.PerspectiveCamera && cam.near <= 0.5 && cam.matrixAutoUpdate) eye.setFromMatrixPosition(cam.matrixWorld); };
+  return () => {
+    sun ??= scene.children.find((o): o is THREE.DirectionalLight => o instanceof THREE.DirectionalLight); const k = sun?.castShadow ? 1 : 0.6; // низкое качество — без теней
+    if (eye.x > 1e8 || (now.copy(eye).distanceTo(from) < 4 && was === k)) return; from.copy(eye); was = k; for (const l of lots) l.n = 0;
+    for (let i = 0; i < trees.length; i++) {
+      const dx = M[i * 16 + 12] - eye.x, dy = M[i * 16 + 13] + 5 - eye.y, dz = M[i * 16 + 14] - eye.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) / k; let l = d < RANGE[0] ? 0 : d < RANGE[1] ? 1 : d < RANGE[2] ? 2 : 3;
+      let lot = lots[lotOf[i][l]]; while (lot.n >= lot.wood.instanceMatrix.count) lot = lots[lotOf[i][++l]]; slot[i] = l; const n = lot.n++;
+      const a = M.subarray(i * 16, i * 16 + 16); (lot.wood.instanceMatrix.array as Float32Array).set(a, n * 16); (lot.leaf.instanceMatrix.array as Float32Array).set(a, n * 16); (lot.wood.instanceColor!.array as Float32Array).set(W.subarray(i * 3, i * 3 + 3), n * 3); (lot.leaf.instanceColor!.array as Float32Array).set(C.subarray(i * 3, i * 3 + 3), n * 3);
+    }
+    for (const lot of lots) for (const o of [lot.wood, lot.leaf]) {
+      o.count = lot.n; o.visible = lot.n > 0; if (!lot.n) continue; for (const [b, size] of [[o.instanceMatrix, 16], [o.instanceColor!, 3]] as const) { b.clearUpdateRanges(); b.addUpdateRange(0, lot.n * size); b.needsUpdate = true; }
+    }
+  };
+}
+
+const pickBy = (list: [Species, number][], r: number) => { let s = r * list.reduce((a, [, w]) => a + w, 0); for (const [k, w] of list) if ((s -= w) <= 0) return k; return list[0][0]; };
+/** Порода по месту: у воды — ивы, вдоль улицы — один вид на улицу, в парке и роще — куртинами. room — расстояние до ближайшей стены. */
+export function chooseTree(p: V2, where: { water: number; street?: string; room: number; signal: number }): Tree {
+  const [x, z] = p, r = hash(x * 7.3 + z * 1.7), patch = hash(Math.floor(x / 34) * 5.1 + Math.floor(z / 34) * 9.7), size = 0.72 + 0.4 * hash(x * 2.1 + z * 4.9);
+  let kind: Species;
+  if (where.water < 13) kind = pickBy([['willow', 44], ['birch', 18], ['poplar', 8], ['linden', 18], ['maple', 12]], r);
+  else if (where.street !== undefined) kind = r < 0.85 ? pickBy([['linden', 48], ['chestnut', 26], ['maple', 26]], hash([...where.street].reduce((a, q) => a + q.charCodeAt(0), 0))) : pickBy([['maple', 1], ['linden', 1], ['birch', 1]], hash(r * 91));
+  else { const mix: [Species, number][] = [['linden', 27], ['maple', 25], ['birch', 19], ['chestnut', 11], ['spruce', 11], ['poplar', 7]]; kind = pickBy(mix, r < 0.62 ? patch : hash(r * 57)); }
+  if (where.room < 3.2) kind = where.room < 2 ? 'sapling' : pickBy([['birch', 3], ['poplar', 1]], r); // у стены широкой кроне не место
+  let scale = Math.min(size, Math.max(0.45, (where.room + 0.4) / CROWN[kind])); if (where.signal < 14) scale = Math.min(scale, 0.5); // не закрывать светофор
+  return { p, kind, scale, blue: kind === 'spruce' && hash(r * 33) < 0.35 };
+}

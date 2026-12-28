@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash } from './geom';
 import * as tex from './textures';
+import type { Tree } from './trees';
 import type { CityMap, V2 } from './types';
 
 /** Уличные объекты по фотографиям проспекта: фонари, деревья, приствольные клумбы, скамейки, остановки. */
 
-// Подробные деревья стоят в квартале вокруг дома 27; дальше — облегчённые
+// Квартал вокруг дома 27: здесь вдоль проспекта стоят саженцы в клумбах
 const CENTRE: V2 = [-245, 250], RADIUS = 175;
 export const inQuarter = (p: V2) => Math.hypot(p[0] - CENTRE[0], p[1] - CENTRE[1]) < RADIUS;
 export type TreeKind = 'linden' | 'sapling' | 'spruce';
@@ -95,86 +95,6 @@ export class StreetKit {
 }
 
 // ---------- Деревья ----------
-class Shape3 {
-  p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = [];
-  /** Сужающийся сук от a к b. */
-  limb(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, sides: number) {
-    const d = b.clone().sub(a).normalize(), x = v3(1, 0, 0).cross(d); if (x.lengthSq() < 0.01) x.set(0, 0, 1).cross(d); x.normalize(); const y = d.clone().cross(x), len = a.distanceTo(b);
-    for (let i = 0; i < sides; i++) {
-      const at = (k: number, end: boolean) => { const t = (k / sides) * Math.PI * 2, n = x.clone().multiplyScalar(Math.cos(t)).addScaledVector(y, Math.sin(t)); return { q: (end ? b : a).clone().addScaledVector(n, end ? r1 : r0), n, u: [(k / sides) * 2, end ? len : 0] }; };
-      const [A, B, C, D] = [at(i, false), at(i + 1, false), at(i + 1, true), at(i, true)];
-      for (const w of [A, B, C, A, C, D]) { this.p.push(w.q.x, w.q.y, w.q.z); this.n.push(w.n.x, w.n.y, w.n.z); this.u.push(...w.u); this.c.push(1, 1, 1); }
-    }
-  }
-  /** Карточка с листвой: углы P, нормаль от центра кроны, затенение shade(точка). */
-  card(P: THREE.Vector3[], centre: THREE.Vector3, shade: (q: THREE.Vector3) => number) {
-    const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
-    for (const i of [0, 1, 2, 0, 2, 3]) { const q = P[i], n = q.clone().sub(centre).normalize(), s = shade(q); this.p.push(q.x, q.y, q.z); this.n.push(n.x, n.y, n.z); this.u.push(...uv[i]); this.c.push(s, s, s); }
-  }
-  geometry() { const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', this.p, 3], ['normal', this.n, 3], ['uv', this.u, 2], ['color', this.c, 3]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); return g; }
-}
-/** Лиственное дерево: ствол, три порядка ветвей, листва на концах. */
-function broadleaf(seed: number, trunk: number, r: number, first: number, forks: number[], cards: number, size: number) {
-  const wood = new Shape3(), leaf = new Shape3(), tips: THREE.Vector3[] = []; let id = seed * 100; const rnd = () => hash((id += 1.37));
-  const grow = (a: THREE.Vector3, dir: THREE.Vector3, len: number, r0: number, depth: number) => {
-    const bend = dir.clone().add(v3(rnd() - 0.5, rnd() * 0.35, rnd() - 0.5).multiplyScalar(0.35)).normalize(), mid = a.clone().addScaledVector(dir, len * 0.5), end = mid.clone().addScaledVector(bend, len * 0.5), sides = depth ? 5 : 9;
-    wood.limb(a, mid, r0, r0 * 0.8, sides); wood.limb(mid, end, r0 * 0.8, r0 * 0.55, sides); if (depth >= 2) tips.push(mid); if (depth >= forks.length) { tips.push(end); return; }
-    const n = forks[depth], turn = rnd() * 6.28;
-    for (let i = 0; i < n; i++) {
-      const t = turn + (i / n) * 6.28 + rnd() * 0.6, tilt = (depth ? 0.75 : 0.5) + rnd() * 0.45, x = v3(1, 0.01, 0).cross(bend).normalize(), y = bend.clone().cross(x), d = bend.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(x, Math.sin(tilt) * Math.cos(t)).addScaledVector(y, Math.sin(tilt) * Math.sin(t)).normalize();
-      grow(depth ? end : a.clone().lerp(end, 0.72 + 0.28 * (i / n)), d, (depth ? len * 0.68 : first) * (0.8 + rnd() * 0.4), r0 * 0.5, depth + 1);
-    }
-    if (!depth) grow(end, bend, first * 0.95, r0 * 0.55, 1); // верхушка продолжает ствол
-  };
-  grow(v3(0, -0.3, 0), v3(0, 1, 0), trunk + 0.3, r, 0);
-  const box3 = new THREE.Box3().setFromPoints(tips), c = box3.getCenter(v3(0, 0, 0)), half = box3.getSize(v3(0, 0, 0)).multiplyScalar(0.5).addScalar(size * 0.6);
-  const shade = (q: THREE.Vector3) => { const d = Math.min(1, Math.hypot((q.x - c.x) / half.x, (q.y - c.y) / half.y, (q.z - c.z) / half.z)); return (0.36 + 0.64 * d * d) * (0.78 + 0.22 * Math.min(1, Math.max(0, (q.y - c.y) / half.y + 0.6))); };
-  for (const t of tips) for (let k = 0; k < cards; k++) {
-    const o = t.clone().add(v3(rnd() - 0.5, rnd() - 0.45, rnd() - 0.5).multiplyScalar(size * 1.5)), n = v3(rnd() - 0.5, rnd() * 0.9, rnd() - 0.5).normalize(), x = UP.clone().cross(n).normalize(), y = n.clone().cross(x), s = size * (0.7 + rnd() * 0.6), w = rnd() * 6.28;
-    const ax = x.clone().multiplyScalar(Math.cos(w)).addScaledVector(y, Math.sin(w)), ay = y.multiplyScalar(Math.cos(w)).addScaledVector(x, -Math.sin(w));
-    leaf.card([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => o.clone().addScaledVector(ax, i * s * 0.6).addScaledVector(ay, j * s * 0.6)), c, shade);
-  }
-  return { wood: wood.geometry(), leaf: leaf.geometry() };
-}
-/** Ель: мутовки поникающих лап, кверху короче. */
-function spruce(seed: number, H: number) {
-  const wood = new Shape3(), leaf = new Shape3(), rnd = (n: number) => hash(seed * 31 + n), T = 19; wood.limb(v3(0, -0.4, 0), v3(0, H * 0.96, 0), 0.2, 0.02, 8);
-  for (let i = 0; i < T; i++) {
-    const t = i / (T - 1), y = 0.9 + (H - 1.1) * Math.pow(t, 0.92), R = 2.75 * Math.pow(1 - t, 0.85) + 0.2, n = Math.round(9 - t * 4);
-    for (let k = 0; k < n; k++) {
-      const a = ((k + rnd(i * 9) + rnd(i * 17 + k) * 0.5) / n) * 6.283, r = R * (0.8 + rnd(i * 13 + k * 3) * 0.35), d = v3(Math.cos(a), 0, Math.sin(a)), s = v3(-d.z, 0, d.x), droop = r * (0.42 - t * 0.5), w = r * 0.36 + 0.12, o = v3(0, y, 0), e = o.clone().addScaledVector(d, r).add(v3(0, -droop, 0)), roll = (rnd(i + k * 7) - 0.5) * 0.7;
-      const side = s.clone().multiplyScalar(w).add(v3(0, w * roll, 0)), shade = (q: THREE.Vector3) => 0.35 + 0.65 * Math.min(1, Math.hypot(q.x, q.z) / (R + 0.01));
-      leaf.card([o.clone().sub(side), o.clone().add(side), e.clone().add(side), e.clone().sub(side)], v3(0, y - R * 0.7, 0), shade);
-      const low = v3(0, -w * 0.75, 0); leaf.card([o.clone().add(low), o.clone().sub(low.clone().multiplyScalar(0.3)), e.clone().sub(low.clone().multiplyScalar(0.3)), e.clone().add(low)], v3(0, y - R * 0.7, 0), shade); // ребром — чтобы лапа не исчезала сбоку
-    }
-  }
-  return { wood: wood.geometry(), leaf: leaf.geometry() };
-}
-const foliage = () => canvas(512, 512, (c) => {
-  c.strokeStyle = '#5a4a38'; c.lineWidth = 4; for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28; c.beginPath(); c.moveTo(256, 256); c.quadraticCurveTo(256 + Math.cos(a) * 110, 256 + Math.sin(a) * 110, 256 + Math.cos(a + 0.3) * 205, 256 + Math.sin(a + 0.3) * 205); c.stroke(); }
-  for (let i = 0; i < 190; i++) {
-    const a = hash(i) * 6.283, r = Math.sqrt(hash(i + 400)) * 218, s = 15 + hash(i + 90) * 13, l = 52 + 44 * (i / 190) * (0.7 + 0.3 * hash(i + 5));
-    c.save(); c.translate(256 + Math.cos(a) * r, 256 + Math.sin(a) * r); c.rotate(hash(i + 33) * 6.283); c.fillStyle = `hsl(${72 + hash(i + 8) * 26},${38 + hash(i + 2) * 24}%,${l}%)`;
-    c.beginPath(); c.moveTo(0, -s); c.bezierCurveTo(s, -s * 0.5, s * 0.75, s * 0.7, 0, s); c.bezierCurveTo(-s * 0.75, s * 0.7, -s, -s * 0.5, 0, -s); c.fill(); c.strokeStyle = '#0002'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, -s); c.lineTo(0, s); c.stroke(); c.restore();
-  }
-});
-const needles = () => canvas(256, 512, (c) => { // ось лапы — снизу вверх
-  const twig = (x: number, y: number, a: number, len: number, w: number) => {
-    c.strokeStyle = '#6a5a48'; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(a) * len, y - Math.cos(a) * len); c.stroke();
-    for (let t = 0; t < len; t += 4.2) for (const s of [-1, 1]) { const px = x + Math.sin(a) * t, py = y - Math.cos(a) * t, b = a + s * (0.75 + hash(t + x) * 0.4), n = 13 + hash(t * 3 + y) * 9; c.strokeStyle = `hsl(${88 + hash(t + y) * 36},${16 + hash(t) * 16}%,${46 + hash(t * 7 + x) * 46}%)`; c.lineWidth = 1.7; c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.sin(b) * n, py - Math.cos(b) * n); c.stroke(); }
-  };
-  for (let i = 0; i < 22; i++) { const k = hash(i * 2.3), y = 505 - i * 22 + k * 12, l = Math.min(118, 46 + i * 10, (23 - i) * 11 + 14) * (0.65 + k * 0.45); twig(128, y, (i % 2 ? 1 : -1) * (0.7 + hash(i) * 0.5), l, 2.5); }
-  twig(128, 511, 0, 495, 6);
-});
-const bark = () => canvas(128, 256, (c) => { c.fillStyle = '#7a6e62'; c.fillRect(0, 0, 128, 256); for (let i = 0; i < 260; i++) { c.fillStyle = hash(i) < 0.6 ? '#2a221c66' : '#b5a89855'; c.fillRect(hash(i * 1.7) * 128, hash(i * 2.9) * 256, 2 + hash(i) * 3, 14 + hash(i * 5) * 40); } }, true);
-
-/** Листва двусторонняя, но нормали заданы вручную: переворачивать их на изнанке нельзя. */
-function leafMaterial(map: THREE.Texture, alphaTest: number) {
-  const m = new THREE.MeshStandardMaterial({ map, alphaTest, side: THREE.DoubleSide, roughness: 0.85, vertexColors: true });
-  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
-  return m;
-}
-
 /** Саженцы в клумбах вдоль проспекта, как на фото: между фонарями, в полутора метрах от бордюра. */
 export function avenuePlants(map: CityMap, lamps: V2[], free: (x: number, z: number) => boolean): Plant[] {
   const out: Plant[] = [];
@@ -193,31 +113,11 @@ export function avenuePlants(map: CityMap, lamps: V2[], free: (x: number, z: num
   return out;
 }
 
-/** Липа из Blender (tools/blender/make-linden.py). Пока включается ключом ?trees=new. */
-let linden: { wood: THREE.Mesh; leaf: THREE.Mesh } | undefined;
-export async function loadTrees() {
-  if (new URLSearchParams(location.search).get('trees') !== 'new') return;
-  const g = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/trees/linden.glb`), wood = g.scene.getObjectByName('Wood') as THREE.Mesh, leaf = g.scene.getObjectByName('Leaves') as THREE.Mesh;
-  const map = (leaf.material as THREE.MeshStandardMaterial).map!; map.anisotropy = 8; leaf.material = leafMaterial(map, 0.4); linden = { wood, leaf };
-}
+/** Дерево из паспорта дома, с площади или из клумбы. */
+export function treeOf({ p, kind, scale = 1 }: Plant): Tree { const h = hash(p[0] * 1.9 + p[1] * 5.3); return { p, kind, scale: scale * (kind === 'sapling' ? 0.85 + h * 0.35 : 0.78 + h * 0.36), blue: kind === 'spruce' && h > 0.45 }; }
 
-export function plantTrees(scene: THREE.Scene, plants: Plant[]) {
-  const green = foliage(), needle = needles(), barkMat = new THREE.MeshStandardMaterial({ map: bark(), roughness: 1 }), broad = leafMaterial(green, 0.42), conifer = leafMaterial(needle, 0.22);
-  const models: Record<TreeKind, { wood: G; leaf: G }[]> = {
-    linden: [1, 2, 3].map((s) => broadleaf(s, 4.2, 0.24, 3.3, [5, 4, 3], 6, 1.1)),
-    sapling: [4, 5, 6].map((s) => broadleaf(s, 2, 0.055, 1.15, [5, 3], 4, 0.55)),
-    spruce: [7, 8].map((s) => spruce(s, 12)),
-  };
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), groups = new Map<string, Plant[]>();
-  plants.forEach((t) => { const k = `${t.kind}:${Math.floor(hash(t.p[0] * 3.7 + t.p[1]) * models[t.kind].length)}`; groups.set(k, [...(groups.get(k) ?? []), t]); });
-  for (const [key, list] of groups) {
-    const [kind, i] = key.split(':') as [TreeKind, string], g = models[kind][+i], fine = kind === 'linden' ? linden : undefined, wood = new THREE.InstancedMesh(fine?.wood.geometry ?? g.wood, fine?.wood.material ?? barkMat, list.length), leaf = new THREE.InstancedMesh(fine?.leaf.geometry ?? g.leaf, fine?.leaf.material ?? (kind === 'spruce' ? conifer : broad), list.length);
-    list.forEach(({ p, scale = 1 }, n) => {
-      const h = hash(p[0] * 1.9 + p[1] * 5.3), s = scale * (kind === 'sapling' ? 0.85 + h * 0.4 : 0.8 + h * 0.45); m.compose(v3(p[0], 0, p[1]), q.setFromAxisAngle(UP, h * 40), v3(s, s * (0.92 + hash(h * 99) * 0.2), s)); wood.setMatrixAt(n, m); leaf.setMatrixAt(n, m);
-      leaf.setColorAt(n, fine ? c.setRGB(0.9 + h * 0.25, 0.92 + hash(h * 7) * 0.16, 0.9) : kind === 'spruce' ? c.setHSL(0.31 + h * 0.05, 0.24, 0.2 + h * 0.05) : c.setHSL(0.21 + h * 0.05, 0.42, 0.24 + hash(h * 7) * 0.08));
-    });
-    wood.castShadow = leaf.castShadow = wood.receiveShadow = leaf.receiveShadow = true; scene.add(wood, leaf);
-  }
+export function plantBeds(scene: THREE.Scene, plants: Plant[]) {
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion();
   // Приствольные клумбы: вытянутый восьмиугольник из светлого камня с травой
   const beds = plants.filter((t) => t.bed !== undefined); if (!beds.length) return;
   const ring = (a: number, b: number, k: number) => [[a - k, -b], [a, -b + k], [a, b - k], [a - k, b], [-a + k, b], [-a, b - k], [-a, -b + k], [-a + k, -b]].map(([x, y]) => new THREE.Vector2(x, y));
