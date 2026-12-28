@@ -10,11 +10,12 @@ import { buildPark, parkParts } from './park';
 import { buildPlates } from './plates';
 import { buildRiver, carveRiver, overWater, riverStencil } from './river';
 import { blockSquare, buildVictory, exitHoles, inExit, islandGround, loadSquare, slabDetail, squareLamps, squareVases, streetSaplings, surveyed, victoryIsland, victoryPlants } from './victory';
+import { BRIDGE_LAMPS, bridgeWalks, onAvenueBridge } from './avenueBridge';
 import { detailNear, scatter as placeModel } from './squareKit';
 import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type Plant } from './street';
 import * as tex from './textures';
 import { buildMetro, inMetro, loadMetro, metroHoles, placeMetro } from './metro';
-import { byRiver, flood, lampPosts, lightPools, rooted } from './nightlight';
+import { byRiver, flood, lampPosts, lightPools, rooted, setNightlight } from './nightlight';
 import { chooseTree, loadTrees, plantForest } from './trees';
 import { approachRoad, ownLanes, surveyMarks } from './roadMarks';
 import { busLane, leftLanes, movesAt, noStopping, settleSignals, signsAt } from './survey';
@@ -92,7 +93,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   const audit: City['audit'] = (extra = []) => [...roadside, ...extra, ...walls.items.filter((w) => w.o.kind === 'tree' || w.o.kind === 'metro').map((w) => ({ kind: w.o.kind, x: (w.a[0] + w.b[0]) / 2, z: (w.a[1] + w.b[1]) / 2 }))]
     .map((o) => ({ ...o, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, depth: Math.round(depthOn(o.x, o.z) * 10) / 10 })).filter((o) => o.depth > (o.kind === 'kerb' ? 0.8 : 0.3)).concat(markOff);
   const asphalt = (x: number, z: number) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.o.cls >= 1 && s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1]));
-  return { asphalt, audit, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
+  return { asphalt, audit, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => { setNightlight(k); nightHooks.forEach((f) => f(k)); }, tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
 }
 
 // ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
@@ -115,7 +116,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   layer(green, tex.pbr('grass', 0.17), 1, 1.5);
   const water = new Mesher(); for (const a of map.areas) if (a.kind === 'water' && !a.river) water.flat(a.outer, a.holes, 0, C('#2f4d5c')); layer(water, null, 0.05);
   const pave = new Mesher(), setts = new Mesher(), slab = C('#e9e5dd'), sett = C('#a9a7a1'), toStar = (v: V2) => Math.hypot(v[0] - map.victory[0], v[1] - map.victory[1]), side = (p: V2) => (toStar(p) < 125 ? ([setts, sett] as const) : ([pave, slab] as const));
-  for (const p of map.paths) { const [m, c] = side(p.pts[0]); if (p.area) m.flat(p.pts.slice(0, -1), [], 0, c); else m.ribbon(p.pts, p.w, 0, c); }
+  for (const p of map.paths) { const [m, c] = side(p.pts[0]); if (p.area) m.flat(p.pts.slice(0, -1), [], 0, c); else p.pts.forEach((a, i) => { const b = p.pts[i + 1]; if (!b) return; const [q, k] = side([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); q.ribbon([a, b], p.w, 0, k); }); }
   for (const r of map.roads) if (r.cls >= 2) r.pts.forEach((p, i) => { const q = r.pts[i + 1]; if (!q) return; const [m, c] = side([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]); m.ribbon([p, q], r.width + 7, 0, c); });
   // Плитка от бордюра настоящего контура наружу; то, что попадает внутрь, закроет асфальт. У площади тротуары шире
   for (const s of map.surfaces) for (const r of [s.outer, ...s.holes]) r.forEach((p, i) => { const q = r[(i + 1) % r.length], near = Math.min(toStar(p), toStar(q)) < 100; if (!near) pave.ribbon([p, q], 7, 0, slab); });
@@ -127,6 +128,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const runs: V2[][] = []; for (const { outer: r } of map.surfaces) { if (!r.some((p) => toStar(p) < 35)) continue; const far = Math.max(0, r.findIndex((p) => toStar(p) > 130)); let run: V2[] = []; for (let i = 0; i <= r.length; i++) { const p = r[(far + i) % r.length]; if (toStar(p) < 130) run.push(p); else { if (run.length > 1) runs.push(run); run = []; } } if (run.length > 1) runs.push(run); }
   for (const [w, c] of [[15, '#a9a7a1'], [3, '#a9685c'], [1.6, '#a9a7a1']] as const) for (const r of runs) brick.ribbon(r, w, 0, C(c));
   if (avenue.length) { const [dx, dz] = avenue.flatMap((r) => r.pts.slice(1).map((p, i) => [p[0] - r.pts[i][0], p[1] - r.pts[i][1]])).reduce((x, y) => (Math.hypot(...y) > Math.hypot(...x) ? y : x)); layer(brick, null, 0.9).map = tex.pavers(Math.atan2(dz, dx)); }
+  const walks = new Mesher(); bridgeWalks(walks, C('#8d867c')); layer(walks, null, 0.95);
   const island = victoryIsland(map);
   // Жёлтая рельефная плитка для незрячих вокруг фонарей площади
   if (island.length) { const pads = new Mesher(); for (const l of squareLamps((x, z) => onSurface(map, x, z))) if (!inRing(l.p[0], l.p[1], island)) pads.quad(l.p[0], l.p[1], [Math.cos(l.a), -Math.sin(l.a)], 2.1, 2.1, 0, C('#cdb06a')); layer(pads, null, 0.9); }
@@ -465,12 +467,12 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   // Фонари вдоль главных улиц
   // У площади Победы они стоят по спутниковому снимку, дальше — по правилу
   const square = island.length ? squareLamps((x, z) => onSurface(map, x, z)).filter((l) => ROADS_ONLY || !inMetro(l.p[0], l.p[1], 0.3)) : [];
-  const lamps: { p: V2; a: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...map.lamps.filter((p) => !onRoad(p[0], p[1], 0)).map((p) => ({ p, a: 0 }))];
+  const lamps: { p: V2; a: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...map.lamps.filter((p) => !onRoad(p[0], p[1], 0)).map((p) => ({ p, a: 0 }))];
   for (const r of map.roads) {
     if (r.cls < 4) continue; let next = 12;
     for (let i = 1, s = 0; i < r.pts.length; i++) {
       const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], o = r.width / 2 + 1.1;
-      for (; next < s + len; next += 26) { const t = next - s, p = offKerb(a[0] + d[0] * t - d[1] * o, a[1] + d[1] * t + d[0] * o, [-d[1], d[0]], 0.8); if (!(island.length && surveyed(p[0], p[1])) && !onRoad(p[0], p[1], 0.5) && !lamps.some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 18)) lamps.push({ p, a: Math.atan2(d[1], -d[0]) }); }
+      for (; next < s + len; next += 26) { const t = next - s, p = offKerb(a[0] + d[0] * t - d[1] * o, a[1] + d[1] * t + d[0] * o, [-d[1], d[0]], 0.8); if (!(island.length && surveyed(p[0], p[1])) && !onAvenueBridge(p[0], p[1], 6) && !onRoad(p[0], p[1], 0.5) && !lamps.some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 18)) lamps.push({ p, a: Math.atan2(d[1], -d[0]) }); }
       s += len;
     }
   }

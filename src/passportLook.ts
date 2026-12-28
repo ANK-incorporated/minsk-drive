@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { quad, type Edge } from './facade';
 import { Mesher, hash } from './geom';
-import { flood, rooted, setNightlight } from './nightlight';
+import { flood, rooted } from './nightlight';
 import { pbr } from './textures';
 import type { V2 } from './types';
 
@@ -117,5 +117,5 @@ export function finish(scene: THREE.Scene, plaster: { normalMap: THREE.Texture; 
   add(parts.sign, new THREE.MeshStandardMaterial({ map: labelMap(), alphaTest: 0.4, roughness: 0.9 }), false);
   const letters = glyphMap(), neon = new THREE.MeshStandardMaterial({ map: letters, emissiveMap: letters, emissive: 0xffffff, emissiveIntensity: 0.25, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }); add(parts.neon, neon);
   const sh = add(parts.shade, new THREE.MeshBasicMaterial({ map: shadeMap(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false); sh.renderOrder = 1;
-  return (k: number) => { setNightlight(k); lit.emissiveIntensity = k * 1.4; neon.emissiveIntensity = 0.25 + k * 2.2; };
+  return (k: number) => { lit.emissiveIntensity = k * 1.4; neon.emissiveIntensity = 0.25 + k * 2.2; };
 }

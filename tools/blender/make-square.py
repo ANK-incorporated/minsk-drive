@@ -327,6 +327,30 @@ for i in range(4):
     T = turn(i) @ Matrix.Rotation(TAU / 8, 4, 'Z') @ Matrix.Translation((0, -.42, 6.2)) @ Matrix.Rotation(.16, 4, 'X'); K.box((-.2, -.17, -.36), (.2, .17, .36), 'rim', 9, 1, '', T); K.box((-.17, -.185, -.33), (.17, -.17, .33), 'metal', 9, 1, '+y', T)
 build('Speakers', K, None, 24, .4)
 
+# ================= Решётка моста проспекта: секция 2 м (розетка, ветви с листьями, веера) и столбик с шаром =================
+I = Part(); IZ = .47
+for z0, z1, t in ((.05, .1, .03), (.86, .91, .035)): I.box((0, -t, z0), (2, t, z1), 'iron', 9)
+for x in (.13, 1.87): I.box((x - .012, -.012, .1), (x + .012, .012, .86), 'iron', 9)
+ring = lambda r, t, n, k: I.tube([(1 + math.cos(i * TAU / n) * r, 0, IZ + math.sin(i * TAU / n) * r) for i in range(n + 1)], t, 'iron', k, ends=False)
+ring(.36, .03, 26, 6); ring(.31, .012, 22, 4)
+for i in range(16): # лепестки розетки — вытянутые петли
+    a = i * TAU / 16; I.tube([(1 + math.cos(a + u) * r, 0, IZ + math.sin(a + u) * r) for r, u in ((.1, 0), (.2, -.15), (.27, -.12), (.305, 0), (.27, .12), (.2, .15), (.1, 0))], .009, 'iron', 3, ends=False)
+M = Matrix.Translation((1, 0, IZ)) @ Matrix.Rotation(math.pi / 2, 4, 'X')
+for i in range(8): a = i * TAU / 8; c, q = math.cos(a), math.sin(a); I.tube([(1 + c * .03, 0, IZ + q * .03), (1 + c * .08, 0, IZ + q * .08), (1 + c * .13, 0, IZ + q * .13)], [.03, .034, .008], 'iron', 5)
+for sx in (-1, 1):
+    X = lambda x, z, y=0: (1 + sx * x, y, IZ + z)
+    for k in range(7): # веер у розетки
+        a = (k - 3) * .3; I.tube([X(.37, 0), X(.37 + math.cos(a) * .16, math.sin(a) * .13), X(.37 + math.cos(a) * .3, math.sin(a) * .2)], [.02, .026, .006], 'iron', 4)
+    for sz in (-1, 1): # ветвь из угла к розетке, листья парами
+        B = [X(.85, sz * .37), X(.7, sz * .27), X(.56, sz * .27), X(.42, sz * .33)]; I.tube(B, .012, 'iron', 4)
+        for (x, z), d in (((.79, .33), 1), ((.7, .27), -1), ((.63, .265), 1), ((.56, .27), -1), ((.49, .3), 1)):
+            for e in (-1, 1): I.tube([X(x, sz * z), X(x - .05, sz * (z + e * .05)), X(x - .11, sz * (z + e * .075))], [.008, .02, .004], 'iron', 4)
+        I.tube([X(.85, sz * .37), X(.8, sz * .2), X(.72, sz * .1)], [.012, .012, .02], 'iron', 4)
+build('Rail', I, 0, 24, .45)
+I = Part(); I.box((-.075, -.075, -.05), (.075, .075, .97), 'iron', 9)
+for z in (.3, .62, .9): I.box((-.09, -.09, z), (.09, .09, z + .03), 'iron', 9)
+I.lathe([(.06, .97), (.035, .99), (.035, 1.0), (.055, 1.02), (.068, 1.06), (.055, 1.1), (.03, 1.12), (0, 1.13)], 'iron', 10); build('RailPost', I, 0, 24, .45)
+
 # ================= Выход метро на островке =================
 # Ноль — середина, −Y — к дороге, +Y — к площади. По краям два марша спускаются от площади к нижней площадке у дороги,
 # посередине лестница уходит под площадь, над ней наклонная чёрная плита с лавровой ветвью.
@@ -390,7 +414,7 @@ bpy.ops.export_scene.gltf(filepath=args[0], export_format='GLB', export_yup=True
 if len(args) > 2:
     sc = bpy.context.scene
     for k, x, b in mats.values(): k.node_tree.links.new(x.outputs[2], b.inputs['Base Color'])
-    at = {'Wreath': (10.5, -10.6, 0), 'City': (22, -20, -1), 'Bollard': (23.6, -20, -1), 'Flame': (-6, -23.4, -1), 'Lamp': (30, -10, -1), 'LampBulb': (30, -10, -1), 'LampFar': (34, -10, -1), 'LampFarBulb': (34, -10, -1), 'Garland': (30, -10, -1), 'RingStar': (30, -10, -1), 'Vase': (26, -20, -1), 'Clump': (28, -20, -1), 'Juniper': (30, -20, -1)}
+    at = {'Wreath': (10.5, -10.6, 0), 'City': (22, -20, -1), 'Bollard': (23.6, -20, -1), 'Flame': (-6, -23.4, -1), 'Lamp': (30, -10, -1), 'LampBulb': (30, -10, -1), 'LampFar': (34, -10, -1), 'Rail': (36, -10, -1), 'RailPost': (36, -10, -1), 'LampFarBulb': (34, -10, -1), 'Garland': (30, -10, -1), 'RingStar': (30, -10, -1), 'Vase': (26, -20, -1), 'Clump': (28, -20, -1), 'Juniper': (30, -20, -1)}
     at.update(Exit=(22, -34, -1), Speakers=(30, -10, -1))
     for n, p in at.items():
         if n in bpy.data.objects: bpy.data.objects[n].location = p

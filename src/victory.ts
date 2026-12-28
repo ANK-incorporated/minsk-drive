@@ -9,9 +9,11 @@ import type { Building, CityMap, V2 } from './types';
 // Площадь Победы. План островка снят со спутникового снимка (12 см на точку), вид предметов — с панорам и фотографий.
 // Местные оси: ноль — центр обелиска, x — поперёк проспекта, z — вперёд, к вечному огню (на юго-запад).
 export { loadSquare };
-const ANGLE = -0.877, SIN = Math.sin(ANGLE), COS = Math.cos(ANGLE), CENTRE: V2 = [429.7, -295.5];
-const world = (x: number, z: number): V2 => [CENTRE[0] + COS * x + SIN * z, CENTRE[1] - SIN * x + COS * z];
-const local = ([x, z]: V2): V2 => [COS * (x - CENTRE[0]) - SIN * (z - CENTRE[1]), SIN * (x - CENTRE[0]) + COS * (z - CENTRE[1])];
+const ANGLE = -0.877, SIN = Math.sin(ANGLE), COS = Math.cos(ANGLE), CENTRE: V2 = [432.5, -297.3];
+/** Местные размеры сняты со снимка при 0,1217 м на точку, а верно 0,12361 (x = 340,47 + 0,12361·px, z = −352,29 + 0,12361·py для …-krupno.jpg). */
+const K = 1.0157;
+const world = (x: number, z: number): V2 => [CENTRE[0] + (COS * x + SIN * z) * K, CENTRE[1] + (COS * z - SIN * x) * K];
+const local = ([x, z]: V2): V2 => [(COS * (x - CENTRE[0]) - SIN * (z - CENTRE[1])) / K, (SIN * (x - CENTRE[0]) + COS * (z - CENTRE[1])) / K];
 /** Ось симметрии островка чуть правее обелиска. */
 const AXIS = 0.4;
 /** Край островка в местных осях. */
@@ -85,19 +87,19 @@ function paving() {
   for (let i = 0; i < 260; i++) { const x = X0 + hash(i) * (X1 - X0), z = Z0 + hash(i + 500) * (Z1 - Z0), r = 0.8 + hash(i + 900) * 3.4, g = c.createRadialGradient(x, z, 0, x, z, r); g.addColorStop(0, hash(i + 70) < 0.6 ? 'rgba(60,62,58,0.09)' : 'rgba(235,235,225,0.1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x - r, z - r, r * 2, r * 2); }
   const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false;
   // Развёртка земли — метры карты: переводим их в местные оси, а те — в доли картинки
-  const kx = 1 / (X1 - X0), kz = 1 / (Z1 - Z0); t.matrixAutoUpdate = false;
-  t.matrix.set(COS * kx, -SIN * kx, (-COS * CENTRE[0] + SIN * CENTRE[1] - X0) * kx, SIN * kz, COS * kz, (-SIN * CENTRE[0] - COS * CENTRE[1] - Z0) * kz, 0, 0, 1); return t;
+  const kx = 1 / (X1 - X0) / K, kz = 1 / (Z1 - Z0) / K; t.matrixAutoUpdate = false;
+  t.matrix.set(COS * kx, -SIN * kx, (-COS * CENTRE[0] + SIN * CENTRE[1] - X0 * K) * kx, SIN * kz, COS * kz, (-SIN * CENTRE[0] - COS * CENTRE[1] - Z0 * K) * kz, 0, 0, 1); return t;
 }
 
 // ---------- Что где стоит ----------
 /** Основания фонарей по снимку; star — на опоре звезда в кольце, talk — динамики, wire — праздничный каркас. Метры карты. */
 const LAMPS: { p: V2; star?: true; talk?: true; wire?: true }[] = [
-  { p: [369.9, -305.1], wire: true }, { p: [386.5, -320.5], wire: true }, { p: [353.3, -288.5], wire: true }, { p: [345.7, -260.9], wire: true }, { p: [444.2, -246.5], wire: true }, { p: [425.8, -232.3], wire: true }, { p: [478, -312.1], star: true }, { p: [480.1, -299.5], wire: true }, { p: [478.6, -282.3], wire: true },
-  { p: [473.9, -254.3] }, { p: [398.9, -346.6], wire: true }, { p: [421.2, -345.1], wire: true }, { p: [446.5, -344.3], star: true }, { p: [381.6, -344.1] }, { p: [431, -319.2] }, { p: [453, -294.4] }, { p: [406.3, -244.5], star: true, talk: true }, { p: [376.5, -281.2], star: true, talk: true },
+  { p: [371.7, -307.1], wire: true }, { p: [388.6, -322.7], wire: true }, { p: [354.9, -290.2], wire: true }, { p: [347.1, -262.2], wire: true }, { p: [447.2, -247.6], wire: true }, { p: [428.5, -233.1], wire: true }, { p: [481.5, -314.2], star: true }, { p: [483.6, -301.4], wire: true }, { p: [482.1, -283.9], wire: true },
+  { p: [477.3, -255.5] }, { p: [401.2, -349.2], wire: true }, { p: [423.8, -347.7], wire: true }, { p: [449.5, -346.9], star: true }, { p: [383.6, -346.7] }, { p: [433.8, -321.4] }, { p: [456.1, -296.2] }, { p: [408.7, -245.5], star: true, talk: true }, { p: [378.4, -282.8], star: true, talk: true },
 ];
 lampSpots.push(...LAMPS.map((l) => l.p));
 /** Вазоны с цветами вдоль бордюров, по снимку. */
-const VASES: V2[] = [[372.6, -307.8], [375.5, -310.2], [378.2, -312.4], [381, -315.1], [383.7, -317.7], [429.3, -235], [432.1, -237.3], [434.9, -239.6], [437.7, -241.9], [440.1, -244.2], [480.1, -296.1], [480.1, -293.2], [479.8, -289.7], [479.2, -286.5], [427.4, -346.3], [431.5, -346.5], [435.2, -346.5], [439.1, -346.1], [442.6, -346.6]];
+const VASES: V2[] = [[374.5, -309.8], [377.4, -312.3], [380.1, -314.5], [383, -317.2], [385.7, -319.9], [432, -235.9], [434.9, -238.2], [437.7, -240.5], [440.6, -242.9], [443, -245.2], [483.6, -297.9], [483.6, -295], [483.3, -291.4], [482.7, -288.2], [430.1, -348.9], [434.3, -349.1], [438, -349.1], [442, -348.7], [445.6, -349.2]];
 /** Отодвигает предмет от асфальта на gap метров: контур дороги местами расходится со снимком до метра. */
 function clear(p: V2, wet: (x: number, z: number) => boolean, gap: number): V2 {
   let [x, z] = p; for (let k = 0; k < 24; k++) { let dx = 0, dz = 0; for (let i = 0; i < 16; i++) { const a = (i * Math.PI) / 8; for (const r of [gap, gap / 2]) if (wet(x + Math.cos(a) * r, z + Math.sin(a) * r)) { dx -= Math.cos(a); dz -= Math.sin(a); } } const l = Math.hypot(dx, dz); if (!l) break; x += (dx / l) * 0.2; z += (dz / l) * 0.2; }
@@ -114,7 +116,7 @@ export const squareVases = (wet: (x: number, z: number) => boolean) => VASES.map
 /** Ели в ряд за гранитной стенкой: по пять с каждой стороны. */
 export const victoryPlants = (): Plant[] => [-1, 1].flatMap((k) => [23.6, 26.5, 29.4, 32.3, 35.2].map((z, i): Plant => ({ p: world(AXIS + k * 19.8, z), kind: 'spruce', scale: 0.42 + hash(i * 3.7 + k) * 0.06 })));
 /** Саженцы в клумбах вдоль дома 37 на улице Киселёва. */
-export const streetSaplings = (wet: (x: number, z: number) => boolean): Plant[] => [8, 15, 22].map((t) => ({ p: clear([409.7 - 0.64 * t - 0.768 * 5.5, -362.8 - 0.768 * t + 0.64 * 5.5], wet, 1.6), kind: 'sapling', bed: Math.atan2(0.768, -0.64) }));
+export const streetSaplings = (wet: (x: number, z: number) => boolean): Plant[] => ([[383.3, -373.1], [377.8, -390.4], [397.5, -369], [409.5, -355.3]] as V2[]).map((p) => ({ p: clear(p, wet, 1.6), kind: 'sapling', bed: Math.atan2(0.768, -0.64) }));
 /** Выход метро на островке: 5,9 на 3,7 м в каждую сторону от середины, срезанные углы — к дороге. */
 const EXIT = { x: 17.2, z: 50, a: 5.9, b: 3.7, c: 1.5 };
 const exitRing = (k: number, pad = 0, cut = 0): V2[] => { const { x, z, a, b, c } = EXIT, A = a + pad, B = b + pad; return ([[-A, -b + cut], [-A, B - c], [-A + c, B], [A - c, B], [A, B - c], [A, -b + cut]] as V2[]).map(([u, v]) => world(AXIS + k * (x + v), z + u)); };
@@ -141,7 +143,7 @@ export function blockSquare(add: (a: V2, b: V2, o: Building) => void) {
 function cafe(pad = 0) {
   const wall: V2[] = [[499.5, -303.4], [499.5, -297.5], [498.5, -290.2], [497.2, -283.6], [495.4, -278.1]], st: { p: V2; q: V2 }[] = [];
   wall.forEach((a, i) => { const b = wall[i + 1]; if (!b) return; const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(l / 2.6), at = (t: number): V2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; for (let k = 0; k < n + (i === wall.length - 2 ? 1 : 0); k++) st.push({ p: at(k / n), q: at(k / n) }); });
-  st.forEach((s, i) => { const a = st[Math.max(0, i - 1)].p, b = st[Math.min(st.length - 1, i + 1)].p, l = Math.hypot(b[0] - a[0], b[1] - a[1]), n: V2 = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; s.q = [s.p[0] + n[0] * (4.4 + pad), s.p[1] + n[1] * (4.4 + pad)]; });
+  st.forEach((s, i) => { const a = st[Math.max(0, i - 1)].p, b = st[Math.min(st.length - 1, i + 1)].p, l = Math.hypot(b[0] - a[0], b[1] - a[1]), n: V2 = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; s.q = [s.p[0] + n[0] * (9.2 + pad), s.p[1] + n[1] * (9.2 + pad)]; });
   return { st, outline: [...st.map((s) => s.p), ...st.map((s) => s.q).reverse()] };
 }
 /** Зал за стеклом: тёмные стены, полки, тёплые лампы, столы и люди в глубине. */
@@ -153,7 +155,7 @@ function interior() {
   for (let i = 0; i < 14; i++) { const x = i * 73 + hash(i + 40) * 30; c.fillStyle = '#17110d'; c.fillRect(x, 188, 46, 7); c.fillRect(x + 20, 194, 6, 60); if (hash(i + 77) < 0.6) { c.beginPath(); c.arc(x - 6, 150, 9, 0, 7); c.fill(); c.fillRect(x - 18, 160, 24, 60); } }
   const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
 }
-const UMBRELLAS: V2[] = [[441, -360.4], [446.6, -359.6], [452.4, -358], [459.6, -361.4]];
+const UMBRELLAS: V2[] = [[456.8, -362.6], [461.2, -368.3]];
 /** Стеклянная терраса с маркизой и ящиками цветов, летние зонты у дома 37. Возвращает ночной свет. */
 function buildCafe(scene: THREE.Scene, wet: (x: number, z: number) => boolean) {
   const { st } = cafe(), frame = new Mesher(), cloth = new Mesher(), glass = new Mesher(), warm = new Mesher(), C = (c: string) => new THREE.Color(c), dark = C('#25272a'), wood = C('#6b625a'), white = C('#e6e4dd'), flowers: THREE.Matrix4[] = [];
@@ -164,10 +166,10 @@ function buildCafe(scene: THREE.Scene, wet: (x: number, z: number) => boolean) {
     post(frame, q, 0.05, 0, 2.95, dark); const s = st[i + 1]; if (!s) return; const e = mix(p, q, 1.09), f = mix(s.p, s.q, 1.09);
     for (const [a, b] of [[p, s.p], [s.p, p]] as const) cloth.wall(a, b, 3.5, a === p ? e : f, b === p ? e : f, 3, white, [0, 1], [0, 1]);
     both(cloth, e, f, 2.72, 3, C('#d9d6cd')); both(frame, q, s.q, 2.78, 2.9, dark); both(frame, q, s.q, 0, 0.12, dark); both(glass, q, s.q, 0.12, 2.78, C('#ffffff')); const h = mix(q, s.q, 0.5); post(frame, h, 0.025, 0, 2.8, dark);
-    warm.wall(mix(p, q, 0.05), mix(s.p, s.q, 0.05), 0.1, mix(p, q, 0.05), mix(s.p, s.q, 0.05), 3.2, C('#ffffff'), [i / 4, (i + 1) / 4], [0, 1]); frame.flat([p, s.p, s.q, q], [], 0.06, C('#4a4038'));
+    warm.wall(mix(p, q, 0.5), mix(s.p, s.q, 0.5), 0.1, mix(p, q, 0.5), mix(s.p, s.q, 0.5), 3.2, C('#ffffff'), [i / 4, (i + 1) / 4], [0, 1]); frame.flat([p, s.p, s.q, q], [], 0.06, C('#4a4038'));
     for (const t of [0.27, 0.73]) { const c = mix(mix(q, s.q, t), mix(p, s.p, t), -0.14), d: V2 = [(s.q[0] - q[0]) / 2.6, (s.q[1] - q[1]) / 2.6], n: V2 = [-d[1], d[0]], k = (u: number, v: number): V2 => [c[0] + d[0] * u + n[0] * v, c[1] + d[1] * u + n[1] * v], r = [k(-0.55, -0.2), k(0.55, -0.2), k(0.55, 0.2), k(-0.55, 0.2)]; r.forEach((a, j) => both(frame, a, r[(j + 1) % 4], 0, 0.62, wood)); for (const u of [-0.36, 0, 0.36]) { const o = k(u, 0); flowers.push(new THREE.Matrix4().makeRotationY(o[0] * 5).scale(new THREE.Vector3(0.7, 0.8, 0.7)).setPosition(o[0], 0.56, o[1])); } }
     // Столики внутри
-    const t = mix(mix(p, s.p, 0.5), mix(q, s.q, 0.5), 0.55); post(frame, t, 0.04, 0, 0.72, dark); post(frame, t, 0.38, 0.72, 0.76, C('#8d7458'));
+    const t = mix(mix(p, s.p, 0.5), mix(q, s.q, 0.5), 0.75); post(frame, t, 0.04, 0, 0.72, dark); post(frame, t, 0.38, 0.72, 0.76, C('#8d7458'));
   });
   st.forEach((s, i) => { if (i === 0) both(glass, s.p, s.q, 0.1, 2.9, C('#ffffff')); if (i === st.length - 1) both(frame, s.p, s.q, 0, 3, C('#1d1f21')); }); // дальний от площади торец глухой
   // Буквы над террасой

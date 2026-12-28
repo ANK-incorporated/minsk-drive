@@ -1,3 +1,4 @@
+import { AVENUE_EDGES, buildBridgeRails } from './avenueBridge';
 import * as THREE from 'three';
 import { Edge, quad } from './facade';
 import { Mesher, inRing, offsetRing, type SegGrid } from './geom';
@@ -18,7 +19,7 @@ const C = (s: string) => new THREE.Color(s), smooth = (a: number, b: number, x: 
 const river = (map: CityMap) => map.areas.filter((a) => a.river).map((a) => a.outer);
 
 /** Мостовое полотно: ось от реки до реки и половины ширины по обе стороны. */
-export interface Deck { e: Edge; road: boolean; half: number; s0: number; s1: number; a: V2; d: V2; L: number }
+export interface Deck { /** мост проспекта: перила и тумбы ставит avenueBridge.ts */ avenue: boolean; e: Edge; road: boolean; half: number; s0: number; s1: number; a: V2; d: V2; L: number }
 let cache: Deck[] | null = null;
 export function riverDecks(map: CityMap): Deck[] {
   if (cache) return cache; const rings = river(map), wet = (p: V2) => rings.some((r) => inRing(p[0], p[1], r)), out: Deck[] = [];
@@ -26,10 +27,10 @@ export function riverDecks(map: CityMap): Deck[] {
     .filter((b) => { for (let s = 0; s <= b.L; s += 1) if (wet([b.a[0] + b.d[0] * s, b.a[1] + b.d[1] * s])) return true; return false; }).sort((p, q) => +q.road - +p.road);
   while (rest.length) { // проезжие части и тротуары одного моста лежат рядом и параллельно
     const m = rest.shift()!, group = [m]; for (let i = rest.length - 1; i >= 0; i--) { const b = rest[i]; if (m.road && Math.abs(b.d[0] * m.d[0] + b.d[1] * m.d[1]) > 0.97 && Math.hypot(b.c[0] - m.c[0], b.c[1] - m.c[1]) < 32) group.push(...rest.splice(i, 1)); }
-    const off = group.flatMap((b) => { const o = -(b.c[0] - m.c[0]) * m.d[1] + (b.c[1] - m.c[1]) * m.d[0], w = b.w / 2 + (b.road ? 0.6 : 0.4); return [o - w, o + w]; }), lo = Math.min(...off), hi = Math.max(...off), mid = (lo + hi) / 2, half = (hi - lo) / 2;
+    const off = group.flatMap((b) => { const o = -(b.c[0] - m.c[0]) * m.d[1] + (b.c[1] - m.c[1]) * m.d[0], w = b.w / 2 + (b.road ? 0.6 : 0.4); return [o - w, o + w]; }), edges = m.road ? AVENUE_EDGES.filter((p) => Math.hypot(p[0] - m.c[0], p[1] - m.c[1]) < 40).map((p) => -(p[0] - m.c[0]) * m.d[1] + (p[1] - m.c[1]) * m.d[0]) : [], ends = edges.length === 2 ? edges : off, lo = Math.min(...ends), hi = Math.max(...ends), mid = (lo + hi) / 2, half = (hi - lo) / 2;
     const at = (s: number, o: number): V2 => [m.c[0] + m.d[0] * s - m.d[1] * o, m.c[1] + m.d[1] * s + m.d[0] * o]; let s0 = 99, s1 = -99;
     for (const o of [lo, mid, hi]) for (let s = 0, k = 0; k < 2; k++) for (s = 0; Math.abs(s) < 60; s += k ? 0.25 : -0.25) if (!wet(at(s, o)) && Math.abs(s) > 3) { s0 = Math.min(s0, s); s1 = Math.max(s1, s); break; }
-    const a = at(s0, mid); out.push({ e: new Edge(a, at(s1, mid)), road: m.road, half, s0: 0, s1: s1 - s0, a, d: m.d, L: s1 - s0 });
+    const a = at(s0, mid); out.push({ avenue: edges.length === 2, e: new Edge(a, at(s1, mid)), road: m.road, half, s0: 0, s1: s1 - s0, a, d: m.d, L: s1 - s0 });
   }
   return (cache = out);
 }
@@ -127,19 +128,20 @@ export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buil
         if (road) { const T = 0.55, ta = Math.min(ga - 0.35, a[1] + T), tb = Math.min(gb - 0.35, b[1] + T); quad(stone, [out(a, a[1], 0.1), out(b, b[1], 0.1), out(b, tb, 0.1), out(a, ta, 0.1)], n, i % 2 ? cap : C('#b0a795'), [[u[0], 0], [u[1], 0], [u[1], 0.18], [u[0], 0.18]]); quad(stone, [a, b, out(b, b[1], 0.1), out(a, a[1], 0.1)], [0, -1, 0], cap, [[0, 0], [1, 0], [1, 0.1], [0, 0.1]]); quad(stone, [out(a, ta, 0), out(b, tb, 0), out(b, tb, 0.1), out(a, ta, 0.1)], [0, 1, 0], cap, [[0, 0], [1, 0], [1, 0.1], [0, 0.1]]); }
       }
     }
+    if (k.avenue) buildBridgeRails(scene, solid);
     // Карниз, решётка и тумбы
     for (const side of [-1, 1]) {
       const [a, b] = ends[side < 0 ? 0 : 1], s0 = a - (road ? 9 : 1), s1 = b + (road ? 9 : 1), o = side * half, P = (s: number, y: number, d = 0): P3 => e.pt(s, H(s, o * 0.97) + y, o + side * d), step = road ? 2.3 : 2, n = Math.max(2, Math.round((s1 - s0) / step)), w = (s1 - s0) / n;
-      const end = P(s1, 0), start = P(s0, 0); { const p: V2 = [start[0], start[2]], q: V2 = [end[0], end[2]]; if (side > 0) solid(q, p); else solid(p, q); }
+      const end = P(s1, 0), start = P(s0, 0); if (!k.avenue) { const p: V2 = [start[0], start[2]], q: V2 = [end[0], end[2]]; if (side > 0) solid(q, p); else solid(p, q); }
       for (let i = 0; i < n; i++) {
-        const p = s0 + i * w, q = p + w, y = Math.min(H(p, o * 0.97), H(q, o * 0.97)), v = Math.max(H(p, o * 0.97), H(q, o * 0.97)), lo = side > 0 ? o - 0.3 : o - 0.22, hi = lo + 0.52; block(e, stone, p, q, y - 0.35, v + 0.16, lo, hi, cap); e.cap(stone, p, q, y - 0.35, lo, hi, -1, cap);
+        const p = s0 + i * w, q = p + w, y = Math.min(H(p, o * 0.97), H(q, o * 0.97)), v = Math.max(H(p, o * 0.97), H(q, o * 0.97)), lo = side > 0 ? o - 0.3 : o - 0.22, hi = lo + 0.52; block(e, stone, p, q, y - 0.35, v + (k.avenue ? 0.04 : 0.16), lo, hi, cap); e.cap(stone, p, q, y - 0.35, lo, hi, -1, cap); if (k.avenue) continue;
         const B = (s: number, h: number): P3 => { const g = P(s, h); g[1] = Math.max(g[1], v + h * 0.99 - 0.02); return g; };
         bar(iron, B(p, 1.12), B(q, 1.12), 0.035, black); bar(iron, B(p, 0.28), B(q, 0.28), 0.025, black); bar(iron, B(p, 0.1), B(p, 1.25), 0.045, black);
         if (road) { bar(iron, B(p, 0.98), B(q, 0.98), 0.018, black); for (const m of [p + w * 0.27, p + w * 0.73]) { for (let j = 0; j < 14; j++) { const A = (j / 14) * 6.2832, D = ((j + 1) / 14) * 6.2832; bar(iron, B(m + Math.cos(A) * 0.33, 0.63 + Math.sin(A) * 0.33), B(m + Math.cos(D) * 0.33, 0.63 + Math.sin(D) * 0.33), 0.022, black); if (j % 2) bar(iron, B(m, 0.63), B(m + Math.cos(A) * 0.33, 0.63 + Math.sin(A) * 0.33), 0.012, black); } } bar(iron, B(p + w / 2, 0.28), B(p + w / 2, 0.98), 0.02, black); lathe(iron, B(p, 0), B(p, 1.25)[1], [[0.05, 0], [0.075, 0.06], [0.05, 0.12], [0.01, 0.15]], 8, black); }
         else for (let j = 1; j < 14; j++) bar(iron, B(p + (w * j) / 14, 0.28), B(p + (w * j) / 14, 1.12), 0.012, black);
       }
       if (road) {
-        for (const s of [s0, (a + b) / 2, s1]) { const y = H(s, o * 0.97); block(e, stone, s - 0.45, s + 0.45, y - 0.5, y + 1.35, o - 0.32, o + 0.32, grey); block(e, stone, s - 0.52, s + 0.52, y + 1.35, y + 1.5, o - 0.39, o + 0.39, cap); }
+        for (const s of k.avenue ? [] : [s0, (a + b) / 2, s1]) { const y = H(s, o * 0.97); block(e, stone, s - 0.45, s + 0.45, y - 0.5, y + 1.35, o - 0.32, o + 0.32, grey); block(e, stone, s - 0.52, s + 0.52, y + 1.35, y + 1.5, o - 0.39, o + 0.39, cap); }
         for (const s of [a + (b - a) * 0.09, b - (b - a) * 0.09]) { // круглые ниши на щеках
           const y = H(s, o * 0.97) - 1.35, n: P3 = [e.n[0] * side, 0, e.n[1] * side]; for (let j = 0; j < 18; j++) { const A = (j / 18) * 6.2832, D = ((j + 1) / 18) * 6.2832, R = (t: number, r: number, d: number): P3 => e.pt(s + Math.cos(t) * r, y + Math.sin(t) * r, o + side * d); quad(stone, [R(A, 0.36, 0.03), R(D, 0.36, 0.03), R(D, 0, 0.03), R(A, 0, 0.03)], n, C('#3f3d38'), [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]]); quad(stone, [R(A, 0.36, 0.09), R(D, 0.36, 0.09), R(D, 0.5, 0.09), R(A, 0.5, 0.09)], n, cap, [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]]); }
         }
