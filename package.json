@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "check": "node tools/check/rules.mjs",
-    "shot": "node tools/check/shot.mjs"
+    "shot": "node tools/check/shot.mjs",
+    "check:road": "node tools/check/road.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

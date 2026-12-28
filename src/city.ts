@@ -33,7 +33,12 @@ const color = (s: string | undefined, fallback: THREE.Color) => {
 
 /** Точка лежит на проезжей части с настоящим контуром из OSM (площадь, мост), где ленты вокруг осей не покрывают асфальт целиком. */
 export const onSurface = (map: CityMap, x: number, z: number) => map.surfaces.some((s) => inRing(x, z, s.outer) && !s.holes.some((h) => inRing(x, z, h)));
-export interface City { roads: SegGrid<Road>; walls: SegGrid<Building>; /** асфальт вне лент дорог */ onSurface(x: number, z: number): boolean; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
+/** Режим «только дороги» (?roads в адресе): без зданий, деревьев, клумб, скамеек, метро, парка и монумента. Остаётся всё дорожное. */
+export const ROADS_ONLY = new URLSearchParams(location.search).has('roads');
+/** Всё, что стоит у дороги или образует её край: проверяется, что ничего из этого не оказалось на проезжей части. */
+export const roadside: { kind: string; x: number; z: number }[] = [];
+const note = (kind: string, x: number, z: number) => roadside.push({ kind, x, z });
+export interface City { /** находки проверки «ничего не стоит на проезжей части» */ audit(extra?: { kind: string; x: number; z: number }[]): { kind: string; x: number; z: number; depth: number }[]; roads: SegGrid<Road>; walls: SegGrid<Building>; /** асфальт вне лент дорог */ onSurface(x: number, z: number): boolean; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
 const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
@@ -42,13 +47,25 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   for (const r of map.roads) { const fix = LANES[r.id]; if (fix) Object.assign(r, fix); } // ручные поправки полос — до всего, что зависит от ширины
   const roads = new SegGrid<Road>(), walls = new SegGrid<Building>(10);
   for (const r of map.roads) for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1], r.pts[i], r, r.width / 2 + 12);
-  placeMetro((x, z) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1])));
+  if (!ROADS_ONLY) placeMetro((x, z) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1])));
   carveRiver(map); await stage('Дороги и разметка'); buildGround(map, scene, roads);
-  await stage('Здания'); buildBuildings(map, scene, walls);
-  await stage('Деревья, знаки, фонари'); await Promise.all([loadTrees(), loadMetro()]); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
-  const victory = buildVictory(map, scene); nightHooks.push(victory.night, flow.night, buildPark(map, scene, walls), buildMetro(scene, walls));
-  for (const r of victoryWalls(map)) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }, 3));
-  return { roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
+  await stage('Здания'); if (!ROADS_ONLY) buildBuildings(map, scene, walls);
+  await stage('Деревья, знаки, фонари'); if (!ROADS_ONLY) await Promise.all([loadTrees(), loadMetro()]); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
+  const victory = ROADS_ONLY ? { tick: () => {}, night: () => {} } : buildVictory(map, scene); nightHooks.push(victory.night, flow.night); if (!ROADS_ONLY) nightHooks.push(buildPark(map, scene, walls), buildMetro(scene, walls));
+  if (!ROADS_ONLY) for (const r of victoryWalls(map)) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }, 3));
+  // Глубина захода на проезжую часть, м: внутри настоящего контура — расстояние до его края, иначе — до края ленты дороги
+  const depthOn = (x: number, z: number) => {
+    let d = 0;
+    for (const s of map.surfaces) if (inRing(x, z, s.outer) && !s.holes.some((h) => inRing(x, z, h))) {
+      let m = Infinity; for (const ring of [s.outer, ...s.holes]) ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / l2)); m = Math.min(m, Math.hypot(x - a[0] - (b[0] - a[0]) * t, z - a[1] - (b[1] - a[1]) * t)); });
+      d = Math.max(d, m);
+    }
+    for (const s of roads.near(x, z)) if (s.o.cls >= 1 && !onSurface(map, s.q[0], s.q[1])) d = Math.max(d, s.o.width / 2 - s.dist); // у концов ленты асфальт скруглён тем же радиусом
+    return d;
+  };
+  const audit: City['audit'] = (extra = []) => [...roadside, ...extra, ...walls.items.filter((w) => w.o.kind === 'tree' || w.o.kind === 'metro').map((w) => ({ kind: w.o.kind, x: (w.a[0] + w.b[0]) / 2, z: (w.a[1] + w.b[1]) / 2 }))]
+    .map((o) => ({ ...o, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, depth: Math.round(depthOn(o.x, o.z) * 10) / 10 })).filter((o) => o.depth > (o.kind === 'kerb' ? 0.8 : 0.3));
+  return { audit, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
 }
 
 // ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
@@ -203,7 +220,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   for (const { x, z, d } of axisMarks) if (!planned(x, z)) for (const e of [-0.2, 0.2]) mark.quad(x - d[1] * e, z + d[0] * e, d, 1.05, 0.16, 0, white);
   // Бордюрный камень высотой 15 см: его нет на перекрёстках, переходах и по оси проспекта
   const kerb = new Mesher(), stone = C('#a9a7a1');
-  const edging = ([a, b, c, f]: [V2, V2, V2, V2]) => { kerb.wall(a, b, 0, a, b, 0.15, stone); kerb.wall(c, f, 0, c, f, 0.15, stone); kerb.wall(a, b, 0.15, c, f, 0.15, stone); };
+  const edging = ([a, b, c, f]: [V2, V2, V2, V2]) => { note('kerb', (c[0] + f[0]) / 2, (c[1] + f[1]) / 2); kerb.wall(a, b, 0, a, b, 0.15, stone); kerb.wall(c, f, 0, c, f, 0.15, stone); kerb.wall(a, b, 0.15, c, f, 0.15, stone); };
   for (const r of map.roads) if (r.cls >= 2) for (let i = 1; i < r.pts.length; i++) for (const e of [-1, 1]) {
     const [p, q] = [r.pts[i - 1], r.pts[i]], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, d: V2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
     strip(r.pts, i, false, e * (r.width / 2 + 0.02), e * (r.width / 2 + 0.3), (k, x, z, m) => { if (!(e < 0 && twin(r, m[0], m[1], d)) && !covered(x + (x - m[0]) * 0.02, z + (z - m[1]) * 0.02, r) && !atIsland(r, x, z, m) && !onSurface(map, x, z) && !onSurface(map, m[0], m[1])) edging(k); }); // если ось дороги на настоящем асфальте, её край задаёт контур, а не лента
@@ -220,7 +237,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
         const mx = (c[0] + f[0]) / 2, mz = (c[1] + f[1]) / 2, ex = mx + (mx - (p[0] + q[0]) / 2) * 5, ez = mz + (mz - (p[1] + q[1]) / 2) * 5; // точка в полутора метрах снаружи от контура
         // Бордюр контура прерывается только там, где через него уходит дорога, которая дальше идёт уже вне контура
         if (roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || onSurface(map, ex, ez) || inIsland(ex, ez)) continue; // островок нарисован на том же асфальте
-        const h = lowKerb(mx, mz) ? 0.03 : 0.15; kerb.wall(p, q, 0, p, q, h, stone); kerb.wall(c, f, 0, c, f, h, stone); kerb.wall(p, q, h, c, f, h, stone);
+        const h = lowKerb(mx, mz) ? 0.03 : 0.15; note('kerb', mx, mz); kerb.wall(p, q, 0, p, q, h, stone); kerb.wall(c, f, 0, c, f, h, stone); kerb.wall(p, q, h, c, f, h, stone);
       }
     });
   }
@@ -376,7 +393,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
       if (inRing(px, pz, a.outer) && !a.holes.some((h) => inRing(px, pz, h)) && !blocked(px, pz)) spots.push([px, pz]);
     }
   };
-  for (const a of map.areas) if (a.kind === 'wood') scatter(a, 8); else if (a.kind === 'park') scatter(a, 14);
+  if (ROADS_ONLY) spots.length = 0; else for (const a of map.areas) if (a.kind === 'wood') scatter(a, 8); else if (a.kind === 'park') scatter(a, 14);
   // Порода и размер дерева — по месту: вода, улица, стены рядом
   const near = (rings: V2[][], pad: number) => { const g = new SegGrid<null>(); for (const k of rings) k.forEach((p, i) => g.add(p, k[(i + 1) % k.length], null, pad)); return (x: number, z: number) => g.near(x, z).reduce((d, s) => Math.min(d, s.dist), 99); };
   const wallAt = near(map.buildings.filter((b) => b.min < 9).map((b) => b.outer), 7), shoreAt = near(water.map((a) => a.outer), 14);
@@ -402,7 +419,8 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   const placeLamps = (g: THREE.BufferGeometry, mat: THREE.Material, list: typeof lamps) => { const o = new THREE.InstancedMesh(g, mat, list.length); list.forEach((l, i) => o.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one))); scene.add(o); return o; };
   for (const e of lampSets) placeLamps(e.g.post, paint, e.list).castShadow = true;
   const free = (x: number, z: number) => !onRoad(x, z, 0.9) && !boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1);
-  plants.push(...victoryPlants(map), ...avenuePlants(map, lamps.map((l) => l.p), free)); plantBeds(scene, plants); lampPosts.push(...lamps.map((l) => ({ p: l.p, h: 7 }))); tickHooks.push(plantForest(scene, [...trees, ...plants.map(treeOf)], walls));
+  for (const l of lamps) note('lamp', l.p[0], l.p[1]);
+  if (!ROADS_ONLY) plants.push(...victoryPlants(map), ...avenuePlants(map, lamps.map((l) => l.p), free)); if (!ROADS_ONLY) plantBeds(scene, plants); lampPosts.push(...lamps.map((l) => ({ p: l.p, h: 7 }))); if (!ROADS_ONLY) tickHooks.push(plantForest(scene, [...trees, ...plants.map(treeOf)], walls));
   // Плафоны и пятна света под фонарями: включаются в сумерках
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xe4e4dc }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
   for (const e of lampSets) placeLamps(e.g.bulb, bulbMat, e.list);
@@ -422,6 +440,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
         const [x, z] = offKerb(a[0] + d[0] * s - d[1] * off, a[1] + d[1] * s + d[0] * off, [-d[1], d[0]], 4.2);
         if (onRoad(x, z, 2) || water.some((w) => inRing(x, z, w.outer)) || boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1)) continue;
         m.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, Math.atan2(d[1], -d[0]) + Math.PI), new THREE.Vector3(1, 1, 1));
+        if (ROADS_ONLY) continue; note('bench', x, z);
         kit.bench(m); kit.bin(m.clone().multiply(new THREE.Matrix4().makeTranslation(1.5, 0, 0.05)));
       }
       s0 += len;
@@ -435,7 +454,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
     const [x, z] = offKerb(p[0] - d[1] * (w / 2 + 1.1), p[1] + d[0] * (w / 2 + 1.1), [-d[1], d[0]], 0.8);
     if (onRoad(x, z, 0.6) || placed.some((s) => s.k === k && Math.hypot(s.x - x, s.z - z) < apart)) return;
     placed.push({ k, x, z });
-    let pole = poles.find((q) => Math.hypot(q.x - x, q.z - z) < 1.2); if (!pole) poles.push((pole = { x, z, n: 0 }));
+    let pole = poles.find((q) => Math.hypot(q.x - x, q.z - z) < 1.2); if (!pole) { poles.push((pole = { x, z, n: 0 })); note('sign', x, z); }
     let e = kinds.get(k); if (!e) kinds.set(k, (e = { t: make(), m: new Mesher(), back: new Mesher() }));
     const h = 0.55, y = 3.1 - pole.n++ * 1.15, at = (side: number, fwd: number): V2 => [pole.x - d[1] * side + d[0] * fwd, pole.z + d[0] * side + d[1] * fwd];
     e.m.wall(at(h, -0.06), at(-h, -0.06), y - h, at(h, -0.06), at(-h, -0.06), y + h, white, [1, 0], [0, 1]);
@@ -454,6 +473,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
     const k = s.side > 0 ? 1 : -1, d: V2 = s.o.oneway ? s.d : [s.d[0] * k, s.d[1] * k], out: V2 = [-s.d[1] * k, s.d[0] * k], off = s.o.width / 2 + 3;
     const [x, z] = offKerb(s.q[0] + out[0] * off, s.q[1] + out[1] * off, out, 2.6); if (onRoad(x, z, 1) || boxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1)) continue;
     m.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, Math.atan2(-out[0], -out[1])), new THREE.Vector3(1, 1, 1)); // местная ось z смотрит на дорогу
+    note('stop', x, z);
     kit.shelter(m); kit.bin(m.clone().multiply(new THREE.Matrix4().makeTranslation(2.9, 0, 0.3)));
     sign('bus', tex.busStopSign, [s.q[0] + s.d[0] * 4, s.q[1] + s.d[1] * 4], s.side > 0 ? s.d : d, s.o.width);
   }

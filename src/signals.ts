@@ -10,6 +10,8 @@ const ROWS = [0.42, 0, -0.42];
 
 export class Signals {
   time = 0;
+  /** Места стоек светофоров — для проверки «ничего не стоит на проезжей части». */
+  poles: V2[] = [];
   private lens: THREE.InstancedMesh; private heads: Signal[] = []; private arrows: THREE.InstancedMesh | null = null; private turning: Signal[] = [];
   /** onAsphalt сообщает, лежит ли точка на проезжей части: туда столбы не ставятся. */
   constructor(public list: Signal[], scene: THREE.Scene, onAsphalt: (x: number, z: number) => boolean = () => false) {
@@ -32,7 +34,7 @@ export class Signals {
         const kl = clear(-1); if (kl !== null && free(kl - 2.5) && free(kl - 5)) sides.push(kl);
       }
       for (const k of sides) {
-        const m = new THREE.Matrix4().compose(new THREE.Vector3(at(k)[0], 0, at(k)[1]), q, one);
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(at(k)[0], 0, at(k)[1]), q, one); this.poles.push(at(k));
         // На широких дорогах — мачта с консолью и второй секцией над полосами
         const mast = s.w > 9 && k > 0, H = mast ? 6.6 : 4.1, reach = mast ? Math.min(s.w * (s.oneway ? 0.45 : 0.3), 7) + (k - h) : 0;
         steel.push(new THREE.CylinderGeometry(0.08, 0.11, H, 8).translate(0, H / 2, 0).applyMatrix4(m));
