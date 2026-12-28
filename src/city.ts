@@ -15,7 +15,7 @@ import { blockSquare, buildVictory, exitHoles, inExit, islandGround, loadSquare,
 import { BRIDGE_LAMPS, onAvenueBridge } from './avenueBridge';
 import { noFall } from './embankment';
 import { buildPromenade, onPromenade, promenadeLawns, promenadePlants, promenadeWalls } from './promenade';
-import { buildTram, tramGround, tramLamps, tramStop, tramStreet, tramWalls } from './tram';
+import { buildTram, tramGround, tramLamps, tramPlatforms, tramStop, tramStreet, tramWalls } from './tram';
 import { avenueLamps, buildRealSigns, signsKnown } from './realSigns';
 import { detailNear, scatter as placeModel } from './squareKit';
 import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type Plant } from './street';
@@ -109,7 +109,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
     cut.join(seam);
   }
   // Перекрёстки сети встают на место остатка старого контура между узлами
-  for (const j of JUNCTIONS) { const id = junctionSurfaceId(j), old = map.surfaces.find((q) => q.id === id); if (old) { old.outer = j.outer.slice(); old.holes = j.holes.map((h) => h.slice()); } else map.surfaces.push({ id, outer: j.outer.slice(), holes: j.holes.map((h) => h.slice()) }); }
+  for (const j of JUNCTIONS) { const id = junctionSurfaceId(j), old = map.surfaces.find((q) => q.id === id), holes = [...j.holes.map((h) => h.slice()), ...(j.tram ? tramPlatforms() : [])]; if (old) { old.outer = j.outer.slice(); old.holes = holes; } else map.surfaces.push({ id, outer: j.outer.slice(), holes }); }
   // Асфальт участков единой модели дороги: край, полосы и разметка там из одного источника
   for (const g of sectionSurfaces()) map.surfaces.push({ id: g.id, outer: g.outer, holes: [] });
   // Все контуры — в одном направлении обхода: от него зависит, с какой стороны встанет бордюр (у ручных добавок он был обратным, и бордюра вдоль них не было)

@@ -115,6 +115,17 @@ const STOPS: Stop[] = [
 ];
 const sideOf = (s: Stop) => Math.sign(val(s.road, s.t0) - val(s.rail, s.t0));
 /** Место занято настоящей площадкой: остановка по общему правилу здесь не ставится. */
+/** Контуры площадок в метрах карты — те же срезы, что у настила (cut в buildTram): по ним сеть дорог вырезает асфальт под площадкой (вставка сессии «Дороги и игра»). */
+export function tramPlatforms(): V2[][] {
+  const { zero, d } = LINES[0], pt = (t: number, o: number): V2 => [zero[0] + d[0] * t - d[1] * o, zero[1] + d[1] * t + d[0] * o];
+  return STOPS.map((s) => {
+    const [r0, r1] = s.round, bow = (u: number, r: number) => (r > 0 && u < r ? Math.sqrt(Math.max(0, 1 - (1 - u / r) ** 2)) : 1), marks = new Set<number>([s.t0, s.t1]);
+    for (let i = 1; i < 8; i++) { const u = 1 - Math.cos((i / 8) * (Math.PI / 2)); marks.add(s.t0 + r0 * u); marks.add(s.t1 - r1 * u); } for (let t = Math.ceil(s.t0); t < s.t1; t++) marks.add(t);
+    const cuts = [...marks].sort((a, b) => a - b).map((t) => { const f = bow(t - s.t0, r0) * bow(s.t1 - t, r1), a = val(s.rail, t), b = val(s.road, t), m = (a + b) / 2; return [t, m + (a - m) * f, m + (b - m) * f]; });
+    const ring = [...cuts.map(([t, p]) => pt(t, p)), ...cuts.slice().reverse().map(([t, , q]) => pt(t, q))];
+    return ring.filter((q, i) => { const o = ring[(i + ring.length - 1) % ring.length]; return Math.hypot(q[0] - o[0], q[1] - o[1]) > 0.02; });
+  });
+}
 export const tramStop = (x: number, z: number) => { const { zero, d } = LINES[0], a = x - zero[0], b = z - zero[1], t = a * d[0] + b * d[1], o = b * d[0] - a * d[1]; return STOPS.some((s) => t > s.t0 - 5 && t < s.t1 + 5 && o > Math.min(val(s.rail, t), val(s.road, t)) - 1.5 && o < Math.max(val(s.rail, t), val(s.road, t)) + 3.5); };
 type G = THREE.BufferGeometry;
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
