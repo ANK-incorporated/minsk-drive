@@ -8,6 +8,8 @@ import type { V2 } from './types';
  * Места — с панорам 2026 года (x+0546…0598), развёрнутых в вид сверху; точность 0,3–0,5 м. Держатся на болтах, для машины не стена.
  */
 const ID = 'rumyanceva';
+/** На осевой Фрунзе перед «зеброй» у Войскового (панорама x+0446_z+0099): бруски и столбики в системе fz. */
+const FRUNZE_BARS: [number, number, number, number][] = [[219.7, 0, 221.6, 0], [223.2, 0, 225.2, 0], [226.9, 0, 228.6, 0]], FRUNZE_POSTS: V2[] = [[224.3, 0], [227.8, 0]];
 /** Бруски: s и o начала, s и o конца. */
 const BARS: [number, number, number, number][] = [
   [16.7, 2.1, 18.6, 2.1], [21, 2.12, 22.9, 2.15], [29.2, 2.08, 31.5, 2.08], [33.6, 2, 35.5, 2],
@@ -19,13 +21,13 @@ const POSTS: V2[] = [[30.2, 2.08], [34.6, 2], [38.2, 6.13], [40.5, 5.52], [42.6,
 export function buildRoadPosts(scene: THREE.Scene) {
   const m = new Mesher(), brick = new THREE.Color('#a8524c'), red = new THREE.Color('#cf2b2b'), white = new THREE.Color('#f1f1ee');
   const prism = (ring: V2[], y0: number, y1: number, color: THREE.Color) => { ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; m.wall(b, a, y0, b, a, y1, color); }); m.flat(ring, [], y1, color); };
-  for (const [s0, o0, s1, o1] of BARS) {
-    const a = axisPoint(ID, s0, o0), b = axisPoint(ID, s1, o1), l = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  for (const [id, [s0, o0, s1, o1]] of [...BARS.map((b) => [ID, b] as const), ...FRUNZE_BARS.map((b) => ['fz', b] as const)]) {
+    const a = axisPoint(id, s0, o0), b = axisPoint(id, s1, o1), l = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     const at = (t: number, w: number): V2 => [a[0] + d[0] * t - d[1] * w, a[1] + d[1] * t + d[0] * w];
     prism([at(0.12, -0.16), at(l - 0.12, -0.16), at(l, 0), at(l - 0.12, 0.16), at(0.12, 0.16), at(0, 0)], 0, 0.11, brick);
   }
-  for (const [s, o] of POSTS) {
-    const p = axisPoint(ID, s, o), ring = (r: number) => Array.from({ length: 8 }, (_, i): V2 => [p[0] + Math.cos((i * Math.PI) / 4) * r, p[1] + Math.sin((i * Math.PI) / 4) * r]);
+  for (const [id, [s, o]] of [...POSTS.map((p) => [ID, p] as const), ...FRUNZE_POSTS.map((p) => ['fz', p] as const)]) {
+    const p = axisPoint(id, s, o), ring = (r: number) => Array.from({ length: 8 }, (_, i): V2 => [p[0] + Math.cos((i * Math.PI) / 4) * r, p[1] + Math.sin((i * Math.PI) / 4) * r]);
     prism(ring(0.1), 0, 0.16, red);
     for (const [y0, y1, color] of [[0.16, 0.42, red], [0.42, 0.5, white], [0.5, 0.58, red], [0.58, 0.66, white], [0.66, 0.78, red]] as const) prism(ring(0.045), y0, y1, color);
   }

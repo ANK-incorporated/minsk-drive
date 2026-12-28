@@ -14,7 +14,7 @@ import { buildRoadPosts } from './roadPosts';
  * Прочитаны глазами по панорамам (декабрь 2026); столб найден пересечением взглядов с двух-пяти точек и поправлен
  * по основанию и тени фонаря на спутниковом снимке. Почти все знаки висят на фонарях.
  */
-type Kind = 'keepLeft' | 'noPark' | 'up30' | 'tramStop' | 'keepRight' | 'keepRightYellow' | 'stripes' | 'uturn' | 'm150' | 'up20' | 'main' | 'ahead' | 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow' | 'noTruck' | 'across' | 'lanesKozlova' | 'halt' | 'oneWayEnd' | 'keepBoth' | 'lanesTurn' | 'tee' | 'parkPaid' | 'parkWay' | 'parkInfo' | 'park' | 'oneWay';
+type Kind = 'noRight' | 'keepLeft' | 'noPark' | 'up30' | 'tramStop' | 'keepRight' | 'keepRightYellow' | 'stripes' | 'uturn' | 'm150' | 'up20' | 'main' | 'ahead' | 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow' | 'noTruck' | 'across' | 'lanesKozlova' | 'halt' | 'oneWayEnd' | 'keepBoth' | 'lanesTurn' | 'tee' | 'parkPaid' | 'parkWay' | 'parkInfo' | 'park' | 'oneWay';
 /**
  * Номер по ПДД РБ (приложение 2, Указ № 551, редакция с 01.09.2025; сверено помощником pdd) и, у табличек, что на них написано.
  * «Остановка запрещена» здесь — stop, 3.27; у светофоров (src/survey.ts) stop — это 2.5. Стрелки 7.2.4 под 3.27 — повтор внутри зоны:
@@ -31,7 +31,7 @@ export const SIGNS: Record<Kind, { no: string; metres?: number; hours?: [number,
   halt: { no: '2.5' }, oneWayEnd: { no: '5.6' }, keepBoth: { no: '4.2.3' }, tee: { no: '1.31.3' }, 
   // parkPaid — 5.15 с монетами прямо на щите (опытный знак Минска, смысл таблички 7.8); parkWay — поперёк улицы, капотом к тротуару; parkInfo — щит с условиями оплаты, не знак
   parkPaid: { no: '5.15' }, parkWay: { no: '7.6.14' }, parkInfo: { no: '' }, park: { no: '5.15' }, oneWay: { no: '5.5' },
-  bump: { no: '1.16.1' }, narrow: { no: '1.18.2' }, noLeft: { no: '3.18.2' }, v40: { no: '3.24.1' }, under: { no: '5.17.2' },
+  bump: { no: '1.16.1' }, narrow: { no: '1.18.2' }, noLeft: { no: '3.18.2' }, noRight: { no: '3.18.1' }, v40: { no: '3.24.1' }, under: { no: '5.17.2' },
   foot: { no: '4.11.1' }, footRev: { no: '4.11.1' }, footEnd: { no: '4.11.2' }, footEndRev: { no: '4.11.2' },
 };
 interface Plate { k: Kind; /** середина щитка над землёй, м */ y: number; /** вынос на кронштейне влево, к дороге, м */ out?: number; /** к каким своим полосам относится, счёт от осевой с нуля; нет — ко всей проезжей части */ lanes?: number[] }
@@ -52,6 +52,8 @@ const VO = (s: number, o: number) => axisPoint('voyskovy', s, o);
 const KS = (s: number, o: number) => axisPoint('kommunisticheskaya', s, o), KR = (s: number, o: number) => axisPoint('kommunisticheskaya-reka', s, o);
 /** Точка на Киселёва: s от площади, o вправо от осевой. */
 const KI = (s: number, o: number) => axisPoint('kiseleva', s, o);
+/** Системы замеров у ворот парка: проезд у дома 38 и Фрунзе. */
+const PR = (s: number, o: number) => axisPoint('p38', s, o), FZ = (s: number, o: number) => axisPoint('fz', s, o);
 /** Все столбы со знаками. Порядок щитков — сверху вниз: табличка относится к знаку над ней. */
 export const POSTS: Post[] = [
   // Перекрёсток с Козлова и Машерова. Въезд с Машерова (курс 128): столб справа, столб на площадке трамвая, островок у перехода
@@ -107,6 +109,18 @@ export const POSTS: Post[] = [
   { p: RU(50.3, 3.5), own: true, tub: true, faces: [{ to: 230, plates: [pl('keepRight', 1.62)] }], src: 'x+0576_z-0188 h050, x+0598_z-0207 h215_t-8_plus2, 2026' },
   { p: RU(112.6, 8.5), own: true, faces: [{ to: 230, plates: [pl('parkPaid', 3.85), pl('parkWay', 3.2), pl('parkInfo', 1.75)] }], src: 'x+0644_z-0246 h230, h200_t-3_plus3, 2026' },
   { p: ZA(101.9, 7.2), own: true, faces: [{ to: 230, plates: [pl('tee', 2.2)] }], src: 'x+0559_z-0173 h230_plus1, x+0598_z-0207 h230_plus2, 2026' },
+  // Ворота парка: въезд навстречу запрещён, переход с двух сторон; дальше Фрунзе — неровность и 40, стоянка, главная дорога у Румянцева и у Войскового. Столбы сняты с одной-двух точек, около метра
+  { p: PR(193.3, -7.2), faces: [{ to: 50, plates: [pl('noEntry', 4.6)] }], src: 'x+0316_z-0100 h050, 2026' },
+  { p: PR(210, -10), own: true, faces: [{ to: 50, plates: [pl('crossYellow', 3.3)] }, { to: 230, plates: [pl('crossYellowLeft', 3.3)] }], src: 'x+0316_z-0100 h050, x+0341_z-0123 h230, 2026' },
+  { p: PR(205.2, 3.4), own: true, faces: [{ to: 230, plates: [pl('park', 4.5), pl('crossYellow', 3.55)] }, { to: 50, plates: [pl('crossYellowLeft', 3.55)] }, { to: 327, plates: [pl('noRight', 2.7)] }], src: 'x+0316_z-0100 h050, x+0341_z-0123 h230, x+0328_z-0078 h327, 2026' },
+  { p: PR(155.4, -6.6), own: true, faces: [{ to: 230, plates: [pl('crossYellowLeft', 2.9)] }], src: 'x+0365_z-0144 h230, 2026' },
+  { p: FZ(8.7, 3.9), faces: [{ to: 147, plates: [pl('bump', 3.25), pl('v40', 2.45)] }], src: 'x+0328_z-0078 h147, 2026' },
+  { p: FZ(17.5, 4.4), own: true, faces: [{ to: 147, plates: [pl('park', 3.3)] }], src: 'x+0328_z-0078 h147, x+0341_z-0058 h327, 2026' },
+  { p: FZ(72.8, 3.4), own: true, faces: [{ to: 147, plates: [pl('main', 3.25)] }], src: 'x+0357_z-0033 h147, x+0371_z-0015 h327, 2026' },
+  { p: FZ(90.3, -5.8), own: true, faces: [{ to: 327, plates: [pl('main', 2.95)] }], src: 'x+0371_z-0015 h147, x+0392_z+0021 h327, 2026' },
+  { p: FZ(131.3, -7.9), own: true, faces: [{ to: 327, plates: [pl('park', 3.4)] }], src: 'x+0392_z+0021 h147, x+0410_z+0048 h327, 2026' },
+  { p: FZ(226.8, 5.9), own: true, faces: [{ to: 147, plates: [pl('main', 3)] }], src: 'x+0446_z+0099 h147, x+0469_z+0133 h327, 2026' },
+  { p: FZ(248.5, -4.7), own: true, faces: [{ to: 327, plates: [pl('main', 3)] }], src: 'x+0469_z+0133 h327, 2026' },
   // Киселёва у второго перехода: переход на фонаре слева и на столбе справа (оба щитка в жёлтой рамке), тумба на мысике, запрет стоянки на 30 м перед площадью
   { p: KI(247, -8), faces: [{ to: 139, plates: [pl('crossYellow', 3.6, -0.6)] }, { to: 319, plates: [pl('crossYellowLeft', 3.6, 0.6)] }], src: 'x+0210_z-0564 h150_t2_plus3, x+0251_z-0516 h319_plus1, 2026' },
   { p: KI(241.4, 6.5), own: true, faces: [{ to: 319, plates: [pl('crossYellow', 2.7)] }, { to: 139, plates: [pl('crossYellowLeft', 2.7)] }], src: 'x+0231_z-0539 h139, x+0251_z-0516 h319_plus1, 2026' },
@@ -241,7 +255,7 @@ const DRAW: Record<Kind, (c: CanvasRenderingContext2D) => void> = {
   across: (c) => { board(c, '#fff', INK); c.fillStyle = INK; c.fillRect(38, 56, 52, 16); poly(c, [[14, 64], [42, 34], [42, 94]]); poly(c, [[114, 64], [86, 34], [86, 94]]); },
   lanesKozlova: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; (['S', 'S', 'SR'] as const).forEach((m, i) => { for (const pts of arrow(m)) poly(c, pts.map(([s, o]) => [26 + i * 38 + o * 21, 66 - s * 17])); }); },
   bump: (c) => { triangle(c, 1, false); c.fillStyle = INK; c.beginPath(); c.arc(64, 92, 17, Math.PI, 0); c.fill(); c.fillRect(36, 88, 56, 6); },
-  noLeft: (c) => { disc(c, '#fff', RED); c.strokeStyle = c.fillStyle = INK; c.lineWidth = 10; c.beginPath(); c.moveTo(78, 98); c.lineTo(78, 56); c.lineTo(50, 56); c.stroke(); poly(c, [[28, 56], [52, 40], [52, 72]]); c.strokeStyle = RED; c.lineWidth = 11; c.beginPath(); c.moveTo(27, 27); c.lineTo(101, 101); c.stroke(); },
+  noRight: (c) => { flip(c); DRAW.noLeft(c); }, noLeft: (c) => { disc(c, '#fff', RED); c.strokeStyle = c.fillStyle = INK; c.lineWidth = 10; c.beginPath(); c.moveTo(78, 98); c.lineTo(78, 56); c.lineTo(50, 56); c.stroke(); poly(c, [[28, 56], [52, 40], [52, 72]]); c.strokeStyle = RED; c.lineWidth = 11; c.beginPath(); c.moveTo(27, 27); c.lineTo(101, 101); c.stroke(); },
   v40: (c) => { disc(c, '#fff', RED); c.fillStyle = INK; c.font = 'bold 56px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('40', 64, 68); },
   under: (c) => { board(c, BLUE, '#fff'); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 7; c.beginPath(); for (const [i, p] of [[112, 52], [92, 52], [92, 70], [72, 70], [72, 88], [52, 88], [52, 106], [18, 106]].entries()) i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); c.stroke(); c.beginPath(); c.arc(62, 24, 7, 0, 7); c.fill(); c.beginPath(); c.moveTo(62, 34); c.lineTo(64, 54); c.lineTo(50, 66); c.lineTo(48, 82); c.moveTo(64, 54); c.lineTo(74, 66); c.moveTo(44, 50); c.lineTo(62, 38); c.lineTo(78, 48); c.stroke(); },
   foot: path,
