@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mirrors } from './mirrors';
 
 export interface CarModel {
@@ -62,6 +63,20 @@ function dashboard(root: THREE.Group) {
   };
 }
 
+/** Карта нормалей с мелким зерном: ткань (крупнее) или пластик. Повторяется много раз по поверхности. */
+function grain(size: number) {
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d')!, img = g.createImageData(N, N), h = new Float32Array(N * N);
+  for (let i = 0; i < h.length; i++) h[i] = Math.random();
+  // ткань: рубчик вдоль одной оси, как на сиденьях с фотографии
+  if (size > 1.5) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) h[y * N + x] = h[y * N + x] * 0.45 + 0.55 * (0.5 + 0.5 * Math.sin((y / N) * Math.PI * 2 * 16));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const at = (dx: number, dy: number) => h[((y + dy + N) % N) * N + ((x + dx + N) % N)], i = (y * N + x) * 4;
+    const nx = (at(-1, 0) - at(1, 0)) * 1.6, ny = (at(0, -1) - at(0, 1)) * 1.6, l = Math.hypot(nx, ny, 1);
+    img.data[i] = (nx / l * 0.5 + 0.5) * 255; img.data[i + 1] = (ny / l * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.setScalar(size > 1.5 ? 14 : 40); return t;
+}
+
 /** Детали салона X1, которых нет в модели: центральная панель с дефлекторами, магнитолой и климатом, серебристая накладка, рычаг, ступица руля. Расставлены по фотографии салона. */
 function trim(root: THREE.Group, steering: THREE.Object3D | null) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 560; const g = c.getContext('2d')!;
@@ -89,6 +104,12 @@ function trim(root: THREE.Group, steering: THREE.Object3D | null) {
   add(new THREE.BoxGeometry(0.262, 0.286, 0.02), black, 0, 0, -0.011, stack); add(new THREE.PlaneGeometry(0.256, 0.28), new THREE.MeshStandardMaterial({ map: t, roughness: 0.55 }), 0, 0, 0, stack);
   const knob = new THREE.CylinderGeometry(0.017, 0.019, 0.018, 20).rotateX(Math.PI / 2), ring = new THREE.CylinderGeometry(0.021, 0.021, 0.006, 20).rotateX(Math.PI / 2);
   for (const [x, y] of [[-0.098, 0.012], [0.098, 0.012], [-0.098, -0.088], [0.098, -0.088]]) { add(knob, black, x, y, 0.011, stack); add(ring, chrome, x, y, 0.004, stack); }
+  // Объёмные ламели центральных дефлекторов поверх нарисованных: дают настоящую тень и блик
+  for (const x of [-0.064, 0.064]) for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.088, 0.0035, 0.008), silver, x, 0.118 - i * 0.0075, 0.004, stack).rotation.x = 0.5;
+  // Подрулевые рычаги: поворотники слева, дворники справа
+  for (const s of [-1, 1]) { const stalk = add(new THREE.CylinderGeometry(0.007, 0.009, 0.15, 10).rotateZ(Math.PI / 2), black, 0.36 + s * 0.13, 1.045, 0.4); stalk.rotation.y = s * 0.25; stalk.rotation.z = -s * 0.2; add(new THREE.CylinderGeometry(0.011, 0.011, 0.03, 10).rotateZ(Math.PI / 2), black, s * 0.075, 0, 0, stalk); }
+  // Ручки дверей изнутри: серебристая скоба в тёмной нише, как на фотографии
+  for (const s of [-1, 1]) { add(new THREE.BoxGeometry(0.014, 0.05, 0.2), black, s * 0.735, 1.02, 0.08); add(new THREE.BoxGeometry(0.012, 0.022, 0.13), chrome, s * 0.728, 1.022, 0.1); add(new THREE.BoxGeometry(0.012, 0.018, 0.36), new THREE.MeshStandardMaterial({ color: 0x6f7377, metalness: 0.7, roughness: 0.45 }), s * 0.742, 0.93, -0.12); }
   // Серебристая накладка перед пассажиром и боковые дефлекторы
   add(new THREE.BoxGeometry(0.46, 0.034, 0.012), silver, -0.4, 1.03, 0.392).rotation.x = -0.25;
   for (const x of [-0.66, 0.66]) { const v = add(new THREE.BoxGeometry(0.1, 0.062, 0.012), black, x, 1.03, 0.4); v.rotation.x = -0.25; for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.088, 0.005, 0.004), silver, 0, -0.021 + i * 0.014, 0.008, v); }
@@ -129,14 +150,22 @@ export async function loadCarModel(): Promise<CarModel> {
     Material_16: (m) => { m.color.set(0x8f9498); m.metalness = 0.9; m.roughness = 0.3; }, Material_17: (m) => { m.color.set(0x8f9498); m.metalness = 0.9; m.roughness = 0.3; },
     Material_10: (m) => { m.map = plate(); m.color.set(0xffffff); },
   };
+  const fabric = x1 ? grain(2.2) : null, plastic = x1 ? grain(1) : null;
   gltf.scene.traverse((o) => {
     const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
     mesh.castShadow = true; mesh.receiveShadow = true;
+    // Модель гранёная, из-за этого выглядит игрушечной: сглаживаем нормали там, где грани сходятся под небольшим углом
+    if (x1 && !/^Mirror/.test(mesh.name)) mesh.geometry = toCreasedNormals(mesh.geometry, 0.75);
     if (x1 && m0(mesh).name === 'Material_0') mesh.material = paint; // кузов: синий металлик под лаком
     if (x1 && /^Wheel/.test(mesh.parent?.name ?? mesh.name) && m0(mesh).name === 'Material_7') mesh.material = (mats.get('tyre') ?? mats.set('tyre', new THREE.MeshStandardMaterial({ name: 'tyre', color: 0x0c0d0e, roughness: 0.9 })).get('tyre'))!;
     for (const m of [mesh.material].flat() as THREE.MeshStandardMaterial[]) {
       // Загрузчик может завести несколько копий одного материала (с нормалями и без): настраиваем каждую
-      if (!done.has(m)) { done.add(m); if (x1) look[m.name]?.(m); }
+      if (!done.has(m)) {
+        done.add(m); if (x1) look[m.name]?.(m);
+        // Фактура: ткань сидений и обивки, мелкое зерно пластика панели
+        const tex = m.name === 'Material_2_low' || m.name === 'Material_2' ? fabric : m.name === 'Material_3' ? plastic : null;
+        if (tex) { m.normalMap = tex; m.normalScale.setScalar(m.name === 'Material_3' ? 0.35 : 0.8); }
+      }
       if (!mats.has(m.name)) mats.set(m.name, m);
       // Настоящее преломление в стекле рисует всю сцену второй раз — заменяем на простое тонированное стекло
       if (m.name === 'Glass') Object.assign(m, { transmission: 0, transparent: true, opacity: 0.22, roughness: 0.04, metalness: 0, depthWrite: false }), m.color.set(0x1c2a33);
