@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Mesher } from './geom';
 import { lampTouched } from './nightlight';
 import { weathered } from './passportLook';
+import { placeAt } from './roadModel';
 import { lampSpots, scatter } from './squareKit';
 import { groundAt } from './terrain';
 import type { V2 } from './types';
@@ -20,8 +21,12 @@ const WALK = 0.15;
 /** Точки на краях полотна: по ним river.ts строит свод и щёки. */
 export const AVENUE_EDGES: V2[] = [pt(8, EDGE[0]), pt(8, EDGE[1])];
 export const onAvenueBridge = (x: number, z: number, pad = 0) => { const a = x - ZERO[0], b = z - ZERO[1], s = a * D[0] + b * D[1], o = a * N[0] + b * N[1]; return s > FROM - pad && s < TO + pad && o > EDGE[0] - pad && o < EDGE[1] + pad; };
-/** Фонари моста стоят за отбойником друг напротив друга, следующие две пары — уже за мостом. Места — по началу теней на снимке: сами столбы на нём наклонены. */
-export const BRIDGE_LAMPS: { p: V2; a: number; y?: number }[] = [-3.5, 17.3, 43.8, 75.5, 107.3].flatMap((s) => (s < TO ? [-13.1, 13.3] : [-13.9, 13.8]).map((o) => ({ p: pt(s, o), a: Math.atan2(D[1], -D[0]), y: s < TO ? WALK : 0 })));
+/**
+ * Фонари моста стоят за отбойником друг напротив друга, следующие две пары — уже за мостом: метр пути по участку проспекта и отступ от края дороги слева и справа.
+ * Места — по началу теней на снимке: сами столбы на нём наклонены.
+ */
+export const BRIDGE_LAMPS: { p: V2; a: number; y?: number }[] = [[17.4, 1.3, 1.2, WALK], [38.2, 1.3, 1.2, WALK], [64.7, 1.3, 1.2, WALK], [96.4, 2.05, 1.7, 0], [128.2, 2.05, 1.55, 0]].flatMap(([s, left, right, y]) =>
+  (['left', 'right'] as const).map((side) => { const { p, along } = placeAt('prospekt-cirk-pobedy', s, side, side === 'left' ? left : right); return { p, a: Math.atan2(along[1], -along[0]), y }; }));
 lampSpots.push(...BRIDGE_LAMPS.map((l) => l.p));
 
 /** Старый асфальт: пятна и сетка трещин, 6 × 6 м. */
