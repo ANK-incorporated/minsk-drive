@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { registerLine, type LineKind } from './lines';
 import type { Mesher } from './geom';
 import { arrow, LETTER, ringArrow } from './roadMarks';
 import { inSection } from './roadModel';
@@ -62,6 +63,8 @@ const SIDE_DASHED: V2[][] = [
   [[281.19, -156.24], [299.38, -171.94], [317.54, -187.54], [335.8, -203.06], [348.0, -213.42]],
   [[301.61, -196.94], [320.67, -213.17], [336.68, -226.76]],
 ];
+/** То же на площади: штрихи записаны в SOLID поштучно, а для правил это одна непрерывная линия — с её стороны сплошную пересекать можно. */
+const SOFT: V2[][] = [[[382.88, -220.8], [390.93, -222.3]], [[472.66, -262.4], [471.26, -267.3], [470.45, -270.9], [470.15, -275.1]]];
 /**
  * Переход через проспект между мостом и площадью: c — точка на осевой, вдоль проспекта отсчёт s в метрах к площади, поперёк o вправо.
  * Ряды квадратов: [s, наклон (на снимке ряды чуть повёрнуты к осевой), размер вдоль проспекта, шаг квадратов, ширина квадрата]; велопереезд — зелёная полоса между рядами.
@@ -147,7 +150,11 @@ export function victoryMarks(mark: Mesher, dry: (x: number, z: number) => boolea
     let run: V2[] = []; const flush = () => { if (run.length > 1) mark.ribbon(run, w, 0, color, false); run = []; };
     pts.forEach((p, k) => { if (keep(p, k)) run.push(p); else flush(); }); flush();
   };
-  for (const l of SOLID) band(fine(l), 0.16, white);
+  // Сплошные и двойные сразу заносятся в реестр: правила засчитывают их пересечение. Номера 0, 1 и 7 — границы автобусной полосы;
+  // короче 6 м — штрихи прерывистых, их пересекать можно
+  const known = (kind: LineKind, c: V2[]) => { for (let i = 1; i < c.length; i++) if (dry(...c[i - 1]) && dry(...c[i])) registerLine(kind, c[i - 1], c[i], 'survey'); };
+  SOLID.forEach((l, i) => { const c = fine(l); band(c, 0.16, white); if (l.length > 2 || Math.hypot(l[1][0] - l[0][0], l[1][1] - l[0][1]) > 6) known([0, 1, 7].includes(i) ? 'bus' : 'solid', c); });
+  for (const l of DOUBLE) known('double', fine(l));
   for (const l of DOUBLE) for (const o of [-0.16, 0.16]) { const c = fine(l); band(shift(c, c.map(() => o)), 0.13, white); }
   const dashes = (l: V2[], stroke: number, period: number, w: number) => { // штрихи вырезаются из той же плавной кривой, поэтому изгибаются вместе с полосой
     const c = fine(l); let way = 0, run: V2[] = [];
@@ -160,7 +167,8 @@ export function victoryMarks(mark: Mesher, dry: (x: number, z: number) => boolea
     flush();
   };
   for (const l of DASHED) dashes(l, 6, 8.5, 0.16);
-  for (const l of SIDE_DASHED) dashes(l, 3, 4, 0.15);
+  for (const l of SIDE_DASHED) { dashes(l, 3, 4, 0.15); known('soft', fine(l)); }
+  for (const l of SOFT) known('soft', fine(l));
   crossing(mark, dry);
   for (const l of DOTTED) walk(l, 0.8, (x, z, d) => { if (dry(x, z)) mark.quad(x, z, d, 0.4, 0.4, 0, white); });
   // Краевые идут у самого бордюра: где контур асфальта чуть у́же снимка, линия прижимается к нему, а не пропадает

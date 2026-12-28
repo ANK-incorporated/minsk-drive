@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
 import { barrierAt, drawSections, inSection, sectionSurfaces } from './roadModel';
-import { registerLine } from './lines';
+import { registerLine, registerPath } from './lines';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape, smoothRing } from './geom';
 import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportParts, passportColonnades, passportOutline, passportPlants, passports } from './passport';
@@ -223,6 +223,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n = Math.max(2, Math.round(l / 1.1));
     for (let k = 0; k < n; k++) f(a[0] + (d[0] * l * (k + 0.5)) / n, a[1] + (d[1] * l * (k + 0.5)) / n, d, l / n, k);
   });
+  for (const p of ISLANDS) registerPath('island', [...p, p[0]], 'survey');
   for (const p of ISLANDS) { islands.flat(p, [], 0, C('#5b5d61')); border(p, (x, z, d, len, k) => { if (k % 2) islands.quad(x, z, d, len, 0.5, 0, red); }); }
   if (island.length) for (const l of RIBBONS) smooth(l).forEach((a, i, p) => { const b = p[i + 1]; if (!b) return; const len = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], n = Math.max(1, Math.round(len / 1.1)); for (let k = 0; k < n; k++) { const s = (len * (k + 0.5)) / n; islands.quad(a[0] + d[0] * s, a[1] + d[1] * s, d, len / n / 2, 1, 0, red); islands.quad(a[0] + d[0] * (s + len / n / 2), a[1] + d[1] * (s + len / n / 2), d, len / n / 2, 1, 0, C('#f3f0ea')); } });
   layer(islands, null, 0.85);
