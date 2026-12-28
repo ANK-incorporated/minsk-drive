@@ -608,7 +608,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   // Фонари вдоль главных улиц
   // У площади Победы они стоят по спутниковому снимку, дальше — по правилу
   const square = island.length ? squareLamps((x, z) => onSurface(map, x, z)).filter((l) => ROADS_ONLY || !inMetro(l.p[0], l.p[1], 0.3)) : [];
-  const lamps: { p: V2; a: number; y?: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...(island.length ? avenueLamps() : []), ...tramLamps((x, z) => onRoad(x, z, 0.4)), ...map.lamps.filter((p) => !tramStreet(p[0], p[1]) && !onRoad(p[0], p[1], 0) && !(island.length && avenueLamps().some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 6))).map((p) => { const s = roads.near(p[0], p[1]).filter((e) => e.o.cls >= 2).sort((a, b) => a.dist - b.dist)[0]; return { p, a: s ? Math.atan2(s.q[0] - p[0], s.q[1] - p[1]) - Math.PI / 2 : 0 }; })];
+  const lamps: { p: V2; a: number; y?: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...(island.length ? avenueLamps() : []), ...tramLamps((x, z) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.4 && !onSurface(map, s.q[0], s.q[1]))), ...map.lamps.filter((p) => !tramStreet(p[0], p[1]) && !onRoad(p[0], p[1], 0) && !(island.length && avenueLamps().some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 6))).map((p) => { const s = roads.near(p[0], p[1]).filter((e) => e.o.cls >= 2).sort((a, b) => a.dist - b.dist)[0]; return { p, a: s ? Math.atan2(s.q[0] - p[0], s.q[1] - p[1]) - Math.PI / 2 : 0 }; })];
   for (const r of map.roads) {
     if (r.cls < 4) continue; let next = 12;
     for (let i = 1, s = 0; i < r.pts.length; i++) {

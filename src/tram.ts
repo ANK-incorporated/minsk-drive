@@ -24,8 +24,9 @@ const LINES: Line[] = [
   { zero: [554.99, -553.98], d: [0.78904, 0.61434], gap: [[-50, 3.65], [10, 3.6], [46, 3.45], [56, 3.2]], bed: [[[46, 3.7], [56, 3.2]], [[46, 3.7], [56, 3.2], [82, 3.2], [105, 3.45], [160, 3.85]]],
     axis: [[491.09, -679.54], [516.07, -624.31], [522.62, -609.95], [529.22, -595.6], [533.03, -587.33], [536.98, -579.38], [539.45, -574.71], [542.16, -570.14], [545.3, -565.98], [550.13, -560.75], [556.16, -555.35], [562.34, -550.26], [571.68, -542.86], [586.74, -531.09], [599.98, -520.47], [608.49, -513.59], [634.38, -493.11], [654.08, -477.65], [673.75, -462.27], [689.31, -449.65], [704.97, -437.33], [783.75, -375.78]],
     slabs: [[-200, 55.5], [82, 400]], fence: [[-73, 39]],
-    // Сверено со снимком с беспилотника 2018 года и Esri, 1–2 м; только (−85, −24) и (−85, −52) слабее: первая не опознана, вторая по шагу
-    right: [[-85, -24], [-57, -7.5], [-27.2, 15.5], [9.5, 17.7], [41.8, 18.3], [110.5, 12.8], [138.5, 12.8], [174.5, 12.8], [209, 12.8]], left: [[-85, -52], [-46.2, -35], [-16.2, -19.1], [11.3, -17.5], [41, -17.5], [113, -18.5], [132, -19], [171, -18.5], [207, -17]] },
+    // Сверено со снимком с беспилотника 2018 года и Esri, 1–2 м; только (−85, −24) и (−85, −52) слабее: первая не опознана, вторая по шагу.
+    // Угловые (91; 13,6) и (93,1; −18,4) — по началу тени на Esri 2023–2025 и панорамам 2026 года, около 0,5 м
+    right: [[-85, -24], [-57, -7.5], [-27.2, 15.5], [9.5, 17.7], [41.8, 18.3], [91, 13.6], [110.5, 12.8], [138.5, 12.8], [174.5, 12.8], [209, 12.8]], left: [[-85, -52], [-46.2, -35], [-16.2, -19.1], [11.3, -17.5], [41, -17.5], [93.1, -18.4], [113, -18.5], [132, -19], [171, -18.5], [207, -17]] },
   { zero: [377.1, 632], d: [0.7787, -0.6274], gap: [[0, 3.1]], bed: [[[0, 2.85]], [[0, 2.85]]],
     axis: [[354.7, 652.2], [409.46, 606.76], [461.85, 563.39], [489.66, 540.57], [517.38, 517.57], [545.15, 494.63], [572.87, 471.65], [600.52, 448.62], [609.85, 441.09], [619.17, 433.66], [628.67, 426.45], [658.2, 406.8], [734, 358.4]],
     slabs: [[-60, 500]], fence: [[101, 208], [216, 330], [367, 446]],
@@ -49,9 +50,9 @@ class Track {
 }
 let lines: Track[] | null = null;
 const tracks = () => (lines ??= LINES.map((l) => new Track(l)));
-type P3 = [number, number, number];
 /** Точка у оси трамвая на Машерова и Козлова: s — путь по кривой оси от (516.07, −624.31) к перекрёстку, q — вправо от оси (для разметки, src/junctionMarks.ts). */
 export const alongTram = (s: number, q: number): V2 => { const k = tracks()[0]; return k.at(k.index(-73.92) + s, q); };
+type P3 = [number, number, number];
 const quad = (m: Mesher, a: P3, b: P3, c: P3, d: P3, n: P3, k: THREE.Color, uv?: [V2, V2, V2, V2]) => { m.tri(a, b, c, n, k, uv && [uv[0], uv[1], uv[2]]); m.tri(a, c, d, n, k, uv && [uv[0], uv[2], uv[3]]); };
 const C = (s: string) => new THREE.Color(s);
 
@@ -102,32 +103,37 @@ function settle(k: Track, onRoad: (x: number, z: number) => boolean) {
 /** Фонари, на которых держатся провода: точка и поворот, как у остальных фонарей города. */
 export const tramLamps = (onRoad: (x: number, z: number) => boolean) => tracks().flatMap((k) => { settle(k, onRoad); const [x, z] = k.l.d; return [...k.l.right.map((q) => ({ p: k.pt(q), a: Math.atan2(z, -x) - Math.PI / 2 })), ...k.l.left.map((q) => ({ p: k.pt(q), a: Math.atan2(-z, x) - Math.PI / 2 }))]; });
 /** Здесь опоры расставлены по месту, фонари по общему правилу не нужны. */
-export const tramStreet = (x: number, z: number) => tracks().some((k) => { const a = x - k.l.zero[0], b = z - k.l.zero[1], [dx, dz] = k.l.d, t = a * dx + b * dz, r = [...k.l.right, ...k.l.left].map((q) => q[0]); if (t < Math.min(...r) - 15 || t > Math.max(...r) + 15 ) return false; const i = Math.round(k.index(t)); return Math.abs((x - k.p[i][0]) * k.n[i][0] + (z - k.p[i][1]) * k.n[i][1]) < (k === lines![0] && t > 47 && t < 97 ? 8 : 24); });
+export const tramStreet = (x: number, z: number) => tracks().some((k) => { if ([...k.l.right, ...k.l.left].some((q) => { const p = k.pt(q); return Math.hypot(p[0] - x, p[1] - z) < 6; })) return true; const a = x - k.l.zero[0], b = z - k.l.zero[1], [dx, dz] = k.l.d, t = a * dx + b * dz, r = [...k.l.right, ...k.l.left].map((q) => q[0]); if (t < Math.min(...r) - 15 || t > Math.max(...r) + 15 ) return false; const i = Math.round(k.index(t)); return Math.abs((x - k.p[i][0]) * k.n[i][0] + (z - k.p[i][1]) * k.n[i][1]) < (k === lines![0] && t > 47 && t < 97 ? 8 : 24); });
 
 // ---------- Остановка ----------
 /** Выше обычного бордюра (0,15): пока площадка не вырезана из асфальта, под ней проходит бордюр, и на равной высоте он проступал пятнами. */
 const TOP = 0.17;
 /** Площадка: t от и до; round — радиус скруглённого носа в начале и в конце (0 — прямой край); край у рельсов и край у машин; высота; где жёлтая полоса;
- * mid — середина навесов, их начала и длина. Понижение на переходе (t 91–99) — предположение: на снимках сверху высоты не видно. */
+ * mid — середина навесов, их начала и длина. Понижение на переходе (t 91–99) видно на панораме 2026 года (x+0639_z-0505, h218). */
 interface Stop { t0: number; t1: number; round: V2; rail: Tab; road: Tab; top: Tab; yellow?: V2; fence?: V2; mid: number; shelters: number[]; len: number }
 const STOPS: Stop[] = [
   { t0: -17, t1: 40.3, round: [2.2, 0], rail: [[-20, -1.4], [-15, -0.1], [-8, 1], [0, 1.4], [8, 1.6], [40, 1.65]], road: [[-20, 2.6], [-17, 3.1], [-10, 3.95], [0, 4.6], [40, 4.75]], top: [[39, TOP], [40.3, 0.02]], yellow: [-7.5, 39], fence: [-8, 39], mid: 3.15, shelters: [1.6, 13.6], len: 9.8 },
   { t0: 48.6, t1: 53, round: [0.3, 1.6], rail: [[0, 2.3]], road: [[0, 5.4]], top: [[0, TOP]], mid: 0, shelters: [], len: 0 },
-  { t0: 87, t1: 166, round: [1.6, 2], rail: [[0, -3.7]], road: [[90, -6.7], [120, -6.5], [166, -6.3]], top: [[90, TOP], [91.2, 0.02], [99.4, 0.02], [100.6, TOP]], yellow: [101, 164], fence: [101, 164], mid: -5.05, shelters: [118.8, 130.6, 142.1], len: 9.8 },
+  // Козлова: край у машин — 4,15 м от наружного рельса по снимку с беспилотника (t 90…165), конец стоп-линии по Esri 2025 года там же
+  { t0: 86.8, t1: 166.3, round: [2.4, 2.4], rail: [[87, -3.9], [110, -3.8], [130, -3.7]], road: [[87, -7.35], [105, -7.25], [130, -7.15], [150, -7.1], [166, -6.95]], top: [[90, TOP], [91.2, 0.02], [99.4, 0.02], [100.6, TOP]], yellow: [100.4, 141.3], fence: [101, 164], mid: -5.42, shelters: [118.8, 130.6, 142.1], len: 9.8 },
 ];
 const sideOf = (s: Stop) => Math.sign(val(s.road, s.t0) - val(s.rail, s.t0));
-/** Место занято настоящей площадкой: остановка по общему правилу здесь не ставится. */
-/** Контуры площадок в метрах карты — те же срезы, что у настила (cut в buildTram): по ним сеть дорог вырезает асфальт под площадкой (вставка сессии «Дороги и игра»). */
+/** Отсчёты t вдоль площадки и её край у рельсов (p) и у машин (q) в каждом: по ним строится настил и вырезается асфальт. */
+function edges(s: Stop, extra: number[] = []) {
+  const [r0, r1] = s.round, bow = (u: number, r: number) => (r > 0 && u < r ? Math.sqrt(Math.max(0, 1 - (1 - u / r) ** 2)) : 1), marks = new Set<number>([s.t0, s.t1, ...extra]);
+  for (let i = 1; i < 8; i++) { const u = 1 - Math.cos((i / 8) * (Math.PI / 2)); marks.add(s.t0 + r0 * u); marks.add(s.t1 - r1 * u); }
+  for (let t = Math.ceil(s.t0); t < s.t1; t++) marks.add(t);
+  return [...marks].filter((t) => t >= s.t0 && t <= s.t1).sort((a, b) => a - b).map((t) => { const f = bow(t - s.t0, r0) * bow(s.t1 - t, r1), a = val(s.rail, t), b = val(s.road, t), m = (a + b) / 2; return { t, p: m + (a - m) * f, q: m + (b - m) * f }; });
+}
+/** Контуры площадок в метрах карты: по ним сеть дорог вырезает асфальт под площадкой (вставка сессии «Дороги и игра»). */
 export function tramPlatforms(): V2[][] {
   const { zero, d } = LINES[0], pt = (t: number, o: number): V2 => [zero[0] + d[0] * t - d[1] * o, zero[1] + d[1] * t + d[0] * o];
   return STOPS.map((s) => {
-    const [r0, r1] = s.round, bow = (u: number, r: number) => (r > 0 && u < r ? Math.sqrt(Math.max(0, 1 - (1 - u / r) ** 2)) : 1), marks = new Set<number>([s.t0, s.t1]);
-    for (let i = 1; i < 8; i++) { const u = 1 - Math.cos((i / 8) * (Math.PI / 2)); marks.add(s.t0 + r0 * u); marks.add(s.t1 - r1 * u); } for (let t = Math.ceil(s.t0); t < s.t1; t++) marks.add(t);
-    const cuts = [...marks].sort((a, b) => a - b).map((t) => { const f = bow(t - s.t0, r0) * bow(s.t1 - t, r1), a = val(s.rail, t), b = val(s.road, t), m = (a + b) / 2; return [t, m + (a - m) * f, m + (b - m) * f]; });
-    const ring = [...cuts.map(([t, p]) => pt(t, p)), ...cuts.slice().reverse().map(([t, , q]) => pt(t, q))];
+    const cuts = edges(s), ring = [...cuts.map((c) => pt(c.t, c.p)), ...cuts.slice().reverse().map((c) => pt(c.t, c.q))];
     return ring.filter((q, i) => { const o = ring[(i + ring.length - 1) % ring.length]; return Math.hypot(q[0] - o[0], q[1] - o[1]) > 0.02; });
   });
 }
+/** Место занято настоящей площадкой: остановка по общему правилу здесь не ставится. */
 export const tramStop = (x: number, z: number) => { const { zero, d } = LINES[0], a = x - zero[0], b = z - zero[1], t = a * d[0] + b * d[1], o = b * d[0] - a * d[1]; return STOPS.some((s) => t > s.t0 - 5 && t < s.t1 + 5 && o > Math.min(val(s.rail, t), val(s.road, t)) - 1.5 && o < Math.max(val(s.rail, t), val(s.road, t)) + 3.5); };
 type G = THREE.BufferGeometry;
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -185,13 +191,9 @@ export function buildTram(scene: THREE.Scene, note: (kind: string, x: number, z:
       const u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], w = [d[0] - b[0], d[1] - b[1], d[2] - b[2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(n[0], n[1], n[2]); if (l < 1e-6) return;
       const f = Math.sign(n[0] * out[0] + n[1] * out[1] + n[2] * out[2]) || 1, v: P3 = [(n[0] * f) / l, (n[1] * f) / l, (n[2] * f) / l]; if (f > 0) quad(m, a, b, c, d, v, k); else quad(m, a, d, c, b, v, k);
     };
-    /** Срез площадки: край у рельсов, край жёлтой полосы, край у машин, высота. */
-    const cut = (t: number) => {
-      const [r0, r1] = s.round, bow = (u: number, r: number) => (r > 0 && u < r ? Math.sqrt(Math.max(0, 1 - (1 - u / r) ** 2)) : 1), f = bow(t - s.t0, r0) * bow(s.t1 - t, r1), a = val(s.rail, t), b = val(s.road, t), m = (a + b) / 2;
-      const [p, q] = [m + (a - m) * f, m + (b - m) * f]; return { t, p, w: Math.abs(q - p) > 0.3 ? p + e * 0.3 : (p + q) / 2, q, y: val(s.top, t) };
-    };
-    const marks = new Set<number>([s.t0, s.t1, ...s.top.map((v) => v[0]), ...(s.yellow ?? [])]); for (let i = 1; i < 8; i++) { const u = 1 - Math.cos((i / 8) * (Math.PI / 2)); marks.add(s.t0 + s.round[0] * u); marks.add(s.t1 - s.round[1] * u); } for (let t = Math.ceil(s.t0); t < s.t1; t++) marks.add(t);
-    const list = [...marks].filter((t) => t >= s.t0 && t <= s.t1).sort((a, b) => a - b).map(cut), up: P3 = [0, 1, 0], toRail: P3 = [dz * e, 0, -dx * e], toRoad: P3 = [-dz * e, 0, dx * e];
+    // Срез площадки: край у рельсов, край жёлтой полосы, край у машин, высота
+    const list = edges(s, [...s.top.map((v) => v[0]), ...(s.yellow ?? [])]).map(({ t, p, q }) => ({ t, p, w: Math.abs(q - p) > 0.3 ? p + e * 0.3 : (p + q) / 2, q, y: val(s.top, t) }));
+    const up: P3 = [0, 1, 0], toRail: P3 = [dz * e, 0, -dx * e], toRoad: P3 = [-dz * e, 0, dx * e];
     for (let i = 1; i < list.length; i++) {
       const [a, b] = [list[i - 1], list[i]], mid = (a.t + b.t) / 2, tint = s.yellow && mid > s.yellow[0] && mid < s.yellow[1] ? yellow : stone;
       face(edge, P(a.t, a.p, a.y), P(b.t, b.p, b.y), P(b.t, b.w, b.y), P(a.t, a.w, a.y), up, tint); face(deck, P(a.t, a.w, a.y), P(b.t, b.w, b.y), P(b.t, b.q, b.y), P(a.t, a.q, a.y), up, asphalt);
