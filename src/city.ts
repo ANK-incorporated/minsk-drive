@@ -13,7 +13,7 @@ import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type 
 import * as tex from './textures';
 import { chooseTree, loadTrees, plantForest } from './trees';
 import { approachRoad, ownLanes, surveyMarks } from './roadMarks';
-import { BUS_LANE, leftLanes, movesAt, noStopping, settleSignals, signsAt } from './survey';
+import { busLane, leftLanes, movesAt, noStopping, settleSignals, signsAt } from './survey';
 import type { Area, Building, CityMap, Road, V2 } from './types';
 
 const C = (c: string | number) => new THREE.Color(c as THREE.ColorRepresentation);
@@ -158,11 +158,11 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
         const centre = !r.oneway && k === half, solid = centre && r.lanes >= 4;
         // Перед стоп-линией и перед въездом на кольцо линии полос сплошные: перестраиваться там уже нельзя
         const firm = (entersRing && L - (s0 + s) < 22) || nearStop(a[0] + d[0] * s, a[1] + d[1] * s, d);
-        const bus = r.oneway && !r.round && k === r.lanes - 1 && r.lanes >= 4 && BUS_LANE.test(r.name) && !nearTurn(a[0] + d[0] * s, a[1] + d[1] * s, d); // полоса для автобусов отделена сплошной
+        const bus = k === r.lanes - 1 && busLane(r) && !nearTurn(a[0] + d[0] * s, a[1] + d[1] * s, d); // полоса для автобусов отделена сплошной
         if (!solid && !firm && !bus && (s0 + s) % 8 > 3) continue;
         const off = (k - r.lanes / 2) * lane, x = a[0] + d[0] * s - d[1] * off, z = a[1] + d[1] * s + d[0] * off;
         // На кольце полосы идут непрерывно мимо всех примыканий; прерываются только на переходах и островках
-        if (r.round ? onCrossing(x, z) || inIsland(x, z) : covered(x, z, r)) continue;
+        if (r.round && !bus ? onCrossing(x, z) || inIsland(x, z) : covered(x, z, r)) continue; // автобусная полоса у примыканий прерывается
         if (solid) for (const e of [-0.19, 0.19]) mark.quad(x - d[1] * e, z + d[0] * e, d, 1.02, 0.15, 0, white);
         else mark.quad(x, z, d, 1.02, 0.18, 0, white);
       }
@@ -204,9 +204,12 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       const l = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1, d: V2 = [(e[0] - q[0]) / l, (e[1] - q[1]) / l], back = ring.width / 2 + 0.8, w = r.oneway ? r.width - 0.6 : r.width / 2 - 0.3, c = r.oneway ? 0 : r.width / 4;
       for (let o = -w / 2 + 0.3; o < w / 2; o += 0.75) shape([e[0] - d[0] * back - d[1] * (c + o), e[1] - d[1] * back + d[0] * (c + o)], d, [[-0.35, -0.25], [-0.35, 0.25], [0.35, 0]]);
       // Большой контурный треугольник «Уступите дорогу» в каждой полосе, вершиной к подъезжающему водителю
-      const n = r.oneway ? r.lanes : Math.max(1, Math.floor(r.lanes / 2));
+      const n = !r.name ? 0 : r.oneway ? r.lanes : Math.max(1, Math.floor(r.lanes / 2)); // у съезда с улицы Захарова (без названия) на снимке их нет
       for (let k = 0; k < n; k++) {
-        const o = c - w / 2 + (w / n) * (k + 0.5), P = (s: number, t: number): V2 => [e[0] - d[0] * (back + 2.5 + s) - d[1] * (o + t), e[1] - d[1] * (back + 2.5 + s) + d[0] * (o + t)];
+        const side = c - w / 2 + (w / n) * (k + 0.5); let far = back + 2.5;
+        while (far < back + 12 && [[0, -0.9], [0, 0.9], [3.4, 0]].some(([s, t]) => inIsland(e[0] - d[0] * (far + s) - d[1] * (side + t), e[1] - d[1] * (far + s) + d[0] * (side + t)))) far += 0.5; // не на островке
+        if (far >= back + 12) continue; // вся полоса под островком: ждёт точного края проезжей части
+        const P = (s: number, t: number): V2 => [e[0] - d[0] * (far + s) - d[1] * (side + t), e[1] - d[1] * (far + s) + d[0] * (side + t)];
         mark.flat([P(0, -0.65), P(0, 0.65), P(3.4, 0)], [[P(0.3, -0.36), P(0.3, 0.36), P(2.4, 0)]], 0, white);
       }
     }

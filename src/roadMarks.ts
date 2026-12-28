@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Mesher, SegGrid } from './geom';
-import { BUS_LANE, midLine, movesAt, type Move } from './survey';
+import { busLane, midLine, movesAt, type Move } from './survey';
 import type { CityMap, Road, Signal, V2 } from './types';
 
 /** Стрелка полосы многоугольниками: [вперёд, вправо] в метрах, длина около 5 м. Годится и для асфальта, и для знака. */
@@ -51,14 +51,19 @@ export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, fr
     }
   }
   // Автобусная полоса: сплошную линию слева от неё ведёт city.ts, здесь — буквы через каждые 60 м
-  for (const r of map.roads) if (r.oneway && !r.round && r.lanes >= 4 && BUS_LANE.test(r.name)) {
-    const lane = (r.width - 0.6) / r.lanes, o = (r.lanes / 2 - 0.5) * lane; let next = 20;
+  const rings = map.roads.filter((r) => r.round);
+  for (const r of map.roads) if (busLane(r)) {
+    const end = r.pts[r.pts.length - 1], total = r.pts.reduce((t, p, i) => (i ? t + Math.hypot(p[0] - r.pts[i - 1][0], p[1] - r.pts[i - 1][1]) : 0), 0);
+    // Последние 45 м перед кольцом заняты треугольниками «Уступите дорогу»: букв там нет, они продолжаются уже на кольце
+    const stop = !r.round && rings.some((o) => o.pts.some((p) => Math.hypot(p[0] - end[0], p[1] - end[1]) < 0.6)) ? total - 45 : total;
+    const lane = (r.width - 0.6) / r.lanes, o = (r.lanes / 2 - 0.5) * lane; let next = r.round ? 12 : 20;
     for (let i = 1, L = 0; i < r.pts.length; i++) {
       const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.1) continue;
       const d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-      for (; next < L + len; next += 60) {
+      for (; next < L + len; next += r.round ? 22 : 60) {
+        if (next > stop) break;
         const p: V2 = [a[0] + d[0] * (next - L) - d[1] * o, a[1] + d[1] * (next - L) + d[0] * o];
-        if (free(p[0], p[1], r) && !map.signals.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 45 && s.d[0] * d[0] + s.d[1] * d[1] > 0.8)) draw(p, d, LETTER);
+        if (free(p[0], p[1], r) && (r.round || !map.stops.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 22)) && !map.signals.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 45 && s.d[0] * d[0] + s.d[1] * d[1] > 0.8)) draw(p, d, LETTER);
       }
       L += len;
     }
@@ -67,11 +72,13 @@ export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, fr
   for (const st of map.stops) {
     const e = roads.near(st.p[0], st.p[1]).filter((q) => q.o.cls >= 2 && q.t > 0 && q.t < q.len).sort((a, b) => a.dist - b.dist)[0]; if (!e || e.dist > e.o.width / 2 + 12) continue;
     const k = e.side > 0 ? 1 : -1, w = e.o.width / 2;
+    const zigzag: (() => void)[] = [];
     for (let i = 0; i < 12; i++) {
       const t = (i - 6) * 2.5, at = (f: number, o: number): V2 => [e.q[0] + e.d[0] * f - e.d[1] * o * k, e.q[1] + e.d[1] * f + e.d[0] * o * k];
       const a = at(t, w - (i % 2 ? 2.1 : 0.35)), b = at(t + 2.5, w - (i % 2 ? 0.35 : 2.1)), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (e.t + t < 0 || e.t + t + 2.5 > e.len || !free(a[0], a[1], e.o) || !free(b[0], b[1], e.o)) continue;
-      mark.quad((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, [(b[0] - a[0]) / l, (b[1] - a[1]) / l], l + 0.08, 0.12, 0, yellow);
+      zigzag.push(() => mark.quad((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, [(b[0] - a[0]) / l, (b[1] - a[1]) / l], l + 0.08, 0.12, 0, yellow));
     }
+    if (zigzag.length > 5) for (const f of zigzag) f(); // короткий обрывок хуже, чем ничего
   }
 }

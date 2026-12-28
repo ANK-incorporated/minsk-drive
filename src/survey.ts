@@ -70,6 +70,9 @@ export const signsAt = (s: Signal): PostSign[] => known.get(s)?.signs ?? [];
 export const rightSection = (s: Signal) => !!known.get(s)?.right;
 
 /** Правая полоса проспекта отдана автобусам (буква «А») по всей длине игрового квадрата. */
-export const BUS_LANE = /^проспект Независимости$/;
+const BUS_STREET = /^проспект Независимости$/;
+/** Дуги кольца площади Победы, где снаружи идёт автобусная полоса (номера дорог OSM, по снимку Esri). */
+const BUS_RING = new Set([38028210, 65073380, 65073371, 65073390, 25228575]);
+export const busLane = (r: Road) => r.oneway && r.lanes >= 4 && (r.round ? BUS_RING.has(r.id) : BUS_STREET.test(r.name));
 /** Жёлтая линия вдоль бордюра: остановка запрещена. */
 export const noStopping = (r: Road) => /^(проспект Независимости|Войсковый переулок|улица Ленина)$/.test(r.name) || (r.name === 'улица Энгельса' && r.pts.every((p) => p[1] > 480));
