@@ -11,6 +11,8 @@ export type Move = 'L' | 'S' | 'R' | 'U' | 'LS' | 'SR' | 'LR' | 'LSR';
 
 /** Знаки на столбе светофора: главная дорога, уступите дорогу, стоп, только прямо или направо, поворот налево и направо запрещён. */
 export type PostSign = 'main' | 'give' | 'stop' | 'ahead' | 'noLeft' | 'noRight';
+/** Номера знаков у светофоров по ПДД РБ; stop здесь — «Движение без остановки запрещено». */
+export const POST_SIGN_NO: Record<PostSign, string> = { main: '2.1', give: '2.4', stop: '2.5', ahead: '4.1.4', noLeft: '3.18.2', noRight: '3.18.1' };
 interface Approach {
   /** место светофора в метрах карты */ at: V2;
   /** стрелки перед стоп-линией слева направо; пусто — стрелок на асфальте нет */ moves?: Move[];

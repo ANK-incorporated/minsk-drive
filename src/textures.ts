@@ -50,13 +50,17 @@ export const shops = () => canvas(1024, 256, (c) => {
   }
   grain(c, 1024, 256, 8);
 });
-export const crossingSign = () => canvas(128, 128, (c) => {
-  c.fillStyle = '#1556a8'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#fff';
-  c.beginPath(); c.moveTo(64, 12); c.lineTo(116, 108); c.lineTo(12, 108); c.fill();
-  c.strokeStyle = c.fillStyle = '#111'; c.lineWidth = 7; c.lineCap = 'round';
-  c.beginPath(); c.arc(66, 42, 7, 0, 7); c.fill();
-  c.beginPath(); c.moveTo(64, 54); c.lineTo(62, 74); c.lineTo(74, 96); c.moveTo(62, 74); c.lineTo(48, 96); c.moveTo(50, 70); c.lineTo(64, 57); c.lineTo(78, 70); c.stroke();
-}, false);
+/** «Пешеходный переход» по панораме x+0261_z-0140 h069: у знака справа от дороги человек идёт влево, под ним три полосы «зебры». */
+export const walker = (c: CanvasRenderingContext2D) => {
+  const shape = (pts: number[][]) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
+  c.fillStyle = '#fff'; c.fillRect(3, 3, 122, 122); c.fillStyle = '#1556a8'; c.fillRect(8, 8, 112, 112); c.fillStyle = '#fff'; shape([[64, 12], [116, 101], [12, 101]]);
+  c.fillStyle = c.strokeStyle = '#111'; c.lineWidth = 7; c.lineCap = c.lineJoin = 'round';
+  c.beginPath(); c.arc(60, 33, 5.5, 0, 7); c.fill();
+  c.beginPath(); for (const l of [[66, 43, 65, 62, 51, 76, 46, 94], [66, 70, 82, 94]]) l.forEach((v, i) => { if (i % 2) i > 1 ? c.lineTo(l[i - 1], v) : c.moveTo(l[0], v); }); c.stroke();
+  c.lineWidth = 5; c.beginPath(); c.moveTo(66, 43); c.lineTo(80, 51); c.lineTo(80, 63); c.moveTo(64, 44); c.lineTo(46, 62); c.stroke();
+  for (const q of [[[22, 98], [34, 98], [36, 86], [30, 86]], [[58, 98], [69, 98], [67, 86], [60, 86]], [[93, 98], [105, 98], [97, 86], [91, 86]]]) shape(q);
+};
+export const crossingSign = () => canvas(128, 128, walker, false);
 export const giveWaySign = () => canvas(128, 128, (c) => {
   c.clearRect(0, 0, 128, 128); c.fillStyle = '#fff'; c.strokeStyle = '#d3202a'; c.lineWidth = 17; c.lineJoin = 'round';
   c.beginPath(); c.moveTo(12, 16); c.lineTo(116, 16); c.lineTo(64, 108); c.closePath(); c.fill(); c.stroke();
