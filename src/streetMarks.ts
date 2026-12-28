@@ -17,8 +17,9 @@ import type { V2 } from './types';
 /**
  * Улицы, которых ещё нет в сети участками: прямая через две точки, s = 0 в первой.
  * Войсковый переулок: начало в центре перекрёстка с Захарова, s на северо-восток (на юго-запад — отрицательное), o вправо.
+ * Улица Фрунзе у Войскового: начало на её осевой напротив переулка, s на северо-запад, o вправо (к переулку).
  */
-const FRAMES: Record<string, V2[]> = { voyskovy: [[643.1, -35.1], [720.2, -98.8]] };
+const FRAMES: Record<string, V2[]> = { voyskovy: [[643.1, -35.1], [720.2, -98.8]], frunze: [[458.61, 116.48], [448.57, 101.43]] };
 /** Точка участка: s — путь вдоль осевой (отрицательный — за узлом, продолжение первой прямой), o — вправо от осевой. Только для участков, где s = 0 в начале. */
 export function axisPoint(id: string, s: number, o: number): V2 {
   const ref = SECTIONS.find((k) => k.id === id)?.ref ?? FRAMES[id]; if (!ref) throw new Error(`Нет участка ${id}`);
@@ -33,9 +34,10 @@ export function axisPoint(id: string, s: number, o: number): V2 {
 /** Нерегулируемые переходы, бело-жёлтая «зебра»; на Киселёва по обе стороны от осевой, которая идёт сквозь неё: участок, от и до по s, от и до по o. */
 const ZEBRAS: [string, number, number, number, number][] = [['kiseleva', 33, 37, -5.6, -0.4], ['kiseleva', 33, 37, 0.45, 5.75],
   ['zaharova', 245.7, 249.9, -5.8, 5.95], ['zaharova', 263.8, 268, -5.8, 5.95]]; // приподнятые переходы у Войскового переулка: осевая на них прервана
-/** Обычные белые «зебры» во всю ширину проезда: участок, от и до по s, середины крайних полос по o, число полос (по панорамам и снимку). */
-const WHITE_ZEBRAS: [string, number, number, number, number, number][] = [['kommunisticheskaya', 12.3, 16.2, -2.42, 2.42, 6], ['proezd-doma-38', 20.4, 25.2, -2, 2, 5],
-  ['voyskovy', -11.4, -7.3, -3.5, 2.47, 7], ['voyskovy', 12.6, 16.5, -5.05, 1.05, 7]];
+/** Обычные белые «зебры» во всю ширину проезда: участок, от и до по s, середины крайних полос по o, число полос (по панорамам и снимку); последнее — скос: на сколько s растёт с каждым метром o. */
+const WHITE_ZEBRAS: [string, number, number, number, number, number, number?][] = [['kommunisticheskaya', 12.3, 16.2, -2.42, 2.42, 6], ['proezd-doma-38', 20.4, 25.2, -2, 2, 5],
+  ['voyskovy', -11.4, -7.3, -3.5, 2.47, 7], ['voyskovy', 12.6, 16.5, -5.05, 1.05, 7],
+  ['voyskovy-yuz', 207.27, 211.5, -3.25, 3.55, 8, -0.1], ['frunze', 3.75, 7.65, -3.4, 3.05, 8, 0.45], ['frunze', 5.2, 7, 4.35, 4.35, 1]];
 /** Велопереезд: два ряда белых квадратов поперёк проезда — участок, s рядов, от и до по o. */
 const BIKE: [string, number[], number, number][] = [['kommunisticheskaya', [9.1, 11.7], -2.6, 2.6]];
 /** Искусственные неровности перед переходом: ряд жёлтых прямоугольников на своей половине дороги. */
@@ -66,11 +68,13 @@ const HATCHES: { id: string; pts: V2[]; open: number; lean?: number; step?: numb
 /** Отдельные белые сплошные: край островка у заплаты и линия вокруг мощёного выступа в конце стоянки. */
 const LINES: [string, V2[]][] = [['rumyanceva', [[16, 2.95], [23, 2.95]]], ['rumyanceva', [[115, 2.32], [117.3, 2.32], [118.05, 4.1]]]];
 /** Осевая сплошная перед переходом: пересекать нельзя. */
-const SOLIDS: [string, V2[]][] = [['voyskovy', [[-30.7, -0.5], [-11.4, -0.5]]]];
+const SOLIDS: [string, V2[]][] = [['voyskovy', [[-30.7, -0.45], [-11.4, -0.45]]], ['voyskovy-yuz', [[187.3, 0], [207, 0]]], ['frunze', [[-17, 0], [-7.7, 0]]], ['frunze', [[8.2, 0], [17, 0]]]];
 /** Жёлтая сплошная у бордюра. */
-const YELLOW_EDGES: [string, V2[]][] = [['voyskovy', [[16.7, 1.55], [30, 1.2], [45, 1.15]]]];
+const YELLOW_EDGES: [string, V2[]][] = [['voyskovy', [[16.7, 1.55], [30, 1.5], [49, 1.45]]]];
 /** Прерывистые: участок, s от и до, o, длина штриха, шаг. Вторая — граница стоянки под углом. */
-const DASHES: [string, number, number, number, number, number][] = [['voyskovy', -62.55, -32, -0.5, 6, 8.05], ['voyskovy', 29.4, 58, -1.55, 0.9, 3.12]];
+const DASHES: [string, number, number, number, number, number][] = [['voyskovy', 28.4, 58.5, -1.55, 1, 4],
+  // осевая к Фрунзе: длинный штрих у перекрёстков, короткий в середине квартала
+  ['voyskovy-yuz', 10.4, 57, 0, 6, 8.05], ['voyskovy-yuz', 63, 137, 0, 2, 7.955], ['voyskovy-yuz', 140, 186, 0, 6, 7.92]];
 /** Стрелки: участок, s середины, 1 — по ходу участка, −1 — навстречу; у каждой стрелки её вид и o. */
 const ARROWS: [string, number, 1 | -1, [Move, number][]][] = [['rumyanceva', 33.4, -1, [['R', -0.25], ['L', 4.15]]]];
 /** Места стоянки поперёк улицы, синие: участок, s первой границы, шаг, число мест, o от и до, на сколько граница уходит вдоль улицы к бордюру. Конец границы у дороги — буквой «Т». */
@@ -84,7 +88,7 @@ export function streetMarks(mark: Mesher, dry: (x: number, z: number) => boolean
   /** Прямоугольник, стороны которого идут вдоль и поперёк дороги. */
   const box = (id: string, s0: number, s1: number, o0: number, o1: number, color: THREE.Color) => { if (dry(...axisPoint(id, (s0 + s1) / 2, (o0 + o1) / 2))) mark.flat([axisPoint(id, s0, o0), axisPoint(id, s1, o0), axisPoint(id, s1, o1), axisPoint(id, s0, o1)], [], 0, color); };
   for (const [id, s0, s1, o0, o1] of ZEBRAS) for (let o = o0, k = 0; o + 0.44 <= o1; o += 0.6, k++) box(id, s0, s1, o, o + 0.44, k % 2 ? white : yellow);
-  for (const [id, s0, s1, o0, o1, n] of WHITE_ZEBRAS) for (let k = 0; k < n; k++) { const o = o0 + ((o1 - o0) * k) / (n - 1); box(id, s0, s1, o - 0.225, o + 0.225, white); }
+  for (const [id, s0, s1, o0, o1, n, skew = 0] of WHITE_ZEBRAS) for (let k = 0; k < n; k++) { const o = o0 + ((o1 - o0) * k) / Math.max(1, n - 1); box(id, s0 + skew * o, s1 + skew * o, o - 0.225, o + 0.225, white); }
   for (const [id, rows, o0, o1] of BIKE) for (const s of rows) for (let o = o0; o + 0.4 <= o1 + 0.01; o += 0.8) box(id, s - 0.2, s + 0.2, o, o + 0.4, white);
   for (const [id, s0, s1, o0, o1] of HUMPS) for (let o = o0; o + 0.44 <= o1; o += 0.6) box(id, s0, s1, o, o + 0.44, yellow);
   for (const [id, s, o0, o1] of SQUARES) for (let o = o0, k = 0; o + 0.4 <= o1; o += 0.4, k++) box(id, k % 2 ? s : s - 0.4, k % 2 ? s + 0.4 : s, o, o + 0.4, white);

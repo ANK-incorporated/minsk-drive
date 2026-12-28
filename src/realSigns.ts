@@ -93,6 +93,8 @@ export const POSTS: Post[] = [
   { p: VO(-6.3, -6.1), own: true, faces: [{ to: 230, plates: [pl('cross', 2.6)] }, { to: 50, plates: [pl('crossLeft', 2.6)] }], src: 'x+0621_z-0017 h040_plus3, x+0663_z-0052 h250_plus3, 2026' },
   { p: VO(-15.9, -5.3), faces: [{ to: 230, plates: [pl('stop', 4.3)] }], src: 'x+0663_z-0052 h250_plus3, x+0621_z-0017 h050, 2026' },
   { p: VO(10.5, 4), own: true, faces: [{ to: 50, plates: [pl('stop', 3.75), pl('oneWay', 3.03), pl('cross', 2.3)] }, { to: 230, plates: [pl('crossLeft', 2.3)] }], src: 'x+0621_z-0017 h065_plus3, x+0663_z-0052 h212_plus3, 2026' },
+  { p: VO(-225.2, -5.75), own: true, faces: [{ to: 230, plates: [pl('give', 4.1), pl('cross', 3.05)] }, { to: 50, plates: [pl('crossLeft', 3.05)] }], src: 'x+0478_z+0099 h230, x+0458_z+0116 h050, 2026' },
+  { p: VO(-226.8, 4.3), own: true, faces: [{ to: 50, plates: [pl('halt', 3.2)] }], src: 'x+0458_z+0116 h050, 2026' },
   { p: VO(13.7, -6.6), own: true, faces: [{ to: 50, plates: [pl('park', 3.05), pl('parkWay', 2.45), pl('crossLeft', 1.85)] }], src: 'x+0621_z-0017 h040_plus3, 2026' },
   // Румянцева: столб светофора у стоп-линии, щит полос, тумбы на носу островка и у начала стоянки, столб платной стоянки у дальнего конца; щит напротив примыкания, за Захарова
   { p: RU(11.2, -3.6), faces: [{ to: 230, plates: [pl('halt', 5.2), pl('oneWayEnd', 4.42), pl('cross', 3.4, -0.55)] }], src: 'x+0598_z-0207 h230_plus2, x+0576_z-0188 h230_plus1, 2026' },
