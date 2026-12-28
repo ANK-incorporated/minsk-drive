@@ -23,6 +23,10 @@ export function axisPoint(id: string, s: number, o: number): V2 {
 
 /** Нерегулируемые переходы, бело-жёлтая «зебра» по обе стороны от осевой, которая идёт сквозь неё: участок, от и до по s, от и до по o. */
 const ZEBRAS: [string, number, number, number, number][] = [['kiseleva', 33, 37, -5.6, -0.4], ['kiseleva', 33, 37, 0.45, 5.75]];
+/** Обычные белые «зебры» во всю ширину проезда: участок, от и до по s, середины крайних полос по o, число полос (по панорамам и снимку). */
+const WHITE_ZEBRAS: [string, number, number, number, number, number][] = [['kommunisticheskaya', 12.3, 16.2, -2.42, 2.42, 6], ['proezd-doma-38', 20.4, 25.2, -2, 2, 5]];
+/** Велопереезд: два ряда белых квадратов поперёк проезда — участок, s рядов, от и до по o. */
+const BIKE: [string, number[], number, number][] = [['kommunisticheskaya', [9.1, 11.7], -2.6, 2.6]];
 /** Искусственные неровности перед переходом: ряд жёлтых прямоугольников на своей половине дороги. */
 const HUMPS: [string, number, number, number, number][] = [['kiseleva', 27.3, 29.6, 0.4, 5.6], ['kiseleva', 40, 42, -5.5, -0.4]];
 /** Перед неровностью — два ряда белых квадратов вразбежку поперёк своей половины (панорамы 2026 года): участок, s, от и до по o. */
@@ -36,6 +40,7 @@ const HATCHES: { id: string; pts: V2[]; open: number }[] = [
   { id: 'kiseleva', pts: [[166.4, 5.8], [167.2, 3.6], [169.4, 3.2], [171.8, 3.4], [174, 4.8], [174.9, 5.8]], open: 5 },
   { id: 'kiseleva', pts: [[179.4, 5.8], [180.6, 4.4], [182.4, 3.7], [185.3, 3.5], [184.7, 5.8]], open: 4 },
   { id: 'kiseleva', pts: [[183.6, -5.5], [184.2, -3.9], [185.6, -3.3], [187, -3.9], [187.6, -5.5]], open: 4 },
+  { id: 'proezd-doma-38', pts: [[20.2, 2.65], [20.2, 0.15], [18.1, 0.15], [16.3, 0.25], [14.6, 0.85], [13.2, 1.85], [12.3, 2.65]], open: 6 },
 ];
 /** Платная парковка вдоль бордюра: синие штрихи по 1 м через 3 м. */
 const PARKING: [string, number, number, number][] = [['kiseleva', 109, 165, 3.5], ['kiseleva', 187, 219, 3.5], ['kiseleva', 71, 182, -3.45]];
@@ -45,6 +50,8 @@ export function streetMarks(mark: Mesher, dry: (x: number, z: number) => boolean
   /** Прямоугольник, стороны которого идут вдоль и поперёк дороги. */
   const box = (id: string, s0: number, s1: number, o0: number, o1: number, color: THREE.Color) => { if (dry(...axisPoint(id, (s0 + s1) / 2, (o0 + o1) / 2))) mark.flat([axisPoint(id, s0, o0), axisPoint(id, s1, o0), axisPoint(id, s1, o1), axisPoint(id, s0, o1)], [], 0, color); };
   for (const [id, s0, s1, o0, o1] of ZEBRAS) for (let o = o0, k = 0; o + 0.44 <= o1; o += 0.6, k++) box(id, s0, s1, o, o + 0.44, k % 2 ? white : yellow);
+  for (const [id, s0, s1, o0, o1, n] of WHITE_ZEBRAS) for (let k = 0; k < n; k++) { const o = o0 + ((o1 - o0) * k) / (n - 1); box(id, s0, s1, o - 0.225, o + 0.225, white); }
+  for (const [id, rows, o0, o1] of BIKE) for (const s of rows) for (let o = o0; o + 0.4 <= o1 + 0.01; o += 0.8) box(id, s - 0.2, s + 0.2, o, o + 0.4, white);
   for (const [id, s0, s1, o0, o1] of HUMPS) for (let o = o0; o + 0.44 <= o1; o += 0.6) box(id, s0, s1, o, o + 0.44, yellow);
   for (const [id, s, o0, o1] of SQUARES) for (let o = o0, k = 0; o + 0.4 <= o1; o += 0.4, k++) box(id, k % 2 ? s : s - 0.4, k % 2 ? s + 0.4 : s, o, o + 0.4, white);
   for (const [id, rows, o0, o1] of LIT) for (const s of rows) for (let o = o0; o + 0.4 <= o1; o += 0.8) box(id, s - 0.1, s + 0.1, o, o + 0.4, white);

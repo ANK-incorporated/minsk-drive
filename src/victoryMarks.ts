@@ -252,7 +252,7 @@ function crossing(mark: Mesher, dry: (x: number, z: number) => boolean) {
   }
 }
 /** Улицы без краевых линий (снимок и панорамы 2026 года). */
-const BARE = new Set(['zaharova', 'kiseleva']);
+const BARE = new Set(['zaharova', 'kiseleva', 'kommunisticheskaya', 'proezd-doma-38']);
 /**
  * Что нарисовано у края проезжей части рядом с точкой бордюра: жёлтая, белая или ничего (переход, зигзаг остановки, примыкание).
  * undefined — это место по снимку не обследовано, решают общие правила.
