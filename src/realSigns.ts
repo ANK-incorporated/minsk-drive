@@ -14,7 +14,7 @@ import { buildRoadPosts } from './roadPosts';
  * Прочитаны глазами по панорамам (декабрь 2026); столб найден пересечением взглядов с двух-пяти точек и поправлен
  * по основанию и тени фонаря на спутниковом снимке. Почти все знаки висят на фонарях.
  */
-type Kind = 'lanesBoth' | 'lanesTwo' | 'narrowBoth' | 'closed' | 'deadEnd' | 'exceptDiplomats' | 'noRight' | 'keepLeft' | 'noPark' | 'up30' | 'tramStop' | 'keepRight' | 'keepRightYellow' | 'stripes' | 'uturn' | 'm150' | 'up20' | 'main' | 'ahead' | 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow' | 'noTruck' | 'across' | 'lanesKozlova' | 'halt' | 'oneWayEnd' | 'keepBoth' | 'lanesTurn' | 'tee' | 'parkPaid' | 'parkWay' | 'parkInfo' | 'park' | 'oneWay';
+type Kind = 'children' | 'bike' | 'zone400' | 'lanesLR' | 'walkRight' | 'walkLeft' | 'parkSK' | 'workHours' | 'lanesBoth' | 'lanesTwo' | 'narrowBoth' | 'closed' | 'deadEnd' | 'exceptDiplomats' | 'noRight' | 'keepLeft' | 'noPark' | 'up30' | 'tramStop' | 'keepRight' | 'keepRightYellow' | 'stripes' | 'uturn' | 'm150' | 'up20' | 'main' | 'ahead' | 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow' | 'noTruck' | 'across' | 'lanesKozlova' | 'halt' | 'oneWayEnd' | 'keepBoth' | 'lanesTurn' | 'tee' | 'parkPaid' | 'parkWay' | 'parkInfo' | 'park' | 'oneWay';
 /**
  * Номер по ПДД РБ (приложение 2, Указ № 551, редакция с 01.09.2025; сверено помощником pdd) и, у табличек, что на них написано.
  * «Остановка запрещена» здесь — stop, 3.27; у светофоров (src/survey.ts) stop — это 2.5. Стрелки 7.2.4 под 3.27 — повтор внутри зоны:
@@ -32,6 +32,8 @@ export const SIGNS: Record<Kind, { no: string; metres?: number; hours?: [number,
   // parkPaid — 5.15 с монетами прямо на щите (опытный знак Минска, смысл таблички 7.8); parkWay — поперёк улицы, капотом к тротуару; parkInfo — щит с условиями оплаты, не знак
   parkPaid: { no: '5.15' }, parkWay: { no: '7.6.14' }, parkInfo: { no: '' }, park: { no: '5.15' }, oneWay: { no: '5.5' },
   // exceptDiplomats — табличка с надписью «кроме дипломатического автотранспорта» под 3.27: номера в ПДД нет, такие допускает п. 36 приложения 2 с разрешения ГАИ
+  // Стоянка на Фрунзе: walkRight и walkLeft — поперёк дороги, целиком на тротуаре, капотом от дороги; workHours — по рабочим дням; parkSK — «для автотранспорта работников Следственного комитета», номера в ПДД нет
+  children: { no: '1.21' }, bike: { no: '1.22' }, zone400: { no: '7.2.1', metres: 400 }, lanesLR: { no: '5.8.2' }, walkRight: { no: '7.6.9' }, walkLeft: { no: '7.6.18' }, parkSK: { no: '' }, workHours: { no: '7.5.6', hours: [7, 19] },
   lanesBoth: { no: '5.8.8' }, lanesTwo: { no: '5.8.1' }, narrowBoth: { no: '1.18.1' }, closed: { no: '3.2' }, deadEnd: { no: '5.19.1' }, exceptDiplomats: { no: '' },
   bump: { no: '1.16.1' }, narrow: { no: '1.18.2' }, noLeft: { no: '3.18.2' }, noRight: { no: '3.18.1' }, v40: { no: '3.24.1' }, under: { no: '5.17.2' },
   foot: { no: '4.11.1' }, footRev: { no: '4.11.1' }, footEnd: { no: '4.11.2' }, footEndRev: { no: '4.11.2' },
@@ -54,6 +56,8 @@ const VO = (s: number, o: number) => axisPoint('voyskovy', s, o);
 const KS = (s: number, o: number) => axisPoint('kommunisticheskaya', s, o), KR = (s: number, o: number) => axisPoint('kommunisticheskaya-reka', s, o);
 /** Коммунистическая от реки до Красной (KO), её перекрёсток (KJ) и Красная (KA): системы замеров из src/streetMarks.ts. */
 const KO = (s: number, o: number) => axisPoint('kom', s, o), KJ = (s: number, o: number) => axisPoint('komkr', s, o), KA = (s: number, o: number) => axisPoint('kra', s, o);
+/** Фрунзе за участком frunze-yuv до Первомайской, o от осевой. */
+const FP = (s: number, o: number) => axisPoint('frp', s, o);
 /** Коммунистическая за Красной на северо-запад. */
 const KN = (s: number, o: number) => axisPoint('komsz', s, o);
 /** Точка на Киселёва: s от площади, o вправо от осевой. */
@@ -156,6 +160,18 @@ export const POSTS: Post[] = [
   { p: KO(66.5, -7.4), own: true, faces: [{ to: 136, plates: [pl('park', 3.4)] }], src: 'x+0080_z-0397 h150_plus3, 2026' }, // под ним таблички «зарядка» и «2 месца»
   { p: KO(63.8, -7.4), own: true, faces: [{ to: 136, plates: [pl('park', 3.7), pl('parkWay', 3.05), pl('parkInfo', 1.7)] }], src: 'x+0080_z-0397 h150_plus3, 2026' },
   { p: KO(26.1, 3.1), faces: [{ to: 136, plates: [pl('stop', 4.2)] }], src: 'x+0122_z-0352 h137_plus2, 2026' },
+  // Фрунзе до Первомайской: 147 — к Первомайской, 327 — к парку
+  { p: FP(72.3, -4.9), own: true, faces: [{ to: 327, plates: [pl('stop', 3.8), pl('children', 2.95), pl('zone400', 2.36)] }], src: 'x+0550_z+0256 h341_plus2, 2026' },
+  { p: FP(73.6, 6.2), own: true, faces: [{ to: 147, plates: [pl('main', 3)] }], src: 'x+0550_z+0256 h312_plus2, x+0532_z+0228 h147, 2026' },
+  { p: FP(76.9, 5.9), own: true, faces: [{ to: 250, plates: [pl('noEntry', 2.75)] }], src: 'x+0550_z+0256 h327, 2026' }, // дорожка в парк напротив Броневого
+  { p: FP(91.8, -4.9), own: true, faces: [{ to: 147, plates: [pl('stop', 3.6), pl('crossLeft', 2.65)] }, { to: 327, plates: [pl('main', 3.6)] }], src: 'x+0550_z+0256 h147, x+0567_z+0281 h327, 2026' },
+  { p: FP(78.8, -12.8), own: true, faces: [{ to: 57, plates: [pl('stop', 3.9), pl('crossLeft', 3)] }], src: 'x+0550_z+0256 h057, 2026' },
+  { p: FP(88.1, -9.3), own: true, faces: [{ to: 57, plates: [pl('stop', 3.55)] }], src: 'x+0550_z+0256 h057, 2026' }, // на фонаре
+  { p: FP(108.8, 6.1), own: true, faces: [{ to: 147, plates: [pl('park', 4.4), pl('walkRight', 3.75), pl('workHours', 3.25), pl('parkSK', 2.6)] }], src: 'x+0550_z+0256 h163_plus2, 2026' },
+  { p: FP(209.2, 8.5), own: true, faces: [{ to: 147, plates: [pl('bike', 4)] }], src: 'x+0599_z+0330 h163_plus3, 2026' }, // на фонаре за стоянкой
+  { p: FP(235.2, 6.5), own: true, faces: [{ to: 327, plates: [pl('park', 4.75), pl('walkLeft', 4.05), pl('workHours', 3.5), pl('parkSK', 2.85)] }], src: 'x+0646_z+0408 h314_plus2, 2026' },
+  { p: FP(242.5, -4.7), own: true, faces: [{ to: 327, plates: [pl('bump', 4.25), pl('v40', 3.4), pl('stop', 2.65)] }], src: 'x+0646_z+0408 h327, 2026' },
+  { p: FP(254.4, 5.3), own: true, faces: [{ to: 147, plates: [pl('give', 5.8), pl('lanesLR', 4.9), pl('cross', 3.9, -0.6)] }, { to: 327, plates: [pl('crossLeft', 3.9, 0.6)] }], src: 'x+0634_z+0384 h168_plus2, x+0646_z+0408 h314_plus2, 2026' },
   // Коммунистическая за Красной, в обе стороны: 311 — к улице Куйбышева, 131 — к реке. Под «Въезд запрещён» у ворот синяя табличка, надпись не прочитана
   { p: KN(3.1, -0.7), own: true, faces: [{ to: 131, plates: [pl('main', 4.75), pl('ahead', 3.75), pl('cross', 2.9)] }, { to: 311, plates: [pl('stop', 4.65), pl('crossLeft', 2.9)] }], src: 'x-0029_z-0499 h133, x-0005_z-0479 h312_plus2, 2026' },
   { p: KN(-4, 12.8), own: true, faces: [{ to: 311, plates: [pl('v40', 4), pl('cross', 3.1)] }, { to: 131, plates: [pl('crossLeft', 3.1)] }], src: 'x-0005_z-0479 h326_plus2, x-0029_z-0499 h133, 2026' },
@@ -239,13 +255,21 @@ export function signsKnown(k: string, x: number, z: number) {
 }
 
 /** Ширина и высота щитка, м. */
-const SIZE: Partial<Record<Kind, V2>> = { tramStop: [0.7, 1.05], keepRightYellow: [0.85, 0.85], stripes: [0.35, 1.05], uturn: [0.7, 0.7], m150: [0.7, 0.35], up20: [0.35, 0.7], up30: [0.35, 0.7], exceptDiplomats: [0.7, 0.4], deadEnd: [0.7, 0.7], main: [1, 1], give: [0.9, 0.9], giveYellow: [1.05, 1.05], arrows: [0.35, 0.7], hours: [0.7, 0.35], photo: [0.7, 0.35], left70: [0.7, 0.35], m30: [0.7, 0.35], m80: [0.7, 0.35], bus: [0.7, 1], busLane: [0.7, 0.75], lanes: [1.4, 0.75], lanesBoth: [1.57, 0.75], lanesTwo: [0.95, 0.75], bump: [0.9, 0.9], narrowBoth: [0.9, 0.9], narrow: [0.9, 0.9], across: [0.7, 0.35], lanesKozlova: [1.5, 0.75], crossYellow: [1, 1], crossYellowLeft: [1, 1], halt: [0.8, 0.8], keepBoth: [0.6, 0.6], lanesTurn: [0.97, 0.72], tee: [1.6, 0.4], parkWay: [0.7, 0.45], parkInfo: [0.95, 1.2] };
+const SIZE: Partial<Record<Kind, V2>> = { tramStop: [0.7, 1.05], keepRightYellow: [0.85, 0.85], stripes: [0.35, 1.05], uturn: [0.7, 0.7], m150: [0.7, 0.35], up20: [0.35, 0.7], up30: [0.35, 0.7], exceptDiplomats: [0.7, 0.4], deadEnd: [0.7, 0.7], main: [1, 1], give: [0.9, 0.9], giveYellow: [1.05, 1.05], arrows: [0.35, 0.7], hours: [0.7, 0.35], photo: [0.7, 0.35], left70: [0.7, 0.35], m30: [0.7, 0.35], m80: [0.7, 0.35], bus: [0.7, 1], busLane: [0.7, 0.75], lanes: [1.4, 0.75], children: [0.9, 0.9], bike: [0.9, 0.9], zone400: [0.7, 0.45], walkRight: [0.7, 0.35], walkLeft: [0.7, 0.35], parkSK: [0.7, 0.5], workHours: [0.7, 0.35], lanesBoth: [1.57, 0.75], lanesTwo: [0.95, 0.75], bump: [0.9, 0.9], narrowBoth: [0.9, 0.9], narrow: [0.9, 0.9], across: [0.7, 0.35], lanesKozlova: [1.5, 0.75], crossYellow: [1, 1], crossYellowLeft: [1, 1], halt: [0.8, 0.8], keepBoth: [0.6, 0.6], lanesTurn: [0.97, 0.72], tee: [1.6, 0.4], parkWay: [0.7, 0.45], parkInfo: [0.95, 1.2] };
 const RED = '#d3202a', BLUE = '#1556a8', INK = '#111';
 const poly = (c: CanvasRenderingContext2D, pts: number[][]) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
 const disc = (c: CanvasRenderingContext2D, fill: string, ring?: string) => { c.fillStyle = fill; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill(); if (ring) { c.strokeStyle = ring; c.lineWidth = 13; c.beginPath(); c.arc(64, 64, 53, 0, 7); c.stroke(); } };
 const board = (c: CanvasRenderingContext2D, fill: string, edge: string) => { c.fillStyle = edge; c.fillRect(3, 3, 122, 122); c.fillStyle = fill; c.fillRect(8, 8, 112, 112); };
 /** Надпись на щитке, который вдвое шире высоты: рисуется растянутой по высоте, на щитке встаёт в меру. */
 const words = (c: CanvasRenderingContext2D, t: string, px: number, x = 64) => { c.save(); c.translate(x, 68); c.scale(1, 2); c.fillStyle = INK; c.font = `bold ${px}px Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, 0, 0); c.restore(); };
+/** Табличка 7.6.9 (k = 1) или зеркальная 7.6.18 (k = -1): машина сбоку целиком на ступеньке тротуара, капотом от дороги. */
+const onWalk = (c: CanvasRenderingContext2D, k: 1 | -1) => {
+  board(c, '#fff', INK); const X = (x: number) => 64 + k * x; c.fillStyle = INK;
+  poly(c, [[X(-22), 96], [X(56), 96], [X(56), 120], [X(-22), 120]]); poly(c, [[X(-56), 112], [X(-22), 112], [X(-22), 120], [X(-56), 120]]);
+  poly(c, [[X(-20), 58], [X(-10), 30], [X(16), 30], [X(28), 56], [X(44), 64], [X(44), 82], [X(-20), 82]]);
+  for (const x of [-8, 32]) { c.beginPath(); c.ellipse(X(x), 82, 7, 14, 0, 0, 7); c.fill(); }
+  c.fillStyle = '#fff'; poly(c, [[X(-13), 56], [X(-6), 36], [X(2), 36], [X(2), 56]]); poly(c, [[X(5), 56], [X(5), 36], [X(13), 36], [X(21), 56]]);
+};
 const triangle = (c: CanvasRenderingContext2D, k: number, down: boolean) => { const y = (v: number) => (down ? v : 128 - v); c.lineJoin = 'round'; c.fillStyle = '#fff'; c.strokeStyle = RED; c.lineWidth = 14 * k; const u = (v: number) => 64 + (v - 64) * k; c.beginPath(); c.moveTo(u(12), y(u(18))); c.lineTo(u(116), y(u(18))); c.lineTo(u(64), y(u(108))); c.closePath(); c.fill(); c.stroke(); };
 const busBody = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => { c.fillStyle = INK; c.fillRect(x, y, w, h); c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) c.fillRect(x + w * (0.07 + i * 0.23), y + h * 0.15, w * 0.17, h * 0.35); c.fillStyle = INK; for (const u of [0.22, 0.78]) { c.beginPath(); c.arc(x + w * u, y + h, h * 0.2, 0, 7); c.fill(); } };
 /** Табличка «↑ n м»: до какого места действует знак. */
@@ -288,6 +312,13 @@ const DRAW: Record<Kind, (c: CanvasRenderingContext2D) => void> = {
   left70: (c) => { board(c, '#fff', INK); words(c, '70 м', 28, 82); c.fillStyle = INK; c.fillRect(28, 60, 18, 12); poly(c, [[14, 66], [31, 38], [31, 94]]); },
   // «Направление поворота» на светоотражающем жёлто-зелёном поле
   left: (c) => { board(c, RED, '#c9f01c'); c.fillStyle = '#c9f01c'; c.fillRect(3, 3, 122, 14); c.fillRect(3, 111, 122, 14); c.fillRect(3, 3, 14, 122); c.fillRect(111, 3, 14, 122); c.fillStyle = '#fff'; poly(c, [[68, 17], [100, 17], [56, 64], [100, 111], [68, 111], [24, 64]]); },
+  children: (c) => { triangle(c, 1, false); c.strokeStyle = c.fillStyle = INK; c.lineCap = 'round'; for (const [x, y, k] of [[53, 72, 0.85], [76, 66, 1]]) { const u = (a: number, b: number): [number, number] => [x + a * k, y + b * k]; c.beginPath(); c.arc(...u(-3, -11), 4 * k, 0, 7); c.fill(); c.lineWidth = 5 * k; c.beginPath(); c.moveTo(...u(-1, -5)); c.lineTo(...u(3, 9)); c.lineTo(...u(-6, 17)); c.lineTo(...u(-7, 26)); c.moveTo(...u(3, 9)); c.lineTo(...u(13, 14)); c.lineTo(...u(18, 23)); c.stroke(); c.lineWidth = 3.5 * k; c.beginPath(); c.moveTo(...u(-12, 5)); c.lineTo(...u(-1, -2)); c.lineTo(...u(11, 0)); c.stroke(); } c.lineCap = 'butt'; },
+  bike: (c) => { triangle(c, 1, false); c.strokeStyle = INK; c.lineWidth = 4; for (const x of [46, 82]) { c.beginPath(); c.arc(x, 88, 12, 0, 7); c.stroke(); } c.beginPath(); c.moveTo(46, 88); c.lineTo(56, 70); c.lineTo(75, 70); c.lineTo(63, 88); c.lineTo(46, 88); c.moveTo(63, 88); c.lineTo(54, 64); c.moveTo(49, 64); c.lineTo(59, 64); c.moveTo(82, 88); c.lineTo(73, 62); c.lineTo(80, 62); c.stroke(); },
+  zone400: (c) => { board(c, '#fff', INK); words(c, '400 м', 21); for (const x of [18, 110]) { c.fillStyle = INK; c.fillRect(x - 3, 44, 6, 62); poly(c, [[x, 16], [x + 10, 48], [x - 10, 48]]); } },
+  lanesLR: (c) => { board(c, BLUE, '#fff'); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 13; c.beginPath(); c.moveTo(64, 116); c.lineTo(64, 78); for (const k of [-1, 1]) { c.moveTo(64, 82); c.quadraticCurveTo(64, 50, 64 + k * 26, 50); } c.stroke(); for (const k of [-1, 1]) poly(c, [[64 + k * 24, 28], [64 + k * 54, 50], [64 + k * 24, 72]]); },
+  walkRight: (c) => onWalk(c, 1), walkLeft: (c) => onWalk(c, -1),
+  parkSK: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 13px Arial, sans-serif'; ['ДЛЯ', 'А/ТРАНСПОРТА', 'РАБОТНИКОВ', 'СЛЕДСТВЕННОГО', 'КОМИТЕТА', 'РЕСПУБЛИКИ', 'БЕЛАРУСЬ'].forEach((t, i) => c.fillText(t, 64, 19 + i * 15, 104)); },
+  workHours: (c) => { board(c, '#fff', INK); c.strokeStyle = INK; c.lineWidth = 5; for (const k of [-1, 1]) { c.beginPath(); c.moveTo(64 - k * 11, 58); c.lineTo(64 + k * 8, 20); c.stroke(); c.beginPath(); c.moveTo(64 + k * 2, 14); c.lineTo(64 + k * 14, 28); c.stroke(); } c.save(); c.translate(64, 90); c.scale(1, 1.6); c.fillStyle = INK; c.font = 'bold 24px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('7.00–19.00', 0, 0, 104); c.restore(); },
   lanesBoth: (c) => { board(c, BLUE, '#fff'); c.fillStyle = c.strokeStyle = '#fff'; for (const [x, k] of [[24, -1], [62, -1], [104, 1]]) { const y = (v: number) => (k > 0 ? v : 128 - v); poly(c, [[x, y(22)], [x + 11, y(50)], [x - 11, y(50)]]); poly(c, [[x - 4, y(48)], [x + 4, y(48)], [x + 4, y(106)], [x - 4, y(106)]]); } c.lineWidth = 3; c.beginPath(); c.moveTo(83, 14); c.lineTo(83, 114); c.stroke(); c.setLineDash([14, 9]); c.beginPath(); c.moveTo(43, 14); c.lineTo(43, 114); c.stroke(); c.setLineDash([]); },
   lanesTwo: (c) => { board(c, BLUE, '#fff'); c.fillStyle = c.strokeStyle = '#fff'; (['L', 'SR'] as const).forEach((m, i) => { for (const pts of arrow(m)) poly(c, pts.map(([s, o]) => [36 + i * 56 + o * 24, 66 - s * 18])); }); c.lineWidth = 3; c.setLineDash([12, 8]); c.beginPath(); c.moveTo(64, 14); c.lineTo(64, 114); c.stroke(); c.setLineDash([]); },
   narrowBoth: (c) => { triangle(c, 1, false); c.strokeStyle = INK; c.lineWidth = 7; c.beginPath(); for (const k of [-1, 1]) { c.moveTo(64 + k * 19, 102); c.lineTo(64 + k * 19, 86); c.lineTo(64 + k * 8, 70); c.lineTo(64 + k * 8, 52); } c.stroke(); },
