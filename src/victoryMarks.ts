@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Mesher } from './geom';
 import { arrow, LETTER, ringArrow } from './roadMarks';
+import { inSection } from './roadModel';
 import type { Move } from './survey';
 import type { Road, V2 } from './types';
 
@@ -56,6 +57,16 @@ const DASHED: V2[][] = [
   [[390.52, -230.0], [399.37, -231.9], [406.81, -234.1], [413.65, -237.6], [424.1, -246.5], [436.17, -256.7], [448.53, -267.0], [456.28, -273.9], [461.5, -280.0], [465.63, -286.6], [468.04, -295.0], [468.94, -299.6]],
   [[385.4, -352.0], [389.52, -346.2]], [[487.24, -236.6], [491.16, -231.6]],
 ];
+/** Прерывистая рядом со сплошной у автобусной полосы (штрих 3 м, разрыв 1 м): к площади — со стороны общих полос, от площади — со стороны автобусной. */
+const SIDE_DASHED: V2[][] = [
+  [[281.19, -156.24], [299.38, -171.94], [317.54, -187.54], [335.8, -203.06], [348.0, -213.42]],
+  [[301.61, -196.94], [320.67, -213.17], [336.68, -226.76]],
+];
+/**
+ * Переход через проспект между мостом и площадью: c — точка на осевой, вдоль проспекта отсчёт s в метрах к площади, поперёк o вправо.
+ * Ряды квадратов: [s, наклон (на снимке ряды чуть повёрнуты к осевой), размер вдоль проспекта, шаг квадратов, ширина квадрата]; велопереезд — зелёная полоса между рядами.
+ */
+const CROSSING = { c: [272.92, -160.48] as V2, d: [0.7613, -0.6484] as V2, from: -11.5, to: 12, rows: [[-3.7, -0.02, 0.4, 1, 0.54], [-0.15, -0.03, 0.35, 1, 0.54], [0.25, -0.03, 0.35, 0.8, 0.45], [2, -0.03, 0.35, 0.8, 0.45]], green: [0.45, 1.8, -0.03], bikes: [-7.5, -2.5, 2] };
 /** Линии из квадратных точек: «Уступите дорогу» по полосам и направляющие через примыкания. */
 const DOTTED: V2[][] = [
   [[395.75, -324.4], [398.27, -323.3]], [[390.83, -322.1], [393.64, -320.7]], [[390.83, -322.1], [383.08, -307.7]], [[393.04, -316.9], [389.02, -306.6]],
@@ -118,8 +129,8 @@ const YIELDS: [V2, V2][] = [
   [[367.2, -231.2], [0.97, -0.24]], [[371.32, -228.6], [0.98, -0.2]], [[376.25, -225.8], [0.98, -0.18]], [[376.85, -221.9], [0.99, -0.1]],
 ];
 
-/** Рисует план. dry — точка лежит на асфальте: за его край разметка не выходит. */
-export function victoryMarks(mark: Mesher, dry: (x: number, z: number) => boolean) {
+/** Рисует план. dry — точка лежит на асфальте: за его край разметка не выходит. edges = false — краевые рисует city.ts вдоль бордюра по edgePaint(). */
+export function victoryMarks(mark: Mesher, dry: (x: number, z: number) => boolean, edges = true) {
   const white = new THREE.Color('#fbfbf7'), yellow = new THREE.Color('#e8b400');
   /** Идёт по ломаной; f получает точку, направление, длину кусочка и путь от начала. */
   const walk = (pts: V2[], step: number, f: (x: number, z: number, d: V2, len: number, way: number) => void) => {
@@ -138,19 +149,22 @@ export function victoryMarks(mark: Mesher, dry: (x: number, z: number) => boolea
   };
   for (const l of SOLID) band(fine(l), 0.16, white);
   for (const l of DOUBLE) for (const o of [-0.16, 0.16]) { const c = fine(l); band(shift(c, c.map(() => o)), 0.13, white); }
-  for (const l of DASHED) { // штрихи вырезаются из той же плавной кривой, поэтому изгибаются вместе с полосой
+  const dashes = (l: V2[], stroke: number, period: number, w: number) => { // штрихи вырезаются из той же плавной кривой, поэтому изгибаются вместе с полосой
     const c = fine(l); let way = 0, run: V2[] = [];
-    const flush = () => { const a = run[0], b = run[run.length - 1]; if (a && Math.hypot(b[0] - a[0], b[1] - a[1]) > 1) band(run, 0.16, white); run = []; }; // обрезок короче метра — не штрих
+    const flush = () => { const a = run[0], b = run[run.length - 1]; if (a && Math.hypot(b[0] - a[0], b[1] - a[1]) > 1) band(run, w, white); run = []; }; // обрезок короче метра — не штрих
     for (let i = 1; i < c.length; i++) {
       const [a, b] = [c[i - 1], c[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (t: number): V2 => [a[0] + ((b[0] - a[0]) * t) / len, a[1] + ((b[1] - a[1]) * t) / len];
-      for (let t = 0; t < len - 1e-6; ) { const f = (way + t) % 8.5, on = f < 6 - 1e-6, next = Math.min(len, t + Math.max(1e-3, (on ? 6 : 8.5) - f)); if (on) { if (!run.length) run.push(at(t)); run.push(at(next)); } else flush(); t = next; }
+      for (let t = 0; t < len - 1e-6; ) { const f = (way + t) % period, on = f < stroke - 1e-6, next = Math.min(len, t + Math.max(1e-3, (on ? stroke : period) - f)); if (on) { if (!run.length) run.push(at(t)); run.push(at(next)); } else flush(); t = next; }
       way += len;
     }
     flush();
-  }
+  };
+  for (const l of DASHED) dashes(l, 6, 8.5, 0.16);
+  for (const l of SIDE_DASHED) dashes(l, 3, 4, 0.15);
+  crossing(mark, dry);
   for (const l of DOTTED) walk(l, 0.8, (x, z, d) => { if (dry(x, z)) mark.quad(x, z, d, 0.4, 0.4, 0, white); });
   // Краевые идут у самого бордюра: где контур асфальта чуть у́же снимка, линия прижимается к нему, а не пропадает
-  for (const [lines, color] of [[YELLOW, yellow], [EDGE, white]] as const) for (const l of lines) {
+  if (edges) for (const [lines, color] of [[YELLOW, yellow], [EDGE, white]] as const) for (const l of lines) {
     const c = fine(l), n = c.length, inner = shift(c, c.map(() => 1)); // точка в метре от бордюра в сторону дороги: по ней берётся нормаль
     const need = c.map((p, i) => { for (let o = 0.35; o < 2; o += 0.05) if (dry(p[0] + (inner[i][0] - p[0]) * (o - 0.25), p[1] + (inner[i][1] - p[1]) * (o - 0.25))) return o; return null; });
     // Отступ от бордюра меняется плавно: сначала наибольший из соседних (±2,4 м), затем среднее — на асфальт линия попадает всегда
@@ -210,3 +224,26 @@ const shift = (p: V2[], by: number[]): V2[] => p.map((q, i) => {
   const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   return [q[0] + ((b[1] - a[1]) / l) * by[i], q[1] - ((b[0] - a[0]) / l) * by[i]];
 });
+/** Регулируемый переход: пешеходный пунктир и зелёный велопереезд с рядами квадратов и знаками велосипеда. */
+function crossing(mark: Mesher, dry: (x: number, z: number) => boolean) {
+  const { c, d, from, to, rows, green, bikes } = CROSSING, white = new THREE.Color('#fbfbf7');
+  const P = (s: number, o: number): V2 => [c[0] + d[0] * s - d[1] * o, c[1] + d[1] * s + d[0] * o];
+  const box = (s0: number, s1: number, o0: number, o1: number, k: number, color: THREE.Color) => mark.flat([P(s0 + k * o0, o0), P(s1 + k * o0, o0), P(s1 + k * o1, o1), P(s0 + k * o1, o1)], [], 0, color);
+  box(green[0], green[1], from, to, green[2], new THREE.Color('#2f6f5c')); // краска светлее свежей: на панораме потёрта
+  for (const [s, k, len, step, w] of rows) for (let o = from + 0.25; o <= to; o += step) if (dry(...P(s + k * o, o + w / 2))) box(s - len / 2, s + len / 2, o - w / 2, o + w / 2, k, white);
+  for (const at of bikes) { // велосипед едет поперёк проспекта
+    const mid = (green[0] + green[1]) / 2 + green[2] * at, q = (u: number, v: number) => P(mid + v, at + u);
+    for (const w of [-0.55, 0.55]) mark.ribbon(Array.from({ length: 17 }, (_, i) => q(w + Math.cos((i / 8) * Math.PI) * 0.3, -0.15 + Math.sin((i / 8) * Math.PI) * 0.3)), 0.06, 0, white, false);
+    for (const line of [[[-0.55, -0.15], [-0.25, 0.25], [0.35, 0.25], [0, -0.15], [-0.55, -0.15]], [[0, -0.15], [-0.3, 0.38]], [[0.55, -0.15], [0.32, 0.42], [0.5, 0.45]]]) mark.ribbon(line.map(([u, v]) => q(u, v)), 0.06, 0, white, false);
+  }
+}
+/**
+ * Что нарисовано у края проезжей части рядом с точкой бордюра: жёлтая, белая или ничего (переход, зигзаг остановки, примыкание).
+ * undefined — это место по снимку не обследовано, решают общие правила.
+ */
+export function edgePaint(x: number, z: number): 'yellow' | 'white' | null | undefined {
+  const near = (l: V2[]) => { let m = Infinity; for (let i = 1; i < l.length; i++) { const [a, b] = [l[i - 1], l[i]], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); m = Math.min(m, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); } return m; };
+  const y = Math.min(...YELLOW.map(near)), w = Math.min(...EDGE.map(near));
+  if (Math.min(y, w) < 2.5) return y <= w ? 'yellow' : 'white';
+  return planned(x, z) || (x > 135 && x < 345 && inSection(x, z, 3)) ? null : undefined;
+}
