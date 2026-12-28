@@ -116,6 +116,8 @@ export const SECTIONS: Section[] = [{
   gaps: [[166.3, 172.5, 'none']],
   right_zones: [[93, 142, 'approach'], [142, 162, 'solid'], [162, 175.5, 'none', 'lanes'], [162, 173.3, 'none', 'bus'], [214, 261.3, [6, 7.8], 'lanes'], [261.3, 999, 'solid', 'lanes']], // у площади по снимку: штрихи 245,2–251,2 и 253–259, сплошная с 261,3
   left_zones: [[162, 179, 'none', 'lanes'], [166.9, 179, 'none', 'bus'], [179, 198, 'solid'], [198, 256, 'approach'], [256, 999, 'solid']], // у самой площади сплошные до (334.7, −220.7)
+  // Стоп-линии регулируемого перехода: по развёртке снимка Esri (выпуск 49059) — s = 161,7 и 178,7, от осевой до края; совпало с замером сессии разметки
+  stops: [[162, 'right'], [179, 'left']],
 }, {
   id: 'zaharova',
   name: 'улица Захарова от площади Победы',
@@ -396,6 +398,12 @@ export function lowEdge(x: number, z: number) {
 }
 /** Номер контура, который занимает перекрёсток: кусок старого контура за концом участка `replaces`. */
 export const junctionSurfaceId = (j: Junction) => -500 - SECTIONS.findIndex((k) => k.id === j.replaces);
+/** Концы стоп-линии участка — те же, по которым она рисуется: от осевой до края своей стороны. */
+export function stopLineOf(id: string, s: number, side: 'left' | 'right'): [V2, V2] {
+  const sec = SECTIONS.find((k) => k.id === id); if (!sec) throw new Error(`Нет участка ${id}`);
+  const { p, n } = pointAt(sec, s), [l, r] = kerbAt(sec, s), k = side === 'right' ? 1 : -1, far = (side === 'right' ? r : l) - 0.25;
+  return [[p[0] + n[0] * 0.15 * k, p[1] + n[1] * 0.15 * k], [p[0] + n[0] * far * k, p[1] + n[1] * far * k]];
+}
 /** Точка лежит на участке, у которого стоп-линии заданы в модели: по общим правилам их там рисовать не нужно. */
 export function ownStops(x: number, z: number) { const at = locate(x, z); return !!at && at.offset < 0.5 && !!SECTIONS.find((k) => k.id === at.id)?.stops; }
 /**
@@ -473,9 +481,9 @@ export function drawSections(mark: Mesher, white: THREE.Color) {
     }
     // Стоп-линии: от осевой до края своей стороны
     for (const [s, side] of sec.stops ?? []) {
-      const { p, n } = pointAt(sec, s), [l, r] = kerbAt(sec, s), k = side === 'right' ? 1 : -1, far = (side === 'right' ? r : l) - 0.25, mid = (0.15 + far) / 2;
-      mark.quad(p[0] + n[0] * mid * k, p[1] + n[1] * mid * k, [n[1], -n[0]], 0.4, far - 0.15, 0, white);
-      registerLine('stop', [p[0] + n[0] * 0.15 * k, p[1] + n[1] * 0.15 * k], [p[0] + n[0] * far * k, p[1] + n[1] * far * k], 'model');
+      const [a, b] = stopLineOf(sec.id, s, side), { n } = pointAt(sec, s);
+      mark.quad((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, [n[1], -n[0]], 0.4, Math.hypot(b[0] - a[0], b[1] - a[1]), 0, white);
+      registerLine('stop', a, b, 'model');
     }
   }
 }

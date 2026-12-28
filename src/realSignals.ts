@@ -1,4 +1,4 @@
-import { KT } from './roadModel';
+import { KT, stopLineOf } from './roadModel';
 import type { Signal, V2 } from './types';
 
 /**
@@ -11,14 +11,14 @@ export interface RealSite { name: string; /** стоп-линия, к котор
 
 const P1: V2 = [268.0, -172.9], L1: V2 = [278.1, -146.9];
 // Перекрёсток с Козлова и Машерова (references/zamery/kozlova-masherova.md, раздел 4): места столбов — снимок с беспилотника 2018 года и панорамы 2026 года,
-// точность 0,5–1 м, высоты 0,3–0,5 м. Стоп-линии — те же, что нарисованы (участки сети и src/junctionMarks.ts). Пешеходные секции не измерены.
+// точность 0,5–1 м, высоты 0,3–0,5 м. Стоп-линии — те же, что нарисованы: на проспекте их концы даёт участок сети (stopLineOf), на Козлова и Машерова — src/junctionMarks.ts. Пешеходные секции не измерены.
 // A1, A2 — мачты проспекта; M1 — опора контактной сети справа на Машерова (стоит в src/tram.ts), M2 — мачта на трамвайной площадке; K1 — мачта справа на Козлова, K2 — стойка на островке.
 const A1: V2 = [604.0, -483.4], A2: V2 = [613.6, -542.0], M1 = KT(41.8, 18.3), M2 = KT(39.7, 3.3), K1 = KT(99.4, -18.5), K2 = KT(99.6, -6.2);
 export const REAL_SITES: RealSite[] = [
-  { name: 'проспект, переход у моста — от площади', near: [274.6, -171.1], dir: [-0.753, 0.658], heads: [{ base: P1, y: 5.7, reach: 2.2 }, { base: P1, y: 3.6, reach: 0 }, { base: L1, y: 5.7, reach: 0 }] },
-  { name: 'проспект, переход у моста — к площади', near: [269.39, -151.14], dir: [0.761, -0.649], heads: [{ base: L1, y: 5.7, reach: 0 }, { base: P1, y: 5.7, reach: 2.2 }] },
-  { name: 'проспект у Козлова и Машерова — от площади', near: [595.3, -483], dir: [0.639, -0.769], line: [[591.88, -488.52], [600.81, -481.1]], heads: [{ base: A1, y: 3.4, reach: 0 }, { base: A1, y: 5.7, reach: 5.6 }] },
-  { name: 'проспект у Козлова и Машерова — к площади', near: [619.5, -538.6], dir: [-0.51, 0.86], line: [[625.85, -536.53], [615.57, -542.61]], heads: [{ base: A2, y: 3.4, reach: 0 }, { base: A2, y: 5.7, reach: 3.7 }] },
+  { name: 'проспект, переход у моста — от площади', near: [274.6, -171.1], dir: [-0.753, 0.658], line: stopLineOf('prospekt-cirk-pobedy', 179, 'left'), heads: [{ base: P1, y: 5.7, reach: 2.2 }, { base: P1, y: 3.6, reach: 0 }, { base: L1, y: 5.7, reach: 0 }] },
+  { name: 'проспект, переход у моста — к площади', near: [269.39, -151.14], dir: [0.761, -0.649], line: stopLineOf('prospekt-cirk-pobedy', 162, 'right'), heads: [{ base: L1, y: 5.7, reach: 0 }, { base: P1, y: 5.7, reach: 2.2 }] },
+  { name: 'проспект у Козлова и Машерова — от площади', near: [595.3, -483], dir: [0.639, -0.769], line: stopLineOf('prospekt-pobedy-sv', 178, 'right'), heads: [{ base: A1, y: 3.4, reach: 0 }, { base: A1, y: 5.7, reach: 5.6 }] },
+  { name: 'проспект у Козлова и Машерова — к площади', near: [619.5, -538.6], dir: [-0.51, 0.86], line: stopLineOf('prospekt-kozlova-sv', 0.6, 'left'), heads: [{ base: A2, y: 3.4, reach: 0 }, { base: A2, y: 5.7, reach: 3.7 }] },
   { name: 'проспект Машерова — к проспекту Независимости', near: [580.6, -519.9], dir: [0.789, 0.614], line: [KT(38.1, 5), KT(38.1, 16.4)], heads: [{ base: M1, y: 3.3, reach: 0 }, { base: M1, y: 6.8, reach: 2.1, front: true }, { base: M2, y: 3.4, reach: 0 }, { base: M2, y: 7.8, reach: 4, flat: true }] },
   { name: 'улица Козлова — к проспекту Независимости', near: [639.4, -500.3], dir: [-0.789, -0.614], line: [KT(102.6, -7), KT(102.6, -17.1)], heads: [{ base: K1, y: 3.6, reach: 0 }, { base: K1, y: 7, reach: 4, flat: true }, { base: K2, y: 3.5, reach: 0 }] },
 ];
