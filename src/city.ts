@@ -220,10 +220,12 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   for (const { x, z, d } of axisMarks) if (!planned(x, z)) for (const e of [-0.2, 0.2]) mark.quad(x - d[1] * e, z + d[0] * e, d, 1.05, 0.16, 0, white);
   // Бордюрный камень высотой 15 см: его нет на перекрёстках, переходах и по оси проспекта
   const kerb = new Mesher(), stone = C('#a9a7a1');
+  // Край одной дороги не должен рисоваться на асфальте другой: у острых примыканий лента соседней улицы шире, чем учитывает covered
+  const onOther = (own: Road, x: number, z: number) => roads.near(x, z).some((e) => e.o !== own && e.o.cls >= 1 && e.dist < e.o.width / 2 - 0.4);
   const edging = ([a, b, c, f]: [V2, V2, V2, V2]) => { note('kerb', (c[0] + f[0]) / 2, (c[1] + f[1]) / 2); kerb.wall(a, b, 0, a, b, 0.15, stone); kerb.wall(c, f, 0, c, f, 0.15, stone); kerb.wall(a, b, 0.15, c, f, 0.15, stone); };
   for (const r of map.roads) if (r.cls >= 2) for (let i = 1; i < r.pts.length; i++) for (const e of [-1, 1]) {
     const [p, q] = [r.pts[i - 1], r.pts[i]], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, d: V2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
-    strip(r.pts, i, false, e * (r.width / 2 + 0.02), e * (r.width / 2 + 0.3), (k, x, z, m) => { if (!(e < 0 && twin(r, m[0], m[1], d)) && !covered(x + (x - m[0]) * 0.02, z + (z - m[1]) * 0.02, r) && !atIsland(r, x, z, m) && !onSurface(map, x, z) && !onSurface(map, m[0], m[1])) edging(k); }); // если ось дороги на настоящем асфальте, её край задаёт контур, а не лента
+    strip(r.pts, i, false, e * (r.width / 2 + 0.02), e * (r.width / 2 + 0.3), (k, x, z, m) => { if (!(e < 0 && twin(r, m[0], m[1], d)) && !covered(x + (x - m[0]) * 0.02, z + (z - m[1]) * 0.02, r) && !atIsland(r, x, z, m) && !onSurface(map, x, z) && !onSurface(map, m[0], m[1]) && !onOther(r, x, z)) edging(k); }); // если ось дороги на настоящем асфальте, её край задаёт контур, а не лента
   }
   // Бордюр по настоящему контуру проезжей части. Пропускается там, где контур пересекает дорогу (стык с соседним участком);
   // понижен до 3 см у переходов и в точках, где в OSM отмечен пониженный или утопленный бордюр
