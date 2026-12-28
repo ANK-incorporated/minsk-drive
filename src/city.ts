@@ -362,7 +362,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
         if (openEdge(mx, mz)) return false; // открытый край перекрёстка сети: дорога продолжается
         if (sectionEndEdge(s.id, mx, mz)) return false; // торец асфальта участка сети: дорога продолжается
         // Своя дорога участка (та, что он заменяет) торцом не считается: уступ края поперёк улицы (конец кармана стоянки, выступ тротуара) — настоящий бордюр
-        if (ring === s.outer && !ownOpen.has(s.id) && roads.near(mx, mz).some((e) => e.o.id !== ownRoad && e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) return false; // у выреза (островка) торцов нет: его край поперёк дороги — тоже бордюр
+        if (ring === s.outer && !ownOpen.has(s.id) && roads.near(mx, mz).some((e) => !ownRoad.includes(e.o.id) && e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) return false; // у выреза (островка) торцов нет: его край поперёк дороги — тоже бордюр
         if (onSurface(map, mx - nx * 0.9, mz - nz * 0.9)) return false; // сам отрезок лежит на асфальте другого контура: это шов, а не край
         return !(roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || onSurface(map, ex, ez) || onSurface(map, mx + (ex - mx) * 0.15, mz + (ez - mz) * 0.15) || inIsland(ex, ez));
       };
