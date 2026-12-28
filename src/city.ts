@@ -368,7 +368,9 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
         const far = roads.near(mx + (nx / 0.28) * 5, mz + (nz / 0.28) * 5);
         if (ring === s.outer && !ownOpen.has(s.id) && roads.near(mx, mz).some((e) => !ownRoad.includes(e.o.id) && e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5 && far.some((f) => f.o === e.o && f.dist < f.o.width / 2 + 1))) return false; // у выреза (островка) торцов нет: его край поперёк дороги — тоже бордюр
         if (onSurface(map, mx - nx * 0.9, mz - nz * 0.9)) return false; // сам отрезок лежит на асфальте другого контура: это шов, а не край
-        return !(roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || onSurface(map, ex, ez) || onSurface(map, mx + (ex - mx) * 0.15, mz + (ez - mz) * 0.15) || inIsland(ex, ez));
+        // «Сразу за краем асфальт» считается только по другим контурам: за узкой перемычкой (метр между двумя карманами стоянки) лежит тот же контур, и бордюр вдоль неё пропадал
+        const otherAt = (x: number, z: number) => map.surfaces.some((q) => q !== s && inRing(x, z, q.outer) && !q.holes.some((h) => inRing(x, z, h)));
+        return !(roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || otherAt(ex, ez) || onSurface(map, mx + (ex - mx) * 0.15, mz + (ez - mz) * 0.15) || inIsland(ex, ez));
       };
       if (mayBar) for (let a = 0, w = true; a < l; w = !w) { const b = Math.min(l, a + (w ? 2.0 : 1.03)); if (edge((a + b) / 2 / l)) cuts.push([a / l, b / l, w]); a = b; }
       else { // край проверяется через каждые 25 см: там, где один контур примыкает к другому под углом, бордюр обрывается у самого угла, а не торчит на длину куска
