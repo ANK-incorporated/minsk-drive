@@ -17,6 +17,8 @@ const inRing = (x: number, z: number, r: V2[]) => { let c = false; for (let i = 
 const toKT = (x: number, z: number): V2 => { const a = x - 554.99, b = z + 553.98; return [a * 0.78904 + b * 0.61434, b * 0.78904 - a * 0.61434]; };
 /** Место перекрёстка и подъездов к нему: здесь разметка по общим правилам не рисуется. margin — запас вбок, м (для знаков). */
 export function atKozlova(x: number, z: number, margin = 0) {
+  // Войсковый переулок у Захарова тоже обследован целиком (src/streetMarks.ts): s вдоль переулка, c вправо
+  const s = (x - 643.1) * 0.771 - (z + 35.1) * 0.637, c = (x - 643.1) * 0.637 + (z + 35.1) * 0.771; if (((s > -64 && s < -5) || (s > 5 && s < 58)) && c > -7.5 - margin && c < 5 + margin) return true;
   const [t, o] = toKT(x, z);
   return (t > 1 && t < 146 && o > -18 - margin && o < 17.3 + margin) || inRing(x, z, JUNCTIONS[0].outer)
     || (margin > 0 && [0, 1, 2, 3, 4, 5, 6, 7].some((k) => inRing(x + Math.cos((k * Math.PI) / 4) * margin, z + Math.sin((k * Math.PI) / 4) * margin, JUNCTIONS[0].outer)));

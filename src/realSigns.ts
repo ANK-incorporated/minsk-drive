@@ -14,7 +14,7 @@ import { buildRoadPosts } from './roadPosts';
  * Прочитаны глазами по панорамам (декабрь 2026); столб найден пересечением взглядов с двух-пяти точек и поправлен
  * по основанию и тени фонаря на спутниковом снимке. Почти все знаки висят на фонарях.
  */
-type Kind = 'tramStop' | 'keepRight' | 'keepRightYellow' | 'stripes' | 'uturn' | 'm150' | 'up20' | 'main' | 'ahead' | 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow' | 'noTruck' | 'across' | 'lanesKozlova' | 'halt' | 'oneWayEnd' | 'keepBoth' | 'lanesTurn' | 'tee' | 'parkPaid' | 'parkWay' | 'parkInfo';
+type Kind = 'tramStop' | 'keepRight' | 'keepRightYellow' | 'stripes' | 'uturn' | 'm150' | 'up20' | 'main' | 'ahead' | 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow' | 'noTruck' | 'across' | 'lanesKozlova' | 'halt' | 'oneWayEnd' | 'keepBoth' | 'lanesTurn' | 'tee' | 'parkPaid' | 'parkWay' | 'parkInfo' | 'park' | 'oneWay';
 /**
  * Номер по ПДД РБ (приложение 2, Указ № 551, редакция с 01.09.2025; сверено помощником pdd) и, у табличек, что на них написано.
  * «Остановка запрещена» здесь — stop, 3.27; у светофоров (src/survey.ts) stop — это 2.5. Стрелки 7.2.4 под 3.27 — повтор внутри зоны:
@@ -30,7 +30,7 @@ export const SIGNS: Record<Kind, { no: string; metres?: number; hours?: [number,
   noTruck: { no: '3.4' }, across: { no: '7.3.3' }, lanesKozlova: { no: '5.8.1' }, lanesTurn: { no: '5.8.1' },
   halt: { no: '2.5' }, oneWayEnd: { no: '5.6' }, keepBoth: { no: '4.2.3' }, tee: { no: '1.31.3' }, 
   // parkPaid — 5.15 с монетами прямо на щите (опытный знак Минска, смысл таблички 7.8); parkWay — поперёк улицы, капотом к тротуару; parkInfo — щит с условиями оплаты, не знак
-  parkPaid: { no: '5.15' }, parkWay: { no: '7.6.14' }, parkInfo: { no: '' },
+  parkPaid: { no: '5.15' }, parkWay: { no: '7.6.14' }, parkInfo: { no: '' }, park: { no: '5.15' }, oneWay: { no: '5.5' },
   bump: { no: '1.16.1' }, narrow: { no: '1.18.2' }, noLeft: { no: '3.18.2' }, v40: { no: '3.24.1' }, under: { no: '5.17.2' },
   foot: { no: '4.11.1' }, footRev: { no: '4.11.1' }, footEnd: { no: '4.11.2' }, footEndRev: { no: '4.11.2' },
 };
@@ -46,6 +46,8 @@ const KOZLOVA = [placeAt('prospekt-kozlova-sv', 4, 'right', 1.65).p, placeAt('pr
 const ZA = (s: number, o: number) => axisPoint('zaharova', s, o);
 /** Точка на Румянцева: s от Захарова, o вправо от оси участка, если смотреть от Захарова; движение навстречу, курс 230. */
 const RU = (s: number, o: number) => axisPoint('rumyanceva', s, o);
+/** Точка на Войсковом: s от Захарова на северо-восток, o вправо. */
+const VO = (s: number, o: number) => axisPoint('voyskovy', s, o);
 /** Все столбы со знаками. Порядок щитков — сверху вниз: табличка относится к знаку над ней. */
 export const POSTS: Post[] = [
   // Перекрёсток с Козлова и Машерова. Въезд с Машерова (курс 128): столб справа, столб на площадке трамвая, островок у перехода
@@ -86,6 +88,12 @@ export const POSTS: Post[] = [
   { p: ZA(269.5, -8.5), own: true, faces: [{ to: 321, plates: [pl('main', 4), pl('crossYellow', 2.9)] }, { to: 141, plates: [pl('crossYellowLeft', 2.9)] }], src: 'x+0664_z-0009 h334_plus3, 2026' },
   { p: ZA(250, -8.5), own: true, faces: [{ to: 321, plates: [pl('crossYellow', 2.9)] }, { to: 141, plates: [pl('crossYellowLeft', 2.9)] }], src: 'x+0664_z-0009 h334_plus3, x+0621_z-0062 h134_plus3, 2026' },
   { p: ZA(242, -7.8), faces: [{ to: 321, plates: [pl('stop', 4.1), pl('arrows', 3.33)] }], src: 'x+0644_z-0034 h321_plus1, 2026' },
+  // Войсковый переулок у Захарова: выезд с юго-запада, въезд в одностороннюю северо-восточную часть
+  { p: VO(-9.3, 4.1), own: true, faces: [{ to: 50, plates: [pl('give', 3.6), pl('cross', 2.75)] }, { to: 230, plates: [pl('crossLeft', 2.75)] }], src: 'x+0621_z-0017 h065_plus3, 2026' },
+  { p: VO(-6.3, -6.1), own: true, faces: [{ to: 230, plates: [pl('cross', 2.6)] }, { to: 50, plates: [pl('crossLeft', 2.6)] }], src: 'x+0621_z-0017 h040_plus3, x+0663_z-0052 h250_plus3, 2026' },
+  { p: VO(-15.9, -5.3), faces: [{ to: 230, plates: [pl('stop', 4.3)] }], src: 'x+0663_z-0052 h250_plus3, x+0621_z-0017 h050, 2026' },
+  { p: VO(10.5, 4), own: true, faces: [{ to: 50, plates: [pl('stop', 3.75), pl('oneWay', 3.03), pl('cross', 2.3)] }, { to: 230, plates: [pl('crossLeft', 2.3)] }], src: 'x+0621_z-0017 h065_plus3, x+0663_z-0052 h212_plus3, 2026' },
+  { p: VO(13.7, -6.6), own: true, faces: [{ to: 50, plates: [pl('park', 3.05), pl('parkWay', 2.45), pl('crossLeft', 1.85)] }], src: 'x+0621_z-0017 h040_plus3, 2026' },
   // Румянцева: столб светофора у стоп-линии, щит полос, тумбы на носу островка и у начала стоянки, столб платной стоянки у дальнего конца; щит напротив примыкания, за Захарова
   { p: RU(11.2, -3.6), faces: [{ to: 230, plates: [pl('halt', 5.2), pl('oneWayEnd', 4.42), pl('cross', 3.4, -0.55)] }], src: 'x+0598_z-0207 h230_plus2, x+0576_z-0188 h230_plus1, 2026' },
   { p: RU(52.2, -4), own: true, faces: [{ to: 230, plates: [pl('lanesTurn', 2.75)] }], src: 'x+0598_z-0207 h230_plus2, 2026' },
@@ -226,6 +234,8 @@ const DRAW: Record<Kind, (c: CanvasRenderingContext2D) => void> = {
   parkPaid: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; c.font = 'bold 92px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', 44, 56); c.strokeStyle = '#fff'; c.lineWidth = 2; c.font = 'bold 13px Arial, sans-serif'; for (const [i, t] of ['10', '15', '20'].entries()) { c.fillStyle = BLUE; c.beginPath(); c.arc(58 + i * 23, 100, 12, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.fillText(t, 58 + i * 23, 101); } },
   parkWay: (c) => { board(c, '#fff', INK); c.fillStyle = INK; c.fillRect(6, 96, 44, 24); c.fillRect(44, 110, 78, 10); c.fillRect(48, 66, 58, 28); poly(c, [[62, 66], [76, 36], [102, 36], [106, 66]]); c.fillStyle = '#fff'; poly(c, [[69, 64], [79, 43], [86, 43], [86, 64]]); poly(c, [[90, 64], [90, 43], [98, 43], [101, 64]]); c.fillStyle = INK; for (const x of [60, 94]) { c.beginPath(); c.ellipse(x, 98, 8, 13, 0, 0, 7); c.fill(); } },
   parkInfo: (c) => { c.fillStyle = BLUE; c.fillRect(2, 2, 124, 124); c.fillStyle = '#fff'; c.fillRect(10, 5, 112, 112); c.fillStyle = BLUE; c.fillRect(13, 8, 25, 20); c.fillStyle = '#fff'; c.font = 'bold 18px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', 25, 19); c.fillStyle = INK; c.font = 'bold 27px Arial, sans-serif'; c.fillText('720', 80, 19); c.fillStyle = '#ecd02e'; c.fillRect(10, 33, 112, 15); c.fillStyle = '#b9bdc0'; for (let y = 54; y < 112; y += 5) { c.fillRect(15, y, 48, 1.5); c.fillRect(68, y, 48, 1.5); } },
+  park: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; c.font = 'bold 104px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', 66, 69); },
+  oneWay: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; c.fillRect(52, 54, 24, 64); poly(c, [[64, 16], [98, 60], [30, 60]]); },
 };
 const KINDS = Object.keys(DRAW) as Kind[], COLS = 8, ROWS = Math.ceil(KINDS.length / COLS);
 /** Все щитки на одном листе: весь участок — одна отрисовка лицевых сторон и одна обратных. */
