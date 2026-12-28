@@ -12,13 +12,15 @@ import type { V2 } from './types';
  * Прочитаны глазами по панорамам (декабрь 2026); столб найден пересечением взглядов с двух-пяти точек и поправлен
  * по основанию и тени фонаря на спутниковом снимке. Почти все знаки висят на фонарях.
  */
-type Kind = 'main' | 'ahead' | 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow' | 'noTruck' | 'across' | 'lanesKozlova';
+type Kind = 'tramStop' | 'keepRight' | 'keepRightYellow' | 'stripes' | 'uturn' | 'm150' | 'up20' | 'main' | 'ahead' | 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow' | 'noTruck' | 'across' | 'lanesKozlova';
 /**
  * Номер по ПДД РБ (приложение 2, Указ № 551, редакция с 01.09.2025; сверено помощником pdd) и, у табличек, что на них написано.
  * «Остановка запрещена» здесь — stop, 3.27; у светофоров (src/survey.ts) stop — это 2.5. Стрелки 7.2.4 под 3.27 — повтор внутри зоны:
- * запрет действует и до столба, и после него, до таблички 7.2.3 или до перекрёстка.
+ * запрет действует и до столба, и после него, до таблички 7.2.3 или до ближайшего обозначенного перекрёстка (со знаком приоритета).
  */
 export const SIGNS: Record<Kind, { no: string; metres?: number; hours?: [number, number] }> = {
+  // stripes — не знак, а щиток с вертикальной разметкой 2.1.1 из приложения 3
+  tramStop: { no: '5.13.1' }, keepRight: { no: '4.2.1' }, keepRightYellow: { no: '4.2.1' }, stripes: { no: '2.1.1' }, uturn: { no: '5.11.1' }, m150: { no: '7.1.1', metres: 150 }, up20: { no: '7.2.2', metres: 20 },
   main: { no: '2.1' }, ahead: { no: '4.1.4' }, give: { no: '2.4' }, giveYellow: { no: '2.4' }, ring: { no: '7.13' }, round: { no: '4.3' }, cross: { no: '5.16.2' }, crossYellow: { no: '5.16.2' },
   crossLeft: { no: '5.16.1' }, crossYellowLeft: { no: '5.16.1' }, // слева от дороги; в Беларуси наоборот, чем в России
   stop: { no: '3.27' }, arrows: { no: '7.2.4' }, bus: { no: '5.12.1' }, busLane: { no: '5.9.1' }, photo: { no: '1.37' }, moto: { no: '3.5' }, hours: { no: '7.5.4', hours: [22, 6] },
@@ -45,12 +47,20 @@ export const POSTS: Post[] = [
   { p: KT(50.2, -19.6), faces: [{ to: 308, plates: [pl('cross', 3.15, -0.55)] }, { to: 128, plates: [pl('crossLeft', 3.15, 0.55)] }], src: 'x+0591_z-0540 h100_plus1 и x+0663_z-0485 h308_plus2, 2026' },
   // Въезд с Козлова (курс 308): столб светофора справа, фонарь за ним, столб на островке, щит полос за 11 м до стоп-линии
   { p: KT(99.4, -18.5), faces: [{ to: 308, plates: [pl('cross', 3.7, -0.55)] }], src: 'x+0663_z-0485 h308_plus2, 2026' },
-  { p: KT(92.3, -19.7), faces: [{ to: 308, plates: [pl('give', 6.4), pl('noTruck', 5.5), pl('across', 4.9)] }], src: 'x+0663_z-0485 h308_plus2, 2026' },
+  { p: KT(93.1, -18.4), faces: [{ to: 308, plates: [pl('give', 6.4), pl('noTruck', 5.5), pl('across', 4.9)] }], src: 'x+0663_z-0485 h308_plus2, 2026' },
   { p: KT(89.8, -6), faces: [{ to: 308, plates: [pl('give', 3.95), pl('crossLeft', 3.05, -0.55)] }], src: 'x+0639_z-0505 h232_plus2, 2026' },
   { p: KT(99.6, -6.2), faces: [{ to: 128, plates: [pl('crossLeft', 3.1, -0.5)] }], src: 'x+0623_z-0484 h038_plus1, 2026' },
   { p: KT(113.9, -20.5), faces: [{ to: 308, plates: [pl('lanesKozlova', 6, 0.9)] }], src: 'x+0656_z-0488 h307, 2026' },
   // Выезд на Козлова: фонарь у перехода
-  { p: KT(91.1, 13.9), faces: [{ to: 128, plates: [pl('stop', 3.8), pl('cross', 2.9, -0.55)] }], src: 'x+0566_z-0558 h128_plus1, 2026' },
+  { p: KT(91, 13.6), faces: [{ to: 128, plates: [pl('stop', 3.8), pl('cross', 2.9, -0.55)] }], src: 'x+0566_z-0558 h128_plus1, 2026' },
+  // Машерова и Козлова за перекрёстком: торцы трамвайных площадок и фонари; места фонарей — из src/tram.ts
+  { p: KT(-15.6, 1.7), own: true, faces: [{ to: 143, plates: [pl('tramStop', 3.1), pl('keepRightYellow', 2.06), pl('stripes', 1)] }], src: 'x+0525_z-0577 h137_plus3, 2026' },
+  { p: KT(-27.2, 15.5), faces: [{ to: 143, plates: [pl('stop', 4.2)] }], src: 'x+0525_z-0577 h145, 2026' },
+  { p: KT(41, -17.5), faces: [{ to: 308, plates: [pl('bus', 3.1)] }], src: 'x+0639_z-0505 h303_plus3, 2026' },
+  { p: KT(11.3, -17.5), faces: [{ to: 308, plates: [pl('uturn', 5.25), pl('m150', 4.67), pl('stop', 4.07), pl('up20', 3.34)] }], src: 'x+0591_z-0540 h314_plus3, 2026' },
+  { p: KT(-16.2, -19.1), faces: [{ to: 314, plates: [pl('narrow', 3.55), pl('v40', 2.7)] }], src: 'x+0591_z-0540 h314_plus3, 2026' },
+  { p: KT(165.2, -4.9), own: true, faces: [{ to: 308, plates: [pl('tramStop', 2.8), pl('keepRight', 1.87), pl('stripes', 0.96)] }], src: 'x+0712_z-0444 h299_plus3, 2026' },
+  { p: KT(132, -19), faces: [{ to: 308, plates: [pl('stop', 3.5), pl('arrows', 2.75)] }], src: 'x+0688_z-0466 h318_plus2, 2026' },
   // Проспект у перекрёстка: знаки на мачтах светофоров, от площади и к площади
   { p: [604, -483.4], faces: [{ to: 40, plates: [pl('main', 5.65), pl('ahead', 4.8)] }], src: 'x+0580_z-0463 h047_plus2, 2026' },
   { p: [613.6, -542], faces: [{ to: 211, plates: [pl('main', 5.55), pl('ahead', 4.6)] }], src: 'x+0632_z-0559 h215_plus2, 2026' },
@@ -119,7 +129,7 @@ export function signsKnown(k: string, x: number, z: number) {
 }
 
 /** Ширина и высота щитка, м. */
-const SIZE: Partial<Record<Kind, V2>> = { main: [1, 1], give: [0.9, 0.9], giveYellow: [1.05, 1.05], arrows: [0.35, 0.7], hours: [0.7, 0.35], photo: [0.7, 0.35], left70: [0.7, 0.35], m30: [0.7, 0.35], m80: [0.7, 0.35], bus: [0.7, 1], busLane: [0.7, 0.75], lanes: [1.4, 0.75], bump: [0.9, 0.9], narrow: [0.9, 0.9], across: [0.7, 0.35], lanesKozlova: [1.5, 0.75], crossYellow: [1, 1], crossYellowLeft: [1, 1] };
+const SIZE: Partial<Record<Kind, V2>> = { tramStop: [0.7, 1.05], keepRightYellow: [0.85, 0.85], stripes: [0.35, 1.05], uturn: [0.7, 0.7], m150: [0.7, 0.35], up20: [0.35, 0.7], main: [1, 1], give: [0.9, 0.9], giveYellow: [1.05, 1.05], arrows: [0.35, 0.7], hours: [0.7, 0.35], photo: [0.7, 0.35], left70: [0.7, 0.35], m30: [0.7, 0.35], m80: [0.7, 0.35], bus: [0.7, 1], busLane: [0.7, 0.75], lanes: [1.4, 0.75], bump: [0.9, 0.9], narrow: [0.9, 0.9], across: [0.7, 0.35], lanesKozlova: [1.5, 0.75], crossYellow: [1, 1], crossYellowLeft: [1, 1] };
 const RED = '#d3202a', BLUE = '#1556a8', INK = '#111';
 const poly = (c: CanvasRenderingContext2D, pts: number[][]) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
 const disc = (c: CanvasRenderingContext2D, fill: string, ring?: string) => { c.fillStyle = fill; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill(); if (ring) { c.strokeStyle = ring; c.lineWidth = 13; c.beginPath(); c.arc(64, 64, 53, 0, 7); c.stroke(); } };
@@ -134,8 +144,16 @@ const path = (c: CanvasRenderingContext2D) => { disc(c, '#fff'); c.fillStyle = B
 /** Та же дорожка с другой стороны: велосипед слева, пешеход справа. */
 const mirrored = (c: CanvasRenderingContext2D) => { c.save(); c.translate(128, 0); c.scale(-1, 1); path(c); c.restore(); };
 const slash = (c: CanvasRenderingContext2D) => { c.strokeStyle = RED; c.lineWidth = 12; c.beginPath(); c.moveTo(24, 104); c.lineTo(104, 24); c.stroke(); };
+/** «Объезд препятствия справа»: k — доля круга от щитка. */
+const keep = (c: CanvasRenderingContext2D, k: number) => { c.save(); c.translate(64, 64); c.scale(k, k); c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, 61, 0, 7); c.fill(); c.fillStyle = BLUE; c.beginPath(); c.arc(0, 0, 57, 0, 7); c.fill(); c.rotate(Math.PI / 4); c.fillStyle = '#fff'; c.fillRect(-42, -7, 56, 14); poly(c, [[12, -22], [44, 0], [12, 22]]); c.restore(); };
 const DRAW: Record<Kind, (c: CanvasRenderingContext2D) => void> = {
   main: (c) => c.drawImage(mainRoadSign().image as HTMLCanvasElement, 0, 0), ahead: (c) => c.drawImage(aheadRightSign().image as HTMLCanvasElement, 0, 0),
+  tramStop: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; c.fillRect(18, 16, 92, 72); c.fillStyle = INK; c.fillRect(28, 46, 72, 22); c.fillRect(34, 72, 60, 5); c.fillRect(62, 34, 4, 12); c.fillRect(48, 30, 32, 4); c.fillStyle = '#fff'; for (let i = 0; i < 5; i++) c.fillRect(32 + i * 13.5, 50, 10, 9); },
+  keepRight: (c) => keep(c, 1), keepRightYellow: (c) => { disc(c, '#c9f01c'); keep(c, 0.84); },
+  stripes: (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = INK; for (let y = -30; y < 128; y += 40) poly(c, [[0, y], [128, y + 32], [128, y + 52], [0, y + 20]]); },
+  uturn: (c) => { board(c, BLUE, '#fff'); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 14; c.beginPath(); c.moveTo(86, 104); c.lineTo(86, 52); c.arc(64, 52, 22, 0, Math.PI, true); c.lineTo(42, 74); c.stroke(); poly(c, [[24, 70], [60, 70], [42, 102]]); },
+  m150: (c) => { board(c, '#fff', INK); words(c, '150 м', 34); },
+  up20: (c) => { board(c, '#fff', INK); c.fillStyle = INK; c.fillRect(54, 26, 20, 26); poly(c, [[64, 12], [94, 32], [34, 32]]); c.save(); c.translate(64, 0); c.scale(2, 1); c.font = 'bold 34px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('20', 0, 74); c.font = 'bold 26px Arial, sans-serif'; c.fillText('м', 0, 104); c.restore(); },
   give: (c) => triangle(c, 1, true),
   giveYellow: (c) => { board(c, '#f2c230', '#f2c230'); triangle(c, 0.78, true); },
   // Табличка «Направление главной дороги»: главная — само кольцо, четыре примыкания тонкие
