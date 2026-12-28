@@ -14,13 +14,15 @@ const P1: V2 = [268.0, -172.9], L1: V2 = [278.1, -146.9];
 // точность 0,5–1 м, высоты 0,3–0,5 м. Стоп-линии — те же, что нарисованы: на проспекте их концы даёт участок сети (stopLineOf), на Козлова и Машерова — src/junctionMarks.ts. Пешеходные секции не измерены.
 // A1, A2 — мачты проспекта; M1 — опора контактной сети справа на Машерова (стоит в src/tram.ts), M2 — мачта на трамвайной площадке; K1 — мачта справа на Козлова, K2 — стойка на островке.
 const A1: V2 = [604.0, -483.4], A2: V2 = [613.6, -542.0], M1 = KT(41.8, 18.3), M2 = KT(39.7, 3.3), K1 = KT(99.4, -18.5), K2 = KT(99.6, -6.2);
+// Стойки без консоли: островок Козлова, островок Машерова, южная сторона перехода Козлова, нос газона у перехода Машерова (последняя ± 0,7 м)
+const K3 = KT(89.8, -6), M3 = KT(49.4, 3.3), K4 = KT(92.1, 14.5), M4 = KT(50.2, -19.6);
 export const REAL_SITES: RealSite[] = [
   { name: 'проспект, переход у моста — от площади', near: [274.6, -171.1], dir: [-0.753, 0.658], line: stopLineOf('prospekt-cirk-pobedy', 179, 'left'), heads: [{ base: P1, y: 5.7, reach: 2.2 }, { base: P1, y: 3.6, reach: 0 }, { base: L1, y: 5.7, reach: 0 }] },
   { name: 'проспект, переход у моста — к площади', near: [269.39, -151.14], dir: [0.761, -0.649], line: stopLineOf('prospekt-cirk-pobedy', 162, 'right'), heads: [{ base: L1, y: 5.7, reach: 0 }, { base: P1, y: 5.7, reach: 2.2 }] },
   { name: 'проспект у Козлова и Машерова — от площади', near: [595.3, -483], dir: [0.639, -0.769], line: stopLineOf('prospekt-pobedy-sv', 178, 'right'), heads: [{ base: A1, y: 3.4, reach: 0 }, { base: A1, y: 5.7, reach: 5.6 }] },
   { name: 'проспект у Козлова и Машерова — к площади', near: [619.5, -538.6], dir: [-0.51, 0.86], line: stopLineOf('prospekt-kozlova-sv', 0.6, 'left'), heads: [{ base: A2, y: 3.4, reach: 0 }, { base: A2, y: 5.7, reach: 3.7 }] },
-  { name: 'проспект Машерова — к проспекту Независимости', near: [580.6, -519.9], dir: [0.789, 0.614], line: [KT(38.1, 5), KT(38.1, 16.4)], heads: [{ base: M1, y: 3.3, reach: 0 }, { base: M1, y: 6.8, reach: 2.1, front: true }, { base: M2, y: 3.4, reach: 0 }, { base: M2, y: 7.8, reach: 4, flat: true }] },
-  { name: 'улица Козлова — к проспекту Независимости', near: [639.4, -500.3], dir: [-0.789, -0.614], line: [KT(102.6, -7), KT(102.6, -17.1)], heads: [{ base: K1, y: 3.6, reach: 0 }, { base: K1, y: 7, reach: 4, flat: true }, { base: K2, y: 3.5, reach: 0 }] },
+  { name: 'проспект Машерова — к проспекту Независимости', near: [580.6, -519.9], dir: [0.789, 0.614], line: [KT(38.1, 5), KT(38.1, 16.4)], heads: [{ base: M1, y: 3.3, reach: 0 }, { base: M1, y: 6.8, reach: 2.1, front: true }, { base: M2, y: 2.7, reach: 0 }, { base: M2, y: 7.8, reach: 4, flat: true }, { base: K3, y: 2.75, reach: 0 }] }, // K3 — дальний дублёр за перекрёстком
+  { name: 'улица Козлова — к проспекту Независимости', near: [639.4, -500.3], dir: [-0.789, -0.614], line: [KT(102.6, -7), KT(102.6, -17.1)], heads: [{ base: K1, y: 3.0, reach: 0 }, { base: K1, y: 7, reach: 4, flat: true }, { base: K2, y: 3.5, reach: 0 }, { base: M3, y: 2.75, reach: 0 }] }, // M3 — дальний дублёр за перекрёстком
 ];
 /** Собственные столбы светофоров с консолью к дороге. Остальные секции висят на фонарях, которые строит другой модуль. */
 export const REAL_POLES: { base: V2; /** высота столба; консоль на 0,15 м ниже верха */ height: number; /** длина консоли, 0 — без неё */ reach: number; /** номер места в REAL_SITES; без него — ближайшее */ site?: number; /** чужая опора (фонарь, контактная сеть): рисуется только консоль */ lamp?: true }[] = [
@@ -28,9 +30,17 @@ export const REAL_POLES: { base: V2; /** высота столба; консол
   { base: A1, height: 6.6, reach: 6.2, site: 2 }, { base: A2, height: 6.6, reach: 4, site: 3 },
   { base: M1, height: 6.95, reach: 2.1, site: 4, lamp: true }, { base: M2, height: 7.95, reach: 5.9, site: 4 },
   { base: K1, height: 7.15, reach: 5.5, site: 5 }, { base: K2, height: 4.3, reach: 0, site: 5 },
+  { base: K3, height: 4.3, reach: 0, site: 5 }, { base: M3, height: 3.6, reach: 0, site: 4 }, { base: K4, height: 3.6, reach: 0, site: 5 }, { base: M4, height: 3.6, reach: 0, site: 4 },
 ];
-/** Пешеходные секции в жёлтом корпусе: на какой опоре, высота, в какую сторону смотрят (на противоположную сторону перехода) и с каким сигналом для машин связаны. */
-export const REAL_WALK: { base: V2; y: number; toward: V2; site: number }[] = [{ base: P1, y: 2.6, toward: L1, site: 0 }, { base: L1, y: 2.6, toward: P1, site: 0 }];
+/** Пешеходные секции: на какой опоре, высота, в какую сторону смотрят (на противоположную сторону перехода) и с каким сигналом для машин связаны. У моста корпус жёлтый, на Козлова и Машерова — тёмно-серый и крупнее (0,77 × 0,38 м; панорамы 2026 года, замер сессии разметки, раздел 6 её записки). */
+const O = (p: V2, e: number): V2 => [p[0] - 0.61434 * 10 * e, p[1] + 0.78904 * 10 * e];
+export const REAL_WALK: { base: V2; y: number; toward: V2; site: number; dark?: true }[] = [
+  { base: P1, y: 2.6, toward: L1, site: 0 }, { base: L1, y: 2.6, toward: P1, site: 0 },
+  // переход через Козлова: зелёный, пока машинам с Козлова красный
+  { base: K1, y: 2.95, toward: O(K1, 1), site: 5, dark: true }, { base: K2, y: 2.75, toward: O(K2, 1), site: 5, dark: true }, { base: K3, y: 2.7, toward: O(K3, -1), site: 5, dark: true }, { base: K4, y: 2.7, toward: O(K4, -1), site: 5, dark: true },
+  // переход через Машерова
+  { base: M1, y: 2.9, toward: O(M1, -1), site: 4, dark: true }, { base: M2, y: 2.8, toward: O(M2, -1), site: 4, dark: true }, { base: M3, y: 2.75, toward: O(M3, 1), site: 4, dark: true }, { base: M4, y: 2.8, toward: O(M4, 1), site: 4, dark: true },
+];
 
 const sited = new Map<Signal, RealSite>();
 export const realSite = (s: Signal) => sited.get(s) ?? REAL_SITES.find((r) => Math.hypot(r.near[0] - s.p[0], r.near[1] - s.p[1]) < 15 && r.dir[0] * s.d[0] + r.dir[1] * s.d[1] > 0.8);

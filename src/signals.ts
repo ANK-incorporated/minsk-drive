@@ -89,8 +89,9 @@ export class Signals {
     for (const w of REAL_WALK) {
       const s = [...sited].find(([site]) => site === REAL_SITES[w.site])?.[1]; if (!s) continue;
       const m = new THREE.Matrix4().compose(new THREE.Vector3(w.base[0], 0, w.base[1]), new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(w.toward[0] - w.base[0], w.toward[1] - w.base[1])), one);
-      yellow.push(box(0.3, 0.64, 0.2, 0, w.y, 0.24).applyMatrix4(m), box(0.3, 0.04, 0.22, 0, w.y + 0.33, 0.4).applyMatrix4(m), box(0.3, 0.04, 0.22, 0, w.y + 0.01, 0.4).applyMatrix4(m)); steel.push(box(0.06, 0.05, 0.2, 0, w.y, 0.1).applyMatrix4(m));
-      for (const dy of [0.16, -0.16]) walkAt.push(new THREE.Matrix4().makeTranslation(0, w.y + dy, 0.345).premultiply(m)); this.walkOf.push(s);
+      const k = w.dark ? 1.2 : 1;
+      (w.dark ? dark : yellow).push(box(0.3 * k, 0.64 * k, 0.2, 0, w.y, 0.24).applyMatrix4(m), box(0.3 * k, 0.04, 0.22, 0, w.y + 0.33 * k, 0.4).applyMatrix4(m), box(0.3 * k, 0.04, 0.22, 0, w.y + 0.01, 0.4).applyMatrix4(m)); steel.push(box(0.06, 0.05, 0.2, 0, w.y, 0.1).applyMatrix4(m));
+      for (const dy of [0.16, -0.16]) walkAt.push(new THREE.Matrix4().makeTranslation(0, w.y + dy * k, 0.345).premultiply(m)); this.walkOf.push(s);
     }
     const add = (g: THREE.BufferGeometry[], mat: THREE.Material) => { const mesh = new THREE.Mesh(mergeGeometries(g), mat); mesh.castShadow = true; scene.add(mesh); };
     add(dark, new THREE.MeshStandardMaterial({ color: 0x15181b, roughness: 0.55 })); add(steel, new THREE.MeshStandardMaterial({ color: 0x8d9498, roughness: 0.45, metalness: 0.5 })); add(white, new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.6 }));

@@ -10,8 +10,17 @@ const browser = await launch(), page = await open(browser, query);
 // Подробная машина догружается после старта: ждём её, если она не отключена
 if (!/car=simple/.test(query)) await page.waitForFunction(() => game.car.cabin !== null, null, { timeout: 120000 }).catch(() => console.warn('Подробная модель машины не загрузилась'));
 // Свободная камера (только в режиме обзора, без drive): "x,y,z,tx,ty,tz" — откуда и куда смотреть; y — высота над землёй в этих точках
-if (cam) await page.evaluate((v) => { const [x, y, z, tx, ty, tz] = v.split(",").map(Number);
-  game.orbit.minDistance = 0.5; game.orbit.target.set(tx, ty + game.groundAt(tx, tz), tz); game.camera.position.set(x, y + game.groundAt(x, z), z); game.orbit.update(); }, cam);
-await page.waitForTimeout(Number(wait) * 1000); await page.screenshot({ path: file });
+// Если другая сессия в это время сохранила файл, сервер перезагружает страницу и в кадр попадает экран загрузки:
+// ставим метку и, если она пропала за время ожидания, ждём игру и повторяем
+for (let attempt = 0; attempt < 4; attempt++) {
+  await page.waitForFunction('window.game', null, { timeout: 150000 });
+  await page.evaluate(() => { window.__shot = 1; });
+  if (cam) await page.evaluate((v) => { const [x, y, z, tx, ty, tz] = v.split(",").map(Number);
+    game.orbit.minDistance = 0.5; game.orbit.target.set(tx, ty + game.groundAt(tx, tz), tz); game.camera.position.set(x, y + game.groundAt(x, z), z); game.orbit.update(); }, cam);
+  await page.waitForTimeout(Number(wait) * 1000);
+  if (await page.evaluate(() => window.__shot === 1 && !!window.game).catch(() => false)) break;
+  console.warn('Страница перезагрузилась во время съёмки — повтор');
+}
+await page.screenshot({ path: file });
 if (page.problems.length) console.warn('Ошибки: ' + page.problems.join(' | '));
 await browser.close();
