@@ -85,7 +85,11 @@ const LINES: [string, V2[]][] = [['rumyanceva', [[16, 2.95], [23, 2.95]]], ['rum
   ['fz', [[-17, 3.35], [-2.9, 3.35]]], ['p38', [[197.6, 5], [201.2, 2.2]]], ['p38', [[198.7, 5.9], [201.2, 3.8]]]];
 /** Осевая сплошная перед переходом: пересекать нельзя. */
 const SOLIDS: [string, V2[]][] = [['voyskovy', [[-30.7, -0.45], [-11.4, -0.45]]], ['voyskovy-yuz', [[187.3, 0], [207, 0]]], ['frunze', [[-17, 0], [-7.7, 0]]], ['frunze', [[8.2, 0], [17, 0]]], ['kiseleva', [[345.3, 2.9], [358, 2.9]]],
-  ['fz', [[-11, -1.75], [2.2, -1.75]]], ['fz', [[4.4, -1.75], [14.7, -1.75]]], ['frunze-sz', [[48.8, 0], [65, 0]]], ['frunze-sz', [[81.4, 0], [100.4, 0]]], ['frunze-yuv', [[0, 0], [10, 0]]]];
+  ['fz', [[-11, -1.75], [2.2, -1.75]]], ['fz', [[4.4, -1.75], [14.7, -1.75]]], ['frunze-sz', [[48.8, 0], [65, 0]]], ['frunze-sz', [[81.4, 0], [100.4, 0]]], ['frunze-yuv', [[0, 0], [10, 0]]],
+  // проезд у дома 38 перед воротами парка: сплошная половина линии 1.11 и её продолжение до носа штриховки
+  ['proezd-doma-38', [[188, -0.12], [200, -0.12]]], ['p38', [[200, -1.27], [204, -1.1]]]];
+/** Прерывистая половина линии 1.11: участок, s от и до, o, штрих, шаг. С её стороны сплошную рядом пересекать можно. */
+const SOFTS: [string, number, number, number, number, number][] = [['proezd-doma-38', 188, 200, 0.14, 4, 5]];
 /** Жёлтая сплошная у бордюра. */
 const YELLOW_EDGES: [string, V2[]][] = [['voyskovy', [[16.7, 1.55], [30, 1.5], [49, 1.45]]],
   // Киселёва перед мысиком слева: длинная рамка с «ёлочкой» и кругами, рядом вторая линия; рисунок внутри кругов стёрт, на панораме не разобрать
@@ -136,6 +140,10 @@ export function streetMarks(mark: Mesher, dry: (x: number, z: number) => boolean
   for (const [id, s, o0, o1] of GIVE) for (let o = o0; o + 0.4 <= o1; o += 0.7) mark.flat([axisPoint(id, s - 0.3, o + 0.2), axisPoint(id, s + 0.3, o), axisPoint(id, s + 0.3, o + 0.4)], [], 0, white);
   for (const [id, pts] of LINES) mark.ribbon(pts.map(([s, o]) => axisPoint(id, s, o)), 0.13, 0, white, false);
   for (const [id, pts] of SOLIDS) { const at = pts.map(([s, o]) => axisPoint(id, s, o)); mark.ribbon(at, 0.15, 0, white, false); registerPath('solid', at, 'survey'); }
+  for (const [id, s0, s1, o, len, step] of SOFTS) {
+    for (let s = s0; s < s1; s += step) mark.ribbon([axisPoint(id, s, o), axisPoint(id, Math.min(s + len, s1), o)], 0.13, 0, white, false);
+    registerPath('soft', [axisPoint(id, s0, o), axisPoint(id, s1, o)], 'survey');
+  }
   for (const [id, pts] of YELLOW_EDGES) mark.ribbon(pts.map(([s, o]) => axisPoint(id, s, o)), 0.13, 0, yellow, false);
   for (const [id, s0, s1, o, len, step] of DASHES) for (let s = s0; s + len <= s1; s += step) mark.ribbon([axisPoint(id, s, o), axisPoint(id, s + len, o)], 0.14, 0, white, false);
   for (const [id, s, way, lanes] of ARROWS) for (const [m, o] of lanes) for (const part of arrow(m)) mark.flat(part.map(([a, c]) => axisPoint(id, s + a * way, o + c * way)), [], 0, white);
