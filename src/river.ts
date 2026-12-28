@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { Edge, quad } from './facade';
 import { Mesher, inRing, offsetRing, type SegGrid } from './geom';
+import { LAMPLIGHT, lampLit, lampPosts, lightPools } from './nightlight';
 import { bar, block, lathe } from './ornament';
 import { granite } from './passportLook';
 import { CARVE_STEP, carve, groundAt } from './terrain';
+import { glow } from './textures';
 import type { Building, CityMap, V2 } from './types';
 
 // Свислочь: русло ниже улиц, гранитная набережная с парапетом, арочные мосты.
@@ -75,13 +77,21 @@ const ripples = () => { // карта нормалей: сумма волн, б�
   c.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(el); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 };
 
-/** Вода, набережная, мосты. Возвращает движение воды. */
+/** Открытая вода: в русле и не на мосту. */
+export function overWater(map: CityMap) {
+  const rings = river(map), decks = riverDecks(map);
+  return (x: number, z: number) => rings.some((r) => inRing(x, z, r)) && !decks.some((k) => { const [s, o] = local(k, x, z); return s > -3 && s < k.L + 3 && Math.abs(o) < k.half; });
+}
+/** Вода, набережная, мосты. Возвращает движение воды и ночной свет. */
 export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Building>) {
-  const rings = river(map); if (!rings.length) return () => {}; const decks = riverDecks(map);
+  const rings = river(map); if (!rings.length) return { tick: () => {}, night: () => {} }; const decks = riverDecks(map);
   const water = new Mesher(), stone = new Mesher(), iron = new Mesher(), grey = C('#a9a08f'), cap = C('#bdb4a2'), wetStone = C('#5f5d4e'), black = C('#23262a');
   for (const r of rings) water.flat(r, [], WATER, C('#ffffff'));
   /** Стена держит машину с той стороны, куда смотрит нормаль [dz, −dx] отрезка p→q: у парапета — с суши, у решётки — с моста. */
   const solid = (p: V2, q: V2) => walls.add(p, q, { id: 0, kind: 'quay', h: 1, min: 0, outer: [p, q], holes: [] }, 3), under = (x: number, z: number) => decks.some((k) => { const [s, o] = local(k, x, z); return s > -4 && s < k.L + 4 && Math.abs(o) < k.half; });
+
+  // Фонари стоят на парапете каждые 12 м; hidden — светильники под сводами, их самих не видно
+  const posts: { p: V2; y: number; a: number }[] = [], hidden: P3[] = [];
 
   // Набережная: стенка из воды, цокольный выступ у воды, парапет с покрытием
   const key = (p: V2) => `${p[0]},${p[1]}`;
@@ -90,12 +100,14 @@ export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buil
     ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.ceil(L / 3)), shared = other.has(key(p)) && other.has(key(q)); for (let j = 0; j < m; j++) { pts.push([p[0] + ((q[0] - p[0]) * j) / m, p[1] + ((q[1] - p[1]) * j) / m]); open.push(shared); } });
     const inside = (() => { const a = offsetRing(pts, 0.5); return inRing(a[0][0], a[0][1], ring) ? 1 : -1; })(), off = (d: number) => offsetRing(pts, d * inside); // d > 0 — к воде
     const face = off(0), ledge = off(0.35), back = off(-0.45), over = off(0.07), overBack = off(-0.52), y = pts.map((p, i) => groundAt(back[i][0], back[i][1]) * 0.5 + groundAt(p[0], p[1]) * 0.5);
+    let run = 6;
     pts.forEach((p, i) => {
       if (open[i]) return; const j = (i + 1) % pts.length, m: V2 = [(p[0] + pts[j][0]) / 2, (p[1] + pts[j][1]) / 2], hid = under(...m), len = Math.hypot(pts[j][0] - p[0], pts[j][1] - p[1]);
       const strip = (a: V2[], ya: number | number[], b: V2[], yb: number | number[], c: THREE.Color, out: P3) => { const Y = (v: number | number[], k: number) => (typeof v === 'number' ? v : v[k]), h = (v: number) => v / 3; quad(stone, [[a[i][0], Y(ya, i), a[i][1]], [a[j][0], Y(ya, j), a[j][1]], [b[j][0], Y(yb, j), b[j][1]], [b[i][0], Y(yb, i), b[i][1]]], out, c, [[(i % 40), h(Y(ya, i))], [(i % 40) + len / 3, h(Y(ya, j))], [(i % 40) + len / 3, h(Y(yb, j)) + 0.1], [(i % 40), h(Y(yb, i)) + 0.1]]); };
       const w: V2 = [ledge[i][0] - face[i][0], ledge[i][1] - face[i][1]], l = Math.hypot(...w) || 1, N: P3 = [w[0] / l, 0, w[1] / l], B: P3 = [-N[0], 0, -N[2]], U: P3 = [0, 1, 0], top = y.map((v) => v + 0.85), cy = y.map((v) => v + 1);
       strip(ledge, WATER - 0.8, ledge, WATER + 0.28, wetStone, N); strip(ledge, WATER + 0.28, face, WATER + 0.34, cap, U); if (hid) { strip(face, WATER, face, y.map((v) => v - 0.5), grey, N); return; }
       strip(face, WATER + 0.3, face, top, grey, N); strip(back, y.map((v) => v - 0.8), back, top, grey, B); strip(over, top, over, cy, cap, N); strip(overBack, top, overBack, cy, cap, B); strip(over, cy, overBack, cy, cap, U); strip(face, top, over, top, cap, [0, -1, 0]);
+      run += len; if (run >= 12 && !decks.some((k) => { const [s, o] = local(k, ...p); return s > -12 && s < k.L + 12 && Math.abs(o) < k.half + 2; })) { run = 0; posts.push({ p: [(over[i][0] + overBack[i][0]) / 2, (over[i][1] + overBack[i][1]) / 2], y: cy[i], a: Math.atan2(-N[0], -N[2]) }); }
       if (inside > 0) solid(back[j], back[i]); else solid(back[i], back[j]);
     });
   });
@@ -106,6 +118,7 @@ export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buil
     // Концы пролёта у каждого края свои: река подходит к мосту наискосок
     const ends = [-half, half].map((o) => { let a = L / 2, b = L / 2; while (a > -4 && wet(a, o * 0.98)) a -= 0.2; while (b < L + 4 && wet(b, o * 0.98)) b += 0.2; return [a, b]; });
     const soffit = (i: number, side: number): P3 => { const [a, b] = ends[side], t = i / N, s = a + (b - a) * t, o = side ? half : -half, deck = H(s, o); return e.pt(s, road ? WATER + 0.35 + (Math.min(H(a, o), H(b, o), deck) - 0.75 - WATER - 0.35) * Math.pow(1 - (2 * t - 1) ** 2, 0.75) : deck - 0.4, o); };
+    for (const side of [0, 1]) for (const t of road ? [0.1, 0.5, 0.9] : [0.15, 0.85]) { const p = soffit(Math.round(N * t), side); hidden.push([p[0], Math.max(WATER + 0.9, p[1] - 2.6), p[2]]); }
     for (let i = 0; i < N; i++) {
       const [p, q, r, s] = [soffit(i, 0), soffit(i + 1, 0), soffit(i + 1, 1), soffit(i, 1)], t = (i + 0.5) / N - 0.5; quad(stone, [p, q, r, s], [e.u[0] * -t, -1, e.u[1] * -t], C('#77736a'), [[0, i / 2], [0, i / 2 + 0.5], [half * 0.67, i / 2 + 0.5], [half * 0.67, i / 2]]);
       for (const side of [0, 1]) { // щёки свода: клинчатый камень над аркой и облицовка до полотна
@@ -134,8 +147,15 @@ export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buil
     }
   }
 
-  const add = (m: Mesher, mat: THREE.Material, cast: boolean) => { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = cast; o.receiveShadow = true; o.userData.level = true; scene.add(o); };
-  add(stone, new THREE.MeshStandardMaterial({ map: granite(), vertexColors: true, roughness: 0.85 }), true);
+  const add = (m: Mesher, mat: THREE.Material, cast: boolean) => { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = cast; o.receiveShadow = true; o.userData.level = true; scene.add(o); return o; };
+  const masonry = new THREE.MeshStandardMaterial({ map: granite(), vertexColors: true, roughness: 0.85 }), H = 2.9;
+  lampLit(add(stone, masonry, true).geometry, masonry, [...posts.map((l) => ({ at: [l.p[0], l.y + H, l.p[1]] as P3, power: 1.6 })), ...hidden.map((at) => ({ at, power: 1.1 }))], 'quay');
+  const lathed = (r: V2[], n: number) => new THREE.LatheGeometry(r.map(([x, y]) => new THREE.Vector2(x, y)), n), m4 = new THREE.Matrix4(), bulb = new THREE.MeshBasicMaterial({ color: 0xe4e4dc });
+  const rank = (g: THREE.BufferGeometry, mat: THREE.Material, cast: boolean) => { const o = new THREE.InstancedMesh(g, mat, posts.length); posts.forEach((l, i) => o.setMatrixAt(i, m4.makeTranslation(l.p[0], l.y, l.p[1]))); o.castShadow = cast; o.userData.level = true; scene.add(o); };
+  rank(lathed([[0.17, -0.02], [0.17, 0.12], [0.1, 0.2], [0.07, 0.5], [0.09, 0.55], [0.045, 0.62], [0.035, 2.5], [0.1, 2.56], [0.12, 2.68], [0, 2.7]], 10), new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: 0.55, metalness: 0.4 }), true);
+  rank(new THREE.SphereGeometry(0.21, 14, 10).translate(0, H, 0), bulb, false);
+  for (const l of posts) lampPosts.push({ p: l.p, h: l.y + H - groundAt(...l.p) });
+  const pool = new THREE.MeshBasicMaterial({ map: glow(), color: LAMPLIGHT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }), pools = lightPools(posts.map((l) => ({ p: l.p, a: l.a })), 12, 1.5, pool, overWater(map)); pools.visible = false; scene.add(pools);
   add(iron, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), true);
   const time = { value: 0 }, wave = ripples(), surface = new THREE.MeshStandardMaterial({ color: 0x3a4630, roughness: 0.08, normalMap: wave, envMapIntensity: 1.25 });
   // Отражение берегов: сцена, снятая камерой, перевёрнутой относительно воды. Дорого, поэтому только у реки и не на низком качестве (там нет теней)
@@ -170,5 +190,8 @@ export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buil
       vec2 flow = (w1 + w2 - 1.0) * 0.11 / (1.0 + length(vViewPosition) * 0.012); normal = normalize((viewMatrix * vec4(flow.x, 1.0, flow.y, 0.0)).xyz);`);
   };
   add(water, surface, false); const sheet = scene.children.at(-1) as THREE.Mesh; sheet.onBeforeRender = (renderer, _scene, camera) => reflect(sheet, renderer as THREE.WebGLRenderer, camera);
-  return (t: number) => { time.value = t % 3600; };
+  return {
+    tick: (t: number) => { time.value = t % 3600; },
+    night: (k: number) => { bulb.color.set(0xe4e4dc).lerp(C('#ffe2b0'), Math.min(1, k * 2)).multiplyScalar(k < 0.1 ? 1 : 1 + k * 2); pool.opacity = k * 0.5; pools.visible = k > 0.02; },
+  };
 }

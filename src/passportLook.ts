@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { quad, type Edge } from './facade';
 import { Mesher, hash } from './geom';
+import { flood, rooted, setNightlight } from './nightlight';
 import { pbr } from './textures';
 import type { V2 } from './types';
 
@@ -104,11 +105,10 @@ const seams = () => tiled(canvas(64, 64, (c) => { c.fillStyle = '#eee'; c.fillRe
 /** Собирает сетки и возвращает переключатель дня и ночи. */
 export function finish(scene: THREE.Scene, plaster: { normalMap: THREE.Texture; roughnessMap: THREE.Texture }) {
   const add = (m: Mesher, mat: THREE.Material, cast = true) => { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = cast; o.receiveShadow = true; o.userData.level = true; scene.add(o); return o; };
-  // Ночью фасады подсвечены снизу: сильнее у земли, выше гаснет (высота берётся из UV стены)
-  const night = { value: 0 }, wall = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, ...plaster, normalScale: new THREE.Vector2(0.6, 0.6) }), 0.2), base = wall.onBeforeCompile;
-  wall.onBeforeCompile = (s, r) => { base.call(wall, s, r); s.uniforms.uNight = night; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.78, 0.5) * uNight * (0.05 + 0.42 * exp(-max(vNormalMapUv.y, 0.0) * 0.5));'); };
-  wall.customProgramCacheKey = () => 'passport-wall'; add(parts.wall, wall);
-  add(parts.granite, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: granite(), roughness: 0.62 }), 0.22));
+  // Ночью фасады подсвечены прожекторами снизу
+  const lamp = (m: Mesher, mat: THREE.MeshStandardMaterial, name: string, power: number) => { rooted(add(m, flood(mat, { name, power })).geometry); };
+  lamp(parts.wall, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, ...plaster, normalScale: new THREE.Vector2(0.6, 0.6) }), 0.2), 'passport-wall', 1);
+  lamp(parts.granite, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: granite(), roughness: 0.62 }), 0.22), 'passport-granite', 1);
   add(parts.roof, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: seams(), roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide }), 0.3));
   add(parts.lawn, new THREE.MeshStandardMaterial({ vertexColors: true, ...pbr('grass', 0.17) }));
   const day = atlas(false), glass = { map: day, roughness: 0.06, metalness: 0.35, envMapIntensity: 2.6 };
@@ -117,5 +117,5 @@ export function finish(scene: THREE.Scene, plaster: { normalMap: THREE.Texture; 
   add(parts.sign, new THREE.MeshStandardMaterial({ map: labelMap(), alphaTest: 0.4, roughness: 0.9 }), false);
   const letters = glyphMap(), neon = new THREE.MeshStandardMaterial({ map: letters, emissiveMap: letters, emissive: 0xffffff, emissiveIntensity: 0.25, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }); add(parts.neon, neon);
   const sh = add(parts.shade, new THREE.MeshBasicMaterial({ map: shadeMap(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false); sh.renderOrder = 1;
-  return (k: number) => { night.value = k; lit.emissiveIntensity = k * 1.4; neon.emissiveIntensity = 0.25 + k * 2.2; };
+  return (k: number) => { setNightlight(k); lit.emissiveIntensity = k * 1.4; neon.emissiveIntensity = 0.25 + k * 2.2; };
 }

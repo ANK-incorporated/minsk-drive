@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { hash } from './geom';
+import { hash, type SegGrid } from './geom';
+import { TREE_LAMP, lampsFor } from './nightlight';
 import { groundAt } from './terrain';
-import type { V2 } from './types';
+import type { Building, V2 } from './types';
 
 // Деревья: породы сделаны в Blender (tools/blender/make-trees.py), в файлах — оси ветвей и места веточек.
 // Здесь из них собираются четыре степени подробности, и каждые несколько метров пути деревья раскладываются по ним заново.
@@ -60,22 +61,40 @@ function foliage(v: Variant, level: number, kind: Species) {
   }
   return m.geometry();
 }
+/** Ветер и свет фонаря. Крона клонится целиком, тем сильнее, чем выше; порывы бегут по городу волной, листья ещё и дрожат. */
+const wind = { value: 0 };
+function alive(m: THREE.MeshStandardMaterial, leaves: boolean) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uWind = wind; s.uniforms.uDark = TREE_LAMP.dark;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 lamp; varying float vLamp; uniform float uWind; uniform float uDark;').replace('#include <begin_vertex>', `#include <begin_vertex>
+{ vec2 root = instanceMatrix[3].xz; float along = dot(root, vec2(0.86, 0.51)), own = fract(sin(dot(root, vec2(12.98, 78.23))) * 437.5) * 6.28;
+  float gust = 0.55 + 0.45 * sin(uWind * 0.33 - along * 0.021), sway = gust * (0.6 + 0.4 * sin(uWind * (1.1 + own * 0.04) + own) + 0.2 * sin(uWind * 2.3 + own * 3.0)), high = max(position.y, 0.0), bend = sway * min(high * high * 0.0011, high * 0.012);
+  vec3 blow = vec3(0.86, 0.0, 0.51); transformed += vec3(dot(instanceMatrix[0].xyz, blow), 0.0, dot(instanceMatrix[2].xyz, blow)) * bend;
+  ${leaves ? 'vec3 t = position * 2.1 + own + uWind * vec3(3.1, 3.9, 2.7); transformed += vec3(sin(t.x + position.y), sin(t.y + position.z), sin(t.z + position.x)) * 0.022 * gust;' : ''}
+}
+${TREE_LAMP.vertex}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLamp;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${TREE_LAMP.fragment}`);
+    if (leaves) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+  };
+  m.customProgramCacheKey = () => (leaves ? 'tree-leaves' : 'tree-wood'); return m;
+}
 /** Листва двусторонняя, но нормали заданы вручную: переворачивать их на изнанке нельзя. */
 function leafMaterial(cut: number) {
   const m = new THREE.MeshStandardMaterial({ map: tex.leaves, alphaTest: cut, side: THREE.DoubleSide, roughness: 0.85, vertexColors: true });
-  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
-  return m;
+  return alive(m, true);
 }
 
 /** Ставит деревья; возвращает функцию, которую надо звать каждый кадр. */
-export function plantForest(scene: THREE.Scene, trees: Tree[]) {
+export function plantForest(scene: THREE.Scene, trees: Tree[], walls: SegGrid<Building>) {
   if (!data) throw new Error('Деревья ещё не загружены');
-  const lib = data, bark = new THREE.MeshStandardMaterial({ map: tex.bark, roughness: 1, vertexColors: true }), birch = new THREE.MeshStandardMaterial({ map: tex.birch, roughness: 0.9, vertexColors: true }), leaf = LEVELS.map((l) => leafMaterial(l.cut));
-  const M = new Float32Array(trees.length * 16), C = new Float32Array(trees.length * 3), W = new Float32Array(trees.length * 3), slot = new Uint8Array(trees.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = v3(0, 1, 0);
+  const lib = data, bark = alive(new THREE.MeshStandardMaterial({ map: tex.bark, roughness: 1, vertexColors: true }), false), birch = alive(new THREE.MeshStandardMaterial({ map: tex.birch, roughness: 0.9, vertexColors: true }), false), leaf = LEVELS.map((l) => leafMaterial(l.cut));
+  const M = new Float32Array(trees.length * 16), C = new Float32Array(trees.length * 3), W = new Float32Array(trees.length * 3), slot = new Uint8Array(trees.length), near = lampsFor(trees.map((t) => t.p)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = v3(0, 1, 0);
   interface Lot { wood: THREE.InstancedMesh; leaf: THREE.InstancedMesh; n: number }
   const lots: Lot[] = [], index = new Map<string, number>(), lotOf: number[][] = [], total = new Map<string, number>();
   const variant = (t: Tree, level: number) => (level > 1 ? 0 : Math.floor(hash(t.p[0] * 3.7 + t.p[1]) * lib[t.kind].length)), key = (t: Tree, level: number) => `${t.kind}:${variant(t, level)}:${level}`;
   for (const t of trees) for (let l = 0; l < 4; l++) total.set(key(t, l), (total.get(key(t, l)) ?? 0) + 1);
+  // Ствол для машины — круглое препятствие: длина отрезка равна его поперечнику
+  for (const t of trees) { const r = Math.max(0.05, (lib[t.kind][0].wood[0][3] / 1e4) * t.scale), p = t.p; walls.add([p[0] - r, p[1]], [p[0] + r, p[1]], { id: 0, kind: 'tree', h: 6, min: 0, outer: [p], holes: [] }, 2); }
   trees.forEach((t, i) => {
     const h = hash(t.p[0] * 1.9 + t.p[1] * 5.3), s = t.scale; m.compose(v3(t.p[0], groundAt(t.p[0], t.p[1]), t.p[1]), q.setFromAxisAngle(up, h * 40), v3(s, s * (0.94 + hash(h * 99) * 0.14), s)).toArray(M, i * 16);
     const lum = 1 + hash(h * 7) * 0.26, warm = 0.93 + hash(h * 13) * 0.16; if (t.blue) c.setRGB(1.5 * lum, 1.35 * lum, 2.2 * lum); else c.setRGB(lum * warm, lum, lum * 0.95); c.toArray(C, i * 3);
@@ -83,7 +102,7 @@ export function plantForest(scene: THREE.Scene, trees: Tree[]) {
     lotOf.push([0, 1, 2, 3].map((l) => {
       const k = key(t, l); let n = index.get(k);
       if (n === undefined) {
-        const v = lib[t.kind][variant(t, l)], cap = l === 3 ? total.get(k)! : Math.min(total.get(k)!, [260, 900, 2600][l]), mk = (g: G, mat: THREE.Material) => { const o = new THREE.InstancedMesh(g, mat, cap); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.setColorAt(0, c); o.instanceColor!.setUsage(THREE.DynamicDrawUsage); o.count = 0; o.frustumCulled = false; o.castShadow = l < 3; o.receiveShadow = l < 3; o.userData.level = true; scene.add(o); return o; };
+        const v = lib[t.kind][variant(t, l)], cap = l === 3 ? total.get(k)! : Math.min(total.get(k)!, [260, 900, 2600][l]), mk = (g: G, mat: THREE.Material) => { const o = new THREE.InstancedMesh(g, mat, cap); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.setColorAt(0, c); o.instanceColor!.setUsage(THREE.DynamicDrawUsage); g.setAttribute('lamp', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage)); o.count = 0; o.frustumCulled = false; o.castShadow = l < 3; o.receiveShadow = l < 3; o.userData.level = true; scene.add(o); return o; };
         n = lots.push({ wood: mk(wood(v, l, t.kind === 'birch'), t.kind === 'birch' ? birch : bark), leaf: mk(foliage(v, l, t.kind), leaf[l]), n: 0 }) - 1; index.set(k, n);
       }
       return n;
@@ -94,15 +113,17 @@ export function plantForest(scene: THREE.Scene, trees: Tree[]) {
   const probe = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, -500, 0, 0, -500, 0, 0, -500, 0], 3)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); probe.frustumCulled = false; probe.userData.level = true; scene.add(probe);
   probe.onBeforeRender = (_r, _s, cam) => { if (cam instanceof THREE.PerspectiveCamera && cam.near <= 0.5 && cam.matrixAutoUpdate) eye.setFromMatrixPosition(cam.matrixWorld); };
   return () => {
+    wind.value = (performance.now() / 1000) % 3600;
     sun ??= scene.children.find((o): o is THREE.DirectionalLight => o instanceof THREE.DirectionalLight); const k = sun?.castShadow ? 1 : 0.6; // низкое качество — без теней
     if (eye.x > 1e8 || (now.copy(eye).distanceTo(from) < 4 && was === k)) return; from.copy(eye); was = k; for (const l of lots) l.n = 0;
     for (let i = 0; i < trees.length; i++) {
       const dx = M[i * 16 + 12] - eye.x, dy = M[i * 16 + 13] + 5 - eye.y, dz = M[i * 16 + 14] - eye.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) / k; let l = d < RANGE[0] ? 0 : d < RANGE[1] ? 1 : d < RANGE[2] ? 2 : 3;
       let lot = lots[lotOf[i][l]]; while (lot.n >= lot.wood.instanceMatrix.count) lot = lots[lotOf[i][++l]]; slot[i] = l; const n = lot.n++;
       const a = M.subarray(i * 16, i * 16 + 16); (lot.wood.instanceMatrix.array as Float32Array).set(a, n * 16); (lot.leaf.instanceMatrix.array as Float32Array).set(a, n * 16); (lot.wood.instanceColor!.array as Float32Array).set(W.subarray(i * 3, i * 3 + 3), n * 3); (lot.leaf.instanceColor!.array as Float32Array).set(C.subarray(i * 3, i * 3 + 3), n * 3);
+      for (const o of [lot.wood, lot.leaf]) (o.geometry.attributes.lamp.array as Float32Array).set(near.subarray(i * 3, i * 3 + 3), n * 3);
     }
     for (const lot of lots) for (const o of [lot.wood, lot.leaf]) {
-      o.count = lot.n; o.visible = lot.n > 0; if (!lot.n) continue; for (const [b, size] of [[o.instanceMatrix, 16], [o.instanceColor!, 3]] as const) { b.clearUpdateRanges(); b.addUpdateRange(0, lot.n * size); b.needsUpdate = true; }
+      o.count = lot.n; o.visible = lot.n > 0; if (!lot.n) continue; for (const [b, size] of [[o.instanceMatrix, 16], [o.instanceColor!, 3], [o.geometry.attributes.lamp as THREE.InstancedBufferAttribute, 3]] as const) { b.clearUpdateRanges(); b.addUpdateRange(0, lot.n * size); b.needsUpdate = true; }
     }
   };
 }

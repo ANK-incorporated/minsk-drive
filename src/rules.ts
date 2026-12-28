@@ -57,5 +57,5 @@ export class Rules {
       if (l === 'red' || l === 'redYellow') this.fire('red', 'Проезд на красный сигнал светофора', 3);
     }
   }
-  crash(speed: number) { if (speed > 2) this.fire('crash', 'Столкновение со зданием', 3); }
+  crash(speed: number, what = 'со зданием') { if (speed > 2) this.fire('crash', `Столкновение ${what}`, 3); }
 }

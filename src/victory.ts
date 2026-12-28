@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Edge, quad } from './facade';
 import { Mesher, hash, offsetRing } from './geom';
+import { flood } from './nightlight';
 import { block, figure, lathe } from './ornament';
 import { granite, weathered } from './passportLook';
 import type { Plant } from './street';
@@ -102,9 +103,8 @@ export function buildVictory(map: CityMap, scene: THREE.Scene) {
   }
 
   const add = (m: Mesher, mat: THREE.Material) => { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = o.receiveShadow = true; g.add(o); return o; }, std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
-  const slabs = granite(), stone = weathered(std({ map: slabs, roughness: 0.5, emissive: 0xffc98a, emissiveMap: slabs, emissiveIntensity: 0 }), 0.2), relief = std({ side: THREE.DoubleSide, roughness: 0.5, metalness: 0.45, emissive: 0xb87a3c, emissiveIntensity: 0 }); const base = stone.onBeforeCompile;
-  stone.onBeforeCompile = (s, r) => { base.call(stone, s, r); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb * 3.0;'); }; // тёмный камень светится слабее
-  stone.customProgramCacheKey = () => 'victory-stone'; add(st, stone); add(br, relief);
+  const slabs = granite(), stone = flood(weathered(std({ map: slabs, roughness: 0.5 }), 0.2), { name: 'victory-stone', power: 2.2, color: 0xffd9ae, reach: 34, step: 0, local: true }), relief = std({ side: THREE.DoubleSide, roughness: 0.5, metalness: 0.45, emissive: 0xb87a3c, emissiveIntensity: 0 });
+  add(st, stone); add(br, relief);
   relief.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb * (2.0 + 6.0 * max(0.0, -normal.y + 0.2));'); }; relief.customProgramCacheKey = () => 'victory-relief'; // свет снизу лепит фигуры
   const shine = std({ roughness: 0.28, metalness: 0.75, emissive: 0x6b4a10, emissiveIntensity: 0.25 }), ruby = std({ roughness: 0.25, emissive: 0x9c0a18, emissiveIntensity: 0.35, side: THREE.DoubleSide }); shine.side = THREE.DoubleSide; add(gold, shine); add(red, ruby);
   // Пламя: несколько языков с прозрачностью к краям
@@ -115,5 +115,5 @@ export function buildVictory(map: CityMap, scene: THREE.Scene) {
   scene.add(g);
   // Ночью монумент освещён снизу: камень и бронза слегка светятся тёплым
   const tick = (t: number) => tongues.forEach((o, k) => { const a = Math.sin(t * 9 + k * 2.1) * 0.5 + Math.sin(t * 17.3 + k) * 0.3; o.scale.set(1 - a * 0.12, 1 + a * 0.2, 1); o.rotation.z = Math.sin(t * 5.3 + k * 1.7) * 0.09; o.rotation.y = (k * Math.PI) / 3 + t * 0.4; });
-  return { tick, night: (k: number) => { stone.emissiveIntensity = k * 0.3; relief.emissiveIntensity = k * 0.9; ruby.emissiveIntensity = 0.35 + k * 1.5; shine.emissiveIntensity = 0.25 + k; } };
+  return { tick, night: (k: number) => { relief.emissiveIntensity = k * 0.9; ruby.emissiveIntensity = 0.35 + k * 1.5; shine.emissiveIntensity = 0.25 + k; } };
 }

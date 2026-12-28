@@ -110,6 +110,10 @@ function collide() {
   for (const o of [1.4, 0, -1.4]) {
     const x = car.x + d[0] * o, z = car.z + d[1] * o, R = 0.95;
     for (const w of city.walls.near(x, z)) {
+      if (w.o.kind === 'tree') { // ствол круглый: отталкивает от своей оси, поперечник — длина отрезка
+        const tx = x - w.a[0] - (w.d[0] * w.len) / 2, tz = z - w.a[1] - (w.d[1] * w.len) / 2, l = Math.hypot(tx, tz) || 1e-3, k = R + w.len / 2 - l; if (k <= 0) continue;
+        car.x += (tx / l) * k; car.z += (tz / l) * k; const hit = (Math.abs(d[0] * tx + d[1] * tz) / l) * Math.abs(car.v); rules.crash(hit, 'с деревом'); car.v *= hit > 1 ? -0.15 : 0.97; continue;
+      }
       if (w.dist >= R) continue;
       const nx = w.d[1], nz = -w.d[0], out = (x - w.q[0]) * nx + (z - w.q[1]) * nz; if (out < -1) continue;
       const k = R - w.dist, l = w.dist || 1, ux = w.dist ? (x - w.q[0]) / l : nx, uz = w.dist ? (z - w.q[1]) / l : nz, s = out < 0 ? -1 : 1;

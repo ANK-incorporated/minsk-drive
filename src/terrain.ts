@@ -15,6 +15,9 @@ function carved(x: number, z: number) {
   const a = u - i, b = v - j, q = j * n + i, k = cut.k; return (k[q] * (1 - a) + k[q + 1] * a) * (1 - b) + (k[q + n] * (1 - a) + k[q + n + 1] * a) * b;
 }
 
+/** Есть ли в r метрах русло реки: там земля обрывается к воде. */
+export const riverNear = (x: number, z: number, r: number) => [-r, -r / 2, 0, r / 2, r].some((a) => [-r, -r / 2, 0, r / 2, r].some((b) => carved(x + a, z + b) > 0.01));
+
 export async function loadTerrain() {
   const r = await fetch(`${import.meta.env.BASE_URL}terrain.json`); if (!r.ok) throw new Error(`terrain.json: HTTP ${r.status}`);
   grid = await r.json();

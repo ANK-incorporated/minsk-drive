@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Edge, quad } from './facade';
 import { Mesher, inRing, type SegGrid } from './geom';
+import { flood, rooted } from './nightlight';
 import { bar, block, lathe } from './ornament';
 import { groundAt } from './terrain';
 import { pbr } from './textures';
@@ -95,7 +96,7 @@ export function buildPark(map: CityMap, scene: THREE.Scene, walls: SegGrid<Build
   }
 
   const add = (g: Mesher, mat: THREE.Material) => { const o = new THREE.Mesh(g.geometry(), mat); o.castShadow = o.receiveShadow = true; o.userData.level = true; scene.add(o); return o; };
-  add(m, new THREE.MeshStandardMaterial({ vertexColors: true, ...pbr('plaster', 1, false), side: THREE.DoubleSide })); add(iron, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 })); add(tin, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide }));
+  rooted(add(m, flood(new THREE.MeshStandardMaterial({ vertexColors: true, ...pbr('plaster', 1, false), side: THREE.DoubleSide }), { name: 'park', power: 1.3, step: 3.4, reach: 11 })).geometry); add(iron, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 })); add(tin, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide }));
 
   // Вывеска: три цветные буквицы, остальное синим
   const el = document.createElement('canvas'); el.width = 3072; el.height = 288; const c = el.getContext('2d')!; c.textBaseline = 'alphabetic'; let x = 14;

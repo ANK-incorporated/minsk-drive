@@ -7,10 +7,11 @@ import { buildPassport, covered, finishPassports, passportFront, passportMeshers
 import { buildingLevels, groundAt, lifter } from './terrain';
 import { buildPark, parkParts } from './park';
 import { buildPlates } from './plates';
-import { buildRiver, carveRiver, riverStencil } from './river';
+import { buildRiver, carveRiver, overWater, riverStencil } from './river';
 import { buildVictory, victoryBeds, victoryIsland, victoryPlants, victoryWalls } from './victory';
 import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type Plant } from './street';
 import * as tex from './textures';
+import { byRiver, flood, lampPosts, lightPools, rooted } from './nightlight';
 import { chooseTree, loadTrees, plantForest } from './trees';
 import { approachRoad, ownLanes, surveyMarks } from './roadMarks';
 import { busLane, leftLanes, movesAt, noStopping, settleSignals, signsAt } from './survey';
@@ -39,10 +40,10 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   for (const r of map.roads) for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1], r.pts[i], r, r.width / 2 + 12);
   carveRiver(map); await stage('Дороги и разметка'); buildGround(map, scene, roads);
   await stage('Здания'); buildBuildings(map, scene, walls);
-  await stage('Деревья, знаки, фонари'); await loadTrees(); buildProps(map, scene, roads);
-  const flow = buildRiver(map, scene, walls), victory = buildVictory(map, scene); nightHooks.push(victory.night, buildPark(map, scene, walls));
+  await stage('Деревья, знаки, фонари'); await loadTrees(); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
+  const victory = buildVictory(map, scene); nightHooks.push(victory.night, flow.night, buildPark(map, scene, walls));
   for (const r of victoryWalls(map)) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }, 3));
-  return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow(t); tickHooks.forEach((f) => f()); } };
+  return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
 }
 
 // ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
@@ -309,18 +310,18 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
     mesh.castShadow = mesh.receiveShadow = true; mesh.userData.level = true; scene.add(mesh);
   };
   add(classic, tex.classic()); add(modern, tex.modern(), 0.4); add(shop, tex.shops()); add(plain, null);
-  const solid = (m: Mesher, mat: THREE.MeshStandardMaterial) => { const mesh = new THREE.Mesh(m.geometry(), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.level = true; scene.add(mesh); return mat; };
-  solid(fm.wall, new THREE.MeshStandardMaterial({ vertexColors: true, ...tex.pbr('plaster', 1) })).color.setRGB(1.3, 1.36, 1.48);
+  const solid = (m: Mesher, mat: THREE.MeshStandardMaterial) => { const mesh = new THREE.Mesh(m.geometry(), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.level = true; scene.add(mesh); return mesh; };
+  rooted(solid(fm.wall, flood(new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color(1.3, 1.36, 1.48), ...tex.pbr('plaster', 1) }), { name: 'facade', power: 0.35, reach: 10 })).geometry);
   solid(fm.rust, new THREE.MeshStandardMaterial({ vertexColors: true, map: tex.rust(), roughness: 0.9 }));
   const win = tex.windowMaps();
   solid(fm.glass, new THREE.MeshStandardMaterial({ map: win.map, roughnessMap: win.roughnessMap, envMapIntensity: 1.6 }));
-  const lit = solid(fm.lit, new THREE.MeshStandardMaterial({ map: win.map, roughnessMap: win.roughnessMap, envMapIntensity: 1.6, emissive: 0xffc67a, emissiveMap: win.emissiveMap, emissiveIntensity: 0 }));
+  const lit = new THREE.MeshStandardMaterial({ map: win.map, roughnessMap: win.roughnessMap, envMapIntensity: 1.6, emissive: 0xffc67a, emissiveMap: win.emissiveMap, emissiveIntensity: 0 }); solid(fm.lit, lit);
   nightHooks.push((k) => { lit.emissiveIntensity = k * 1.6; });
   if (import.meta.env.DEV) console.info('Подробные фасады, треугольников:', (fm.wall.pos.length + fm.rust.pos.length + fm.glass.pos.length + fm.lit.pos.length) / 9);
 }
 
 // ---------- Деревья, фонари, знаки ----------
-function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
+function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, walls: SegGrid<Building>) {
   const island = victoryIsland(map);
   const onRoad = (x: number, z: number, pad: number) => roads.near(x, z).some((s) => s.dist < s.o.width / 2 + pad);
   const boxes = map.buildings.map((b) => { const xs = b.outer.map((p) => p[0]), zs = b.outer.map((p) => p[1]); return { b, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; });
@@ -362,14 +363,15 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const placeLamps = (g: THREE.BufferGeometry, mat: THREE.Material, list: typeof lamps) => { const o = new THREE.InstancedMesh(g, mat, list.length); list.forEach((l, i) => o.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one))); scene.add(o); return o; };
   for (const e of lampSets) placeLamps(e.g.post, paint, e.list).castShadow = true;
   const free = (x: number, z: number) => !onRoad(x, z, 0.9) && !boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1);
-  plants.push(...victoryPlants(map), ...avenuePlants(map, lamps.map((l) => l.p), free)); plantBeds(scene, plants); tickHooks.push(plantForest(scene, [...trees, ...plants.map(treeOf)]));
+  plants.push(...victoryPlants(map), ...avenuePlants(map, lamps.map((l) => l.p), free)); plantBeds(scene, plants); lampPosts.push(...lamps.map((l) => ({ p: l.p, h: 7 }))); tickHooks.push(plantForest(scene, [...trees, ...plants.map(treeOf)], walls));
   // Плафоны и пятна света под фонарями: включаются в сумерках
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xe4e4dc }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
   for (const e of lampSets) placeLamps(e.g.bulb, bulbMat, e.list);
-  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2).translate(0, 0.04, 2.2), glowMat, lamps.length);
-  lamps.forEach((l, i) => pools.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one)));
+  const flat = lamps.filter((l) => !byRiver(l.p)), shore = lightPools(lamps.filter((l) => byRiver(l.p)).map((l) => ({ p: l.p, a: l.a + Math.PI / 2 })), 30, 2.2, glowMat, overWater(map)); shore.visible = false; scene.add(shore);
+  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2).translate(0, 0.04, 2.2), glowMat, flat.length);
+  flat.forEach((l, i) => pools.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one)));
   pools.visible = false; pools.userData.tilt = true; scene.add(pools);
-  nightHooks.push((k) => { bulbMat.color.set(0xe4e4dc).lerp(C(0xffe2b0), Math.min(1, k * 2)).multiplyScalar(k < 0.1 ? 2.4 : 1 + k * 2); bulbMat.toneMapped = k < 0.1; bulbMat.needsUpdate = true; glowMat.opacity = k * 0.5; pools.visible = k > 0.02; });
+  nightHooks.push((k) => { bulbMat.color.set(0xe4e4dc).lerp(C(0xffe2b0), Math.min(1, k * 2)).multiplyScalar(k < 0.1 ? 2.4 : 1 + k * 2); bulbMat.toneMapped = k < 0.1; bulbMat.needsUpdate = true; glowMat.opacity = k * 0.5; shore.visible = pools.visible = k > 0.02; });
 
   // Скамейки и урны вдоль тротуаров проспекта
   const kit = new StreetKit();
