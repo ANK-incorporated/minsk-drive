@@ -14,6 +14,7 @@ import { blockSquare, buildVictory, exitHoles, inExit, islandGround, loadSquare,
 import { BRIDGE_LAMPS, onAvenueBridge } from './avenueBridge';
 import { noFall } from './embankment';
 import { buildPromenade, onPromenade, promenadeLawns, promenadePlants, promenadeWalls } from './promenade';
+import { buildTram, tramGround, tramLamps, tramStop, tramStreet, tramWalls } from './tram';
 import { avenueLamps, buildRealSigns, signsKnown } from './realSigns';
 import { detailNear, scatter as placeModel } from './squareKit';
 import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type Plant } from './street';
@@ -122,7 +123,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   await stage('Здания'); if (DETAIL === 4) buildBuildings(map, scene, walls); else if (DETAIL >= 2) buildBoxes(map, scene, walls);
   await stage('Деревья, знаки, фонари'); await Promise.all(ROADS_ONLY ? [loadSquare(false)] : [loadSquare(true), loadTrees(), loadMetro()]); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
   const victory = ROADS_ONLY ? { tick: () => {}, night: () => {} } : buildVictory(scene, (x, z) => onSurface(map, x, z), note); nightHooks.push(victory.night, flow.night); if (!ROADS_ONLY) nightHooks.push(buildPark(map, scene, walls), buildMetro(scene, walls));
-  if (!ROADS_ONLY) { blockSquare((a, b, o) => walls.add(a, b, o, 3)); promenadeWalls((a, b, o) => walls.add(a, b, o, 3)); tickHooks.push(buildPromenade(scene, note)); }
+  if (!ROADS_ONLY) { blockSquare((a, b, o) => walls.add(a, b, o, 3)); promenadeWalls((a, b, o) => walls.add(a, b, o, 3)); tickHooks.push(buildPromenade(scene, note)); tramWalls((a, b, o) => walls.add(a, b, o, 3)); buildTram(scene, note); }
   // Глубина захода на проезжую часть, м: внутри настоящего контура — расстояние до его края, иначе — до края ленты дороги
   const depthOn = (x: number, z: number) => {
     let d = 0;
@@ -237,6 +238,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   // Где в OSM есть настоящий контур проезжей части, асфальт лежит по нему: ленты вокруг осей не покрывают расширения и углы площадей
   for (const s of map.surfaces) road.flat(offsetRing(s.outer, 0.18), s.holes, 0, asphalt); // на 18 см шире контура: на стыках соседних участков не остаётся волосяных щелей, сбоку запас закрыт бордюром
   detailAsphalt(layer(road, tex.pbr('asphalt', 0.3, false)));
+  tramGround(layer);
   // Направляющие островки (ручная разметка из src/markings.ts): розовая заливка поверх асфальта, кайма рисуется вместе с разметкой
   // По спутниковому снимку: внутри островка обычный асфальт, по краю — кайма из чередующихся красных и белых отрезков
   // Островок — поверх асфальта: лента дороги местами заходит за его настоящий край
@@ -599,12 +601,12 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   // Фонари вдоль главных улиц
   // У площади Победы они стоят по спутниковому снимку, дальше — по правилу
   const square = island.length ? squareLamps((x, z) => onSurface(map, x, z)).filter((l) => ROADS_ONLY || !inMetro(l.p[0], l.p[1], 0.3)) : [];
-  const lamps: { p: V2; a: number; y?: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...(island.length ? avenueLamps() : []), ...map.lamps.filter((p) => !onRoad(p[0], p[1], 0) && !(island.length && avenueLamps().some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 6))).map((p) => ({ p, a: 0 }))];
+  const lamps: { p: V2; a: number; y?: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...(island.length ? avenueLamps() : []), ...tramLamps((x, z) => onRoad(x, z, 0.4)), ...map.lamps.filter((p) => !tramStreet(p[0], p[1]) && !onRoad(p[0], p[1], 0) && !(island.length && avenueLamps().some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 6))).map((p) => { const s = roads.near(p[0], p[1]).filter((e) => e.o.cls >= 2).sort((a, b) => a.dist - b.dist)[0]; return { p, a: s ? Math.atan2(s.q[0] - p[0], s.q[1] - p[1]) - Math.PI / 2 : 0 }; })];
   for (const r of map.roads) {
     if (r.cls < 4) continue; let next = 12;
     for (let i = 1, s = 0; i < r.pts.length; i++) {
       const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], o = r.width / 2 + 1.1;
-      for (; next < s + len; next += 26) { const t = next - s, p = offKerb(a[0] + d[0] * t - d[1] * o, a[1] + d[1] * t + d[0] * o, [-d[1], d[0]], 0.8); if (!(island.length && surveyed(p[0], p[1])) && !onAvenueBridge(p[0], p[1], 6) && !onRoad(p[0], p[1], 0.5) && !lamps.some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 18)) lamps.push({ p, a: Math.atan2(d[1], -d[0]) }); }
+      for (; next < s + len; next += 26) { const t = next - s, p = offKerb(a[0] + d[0] * t - d[1] * o, a[1] + d[1] * t + d[0] * o, [-d[1], d[0]], 0.8); if (!(island.length && surveyed(p[0], p[1])) && !onAvenueBridge(p[0], p[1], 6) && !tramStreet(p[0], p[1]) && !onRoad(p[0], p[1], 0.5) && !lamps.some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 18)) lamps.push({ p, a: Math.atan2(d[1], -d[0]) - Math.PI / 2 }); } // кронштейн — к дороге
       s += len;
     }
   }
@@ -671,7 +673,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
     const moves = movesAt(s); if (moves.length > 1) sign('lanes' + moves.join('-'), () => tex.lanesSign(moves), [s.p[0] - s.d[0] * 45, s.p[1] - s.d[1] * 45], s.d, s.w, 30);
   }
   // Остановки: павильон со скамейкой стоит лицом к дороге, рядом знак
-  for (const st of map.stops) {
+  for (const st of map.stops) { if (!ROADS_ONLY && tramStop(st.p[0], st.p[1])) continue;
     const s = roads.near(st.p[0], st.p[1]).filter((e) => e.o.cls >= 2 && e.t > 0 && e.t < e.len).sort((a, b) => a.dist - b.dist)[0]; if (!s || s.dist > s.o.width / 2 + 12) continue;
     const k = s.side > 0 ? 1 : -1, d: V2 = s.o.oneway ? s.d : [s.d[0] * k, s.d[1] * k], out: V2 = [-s.d[1] * k, s.d[0] * k], off = s.o.width / 2 + 3;
     const [x, z] = offKerb(s.q[0] + out[0] * off, s.q[1] + out[1] * off, out, 2.6); if (onRoad(x, z, 1) || boxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1)) continue;
