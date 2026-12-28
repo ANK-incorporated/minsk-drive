@@ -16,7 +16,7 @@ import type { V2 } from './types';
 const inRing = (x: number, z: number, r: V2[]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 const toKT = (x: number, z: number): V2 => { const a = x - 554.99, b = z + 553.98; return [a * 0.78904 + b * 0.61434, b * 0.78904 - a * 0.61434]; };
 /** Перекрёстки, где вся разметка задана по замеру. */
-const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot', 'proezd-38-frunze'].includes(j.id)).map((j) => j.outer);
+const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot', 'proezd-38-frunze', 'rumyanceva-zapad'].includes(j.id)).map((j) => j.outer);
 const WHOLE = new Set(['kommunisticheskaya-reka', 'frunze-sz', 'frunze-yuv', 'proezd-doma-38']);
 /** Место перекрёстка и подъездов к нему: здесь разметка по общим правилам не рисуется. margin — запас вбок, м (для знаков). */
 export function atKozlova(x: number, z: number, margin = 0) {
