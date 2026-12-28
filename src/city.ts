@@ -210,7 +210,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     if (!atNode(mx, mz) && !inSection(mx, mz)) axisMarks.push({ x: mx, z: mz, d }); // участки единой модели размечает src/roadModel.ts
   });
   // Где в OSM есть настоящий контур проезжей части, асфальт лежит по нему: ленты вокруг осей не покрывают расширения и углы площадей
-  for (const s of map.surfaces) road.flat(s.outer, s.holes, 0, asphalt);
+  for (const s of map.surfaces) road.flat(offsetRing(s.outer, 0.18), s.holes, 0, asphalt); // на 18 см шире контура: на стыках соседних участков не остаётся волосяных щелей, сбоку запас закрыт бордюром
   detailAsphalt(layer(road, tex.pbr('asphalt', 0.3, false)));
   // Направляющие островки (ручная разметка из src/markings.ts): розовая заливка поверх асфальта, кайма рисуется вместе с разметкой
   // По спутниковому снимку: внутри островка обычный асфальт, по краю — кайма из чередующихся красных и белых отрезков
