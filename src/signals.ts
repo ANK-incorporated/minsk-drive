@@ -39,6 +39,10 @@ export class Signals {
           const front = h.flat || h.front, x = toRoad * h.reach, z = front ? 0.24 : h.reach ? 0.12 : 0.32;
           dark.push((h.flat ? headFlat : head).clone().translate(x, h.y, z).applyMatrix4(m)); white.push((h.flat ? borderFlat : border).clone().translate(x, h.y, z).applyMatrix4(m));
           for (const dy of ROWS) lensAt.push(new THREE.Matrix4().makeTranslation(h.flat ? x - dy : x, h.flat ? h.y : h.y + dy, z + 0.16).premultiply(m)); this.heads.push(s);
+          if (h.arrow) { // дополнительная секция «направо» рядом с зелёным
+            dark.push(box(0.42, 0.44, 0.26, x + 0.62, h.y - 0.42, z + 0.02).applyMatrix4(m), box(0.4, 0.04, 0.3, x + 0.62, h.y - 0.23, z + 0.28).applyMatrix4(m));
+            arrowAt.push(new THREE.Matrix4().makeTranslation(x + 0.62, h.y - 0.42, z + 0.16).premultiply(m)); this.turning.push(s);
+          }
           // секция перед консолью: два хомута
           if (front) steel.push(...[-0.3, 0.3].map((e) => box(0.07, 0.2, 0.22, x + e, h.y, 0.08).applyMatrix4(m)));
           else if (h.reach) steel.push(box(0.06, 0.22, 0.06, x, h.y + 0.76, 0).applyMatrix4(m), box(0.05, 0.05, 0.14, x, h.y + 0.6, 0.05).applyMatrix4(m)); // подвес к консоли
