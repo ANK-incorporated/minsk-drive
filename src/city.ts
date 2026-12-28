@@ -11,6 +11,7 @@ import { buildRiver, carveRiver, overWater, riverStencil } from './river';
 import { buildVictory, victoryBeds, victoryIsland, victoryPlants, victoryWalls } from './victory';
 import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type Plant } from './street';
 import * as tex from './textures';
+import { buildMetro, inMetro, loadMetro, metroHoles, placeMetro } from './metro';
 import { byRiver, flood, lampPosts, lightPools, rooted } from './nightlight';
 import { chooseTree, loadTrees, plantForest } from './trees';
 import { approachRoad, ownLanes, surveyMarks } from './roadMarks';
@@ -41,10 +42,11 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   for (const r of map.roads) { const fix = LANES[r.id]; if (fix) Object.assign(r, fix); } // ручные поправки полос — до всего, что зависит от ширины
   const roads = new SegGrid<Road>(), walls = new SegGrid<Building>(10);
   for (const r of map.roads) for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1], r.pts[i], r, r.width / 2 + 12);
+  placeMetro((x, z) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1])));
   carveRiver(map); await stage('Дороги и разметка'); buildGround(map, scene, roads);
   await stage('Здания'); buildBuildings(map, scene, walls);
-  await stage('Деревья, знаки, фонари'); await loadTrees(); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
-  const victory = buildVictory(map, scene); nightHooks.push(victory.night, flow.night, buildPark(map, scene, walls));
+  await stage('Деревья, знаки, фонари'); await Promise.all([loadTrees(), loadMetro()]); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
+  const victory = buildVictory(map, scene); nightHooks.push(victory.night, flow.night, buildPark(map, scene, walls), buildMetro(scene, walls));
   for (const r of victoryWalls(map)) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }, 3));
   return { roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
 }
@@ -61,7 +63,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     if (order === -100) mesh.geometry.translate(0, -0.1, 0);
     mesh.renderOrder = order++; mesh.receiveShadow = true; mesh.userData.ground = true; scene.add(mesh); return mat;
   };
-  const base = new Mesher(), S = 3000; base.flat([[-S, -S], [S, -S], [S, S], [-S, S]], [], 0, C('#b3aea4')); layer(base, tex.pbr('paving', 0.3), 1, 1.9); riverStencil(map, scene, scene.children.at(-1)!);
+  const base = new Mesher(), S = 3000; base.flat([[-S, -S], [S, -S], [S, S], [-S, S]], [], 0, C('#b3aea4')); layer(base, tex.pbr('paving', 0.3), 1, 1.9); riverStencil(map, scene, scene.children.at(-1)!, metroHoles());
   const green = new Mesher(), tint = { park: '#a9cf6e', grass: '#b3d877', wood: '#8cb060', pitch: '#74c47a', water: '' };
   for (const k of ['park', 'grass', 'wood', 'pitch'] as const) for (const a of map.areas) if (a.kind === k) green.flat(a.outer, a.holes, 0, C(tint[k]));
   layer(green, tex.pbr('grass', 0.17), 1, 1.5);
@@ -358,7 +360,7 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
 // ---------- Деревья, фонари, знаки ----------
 function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, walls: SegGrid<Building>) {
   const island = victoryIsland(map);
-  const onRoad = (x: number, z: number, pad: number) => roads.near(x, z).some((s) => s.dist < s.o.width / 2 + pad) || onSurface(map, x, z);
+  const onRoad = (x: number, z: number, pad: number) => roads.near(x, z).some((s) => s.dist < s.o.width / 2 + pad) || onSurface(map, x, z) || inMetro(x, z, pad);
   const boxes = map.buildings.map((b) => { const xs = b.outer.map((p) => p[0]), zs = b.outer.map((p) => p[1]); return { b, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; });
   const water = map.areas.filter((a) => a.kind === 'water');
   /** Предмет, попавший на настоящий асфальт, отодвигается вдоль n за бордюр: контур местами шире ленты дороги. */

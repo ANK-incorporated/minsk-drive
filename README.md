@@ -28,6 +28,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `docs/tablichki.jpg` — фото (слева) и модель (справа): таблички на домах 33 (Независимости) и 1 (Киселёва). Фото: Cherryyyxxx (CC BY-SA 4.0) и Homoatrox (CC BY-SA 3.0), Wikimedia Commons.
 - `docs/derevya.jpg` — деревья из Blender: липа, клён, берёза, каштан, ива, ель, саженец на проспекте, берег Свислочи.
 - `docs/noch.jpg` — ночная подсветка: Свислочь, вход в парк, обелиск, проспект у моста.
+- `docs/metro.jpg` — входы в метро днём и ночью.
 
 Картографические данные © участники OpenStreetMap, лицензия ODbL. Указание авторства в игре обязательно.
 
@@ -59,6 +60,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `tools/blender/make-trees.py` — все породы деревьев скриптом (листья, ветви, крона) → `public/models/trees/`; кора — Bark Willow, Poly Haven (Dario Barresi, Dimitrios Savva), CC0;
 - `src/trees.ts` — сборка деревьев из осей ветвей и веточек, четыре степени подробности по расстоянию (`LEVELS`, `RANGE`), выбор породы по месту (`chooseTree`); там же ветер (качание в шейдере) и стволы-препятствия;
 - `src/nightlight.ts` — ночь без настоящих источников света: прожекторы у стен (`flood`), свет фонарей на камне (`lampLit`), на кронах (`lampPosts`, читают деревья) и пятна на земле у реки (`lightPools`);
+- `src/metro.ts`, `tools/blender/make-metro.py` → `public/models/metro.glb` — входы в метро: места из OSM (таблица `SITES`), яма в земле — тем же трафаретом, что и река; знак «М» нарисован по логотипу из Wikimedia Commons (общественное достояние);
 - `src/street.ts` — фонари, скамейки, урны, остановки, саженцы в клумбах вдоль проспекта (в радиусе 175 м от дома 27, `inQuarter`);
 - `src/passportLook.ts` — материалы этих домов: штукатурка с подтёками, гранит, стёкла, мягкие тени;
 - `src/passports/<id здания в OSM>.json` — один файл на здание;

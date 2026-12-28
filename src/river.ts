@@ -57,11 +57,11 @@ export function carveRiver(map: CityMap) {
 }
 
 /** Слои-трафареты: окно реки, полотна мостов внутри него и стирание глубины. base — земля: под рекой она уходит вглубь, чтобы нигде не выступать над окном. */
-export function riverStencil(map: CityMap, scene: THREE.Scene, base: THREE.Object3D) {
+export function riverStencil(map: CityMap, scene: THREE.Scene, base: THREE.Object3D, pits: V2[][] = []) {
   const rings = river(map).map((r) => ({ r, x0: Math.min(...r.map((p) => p[0])), x1: Math.max(...r.map((p) => p[0])), z0: Math.min(...r.map((p) => p[1])), z1: Math.max(...r.map((p) => p[1])) })), spans = riverDecks(map);
   base.userData.sink = (x: number, z: number) => (rings.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && inRing(x, z, q.r)) && !spans.some((d) => Math.abs(local(d, x, z)[1]) < d.half + 0.5 && local(d, x, z)[0] > -1 && local(d, x, z)[0] < d.L + 1) ? 7 : 0);
   const holes = new Mesher(), decks = new Mesher(), white = C('#ffffff');
-  for (const r of river(map)) holes.flat(r, [], 0, white);
+  for (const r of [...river(map), ...pits]) holes.flat(r, [], 0, white); // pits — лестницы в подземные переходы
   for (const { e, half, L } of riverDecks(map)) decks.flat(([[-3, -half], [L + 3, -half], [L + 3, half], [-3, half]] as V2[]).map(([s, o]) => { const p = e.pt(s, 0, o); return [p[0], p[2]]; }), [], 0, white);
   const add = (m: Mesher, order: number, o: THREE.MeshBasicMaterialParameters) => { const mat = new THREE.MeshBasicMaterial({ depthWrite: false, stencilWrite: true, ...o }), mesh = new THREE.Mesh(m.geometry(), mat); mesh.renderOrder = order; mesh.userData.ground = true; scene.add(mesh); return mat; };
   add(holes, -99.9, { colorWrite: false, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp });

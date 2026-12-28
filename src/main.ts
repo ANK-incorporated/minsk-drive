@@ -118,7 +118,7 @@ function collide() {
       const nx = w.d[1], nz = -w.d[0], out = (x - w.q[0]) * nx + (z - w.q[1]) * nz; if (out < -1) continue;
       const k = R - w.dist, l = w.dist || 1, ux = w.dist ? (x - w.q[0]) / l : nx, uz = w.dist ? (z - w.q[1]) / l : nz, s = out < 0 ? -1 : 1;
       car.x += ux * s * k; car.z += uz * s * k;
-      const hit = Math.abs(d[0] * nx + d[1] * nz) * Math.abs(car.v); rules.crash(hit); car.v *= hit > 1 ? -0.15 : 0.97;
+      const hit = Math.abs(d[0] * nx + d[1] * nz) * Math.abs(car.v); rules.crash(hit, w.o.kind === 'metro' ? 'с парапетом перехода' : undefined); car.v *= hit > 1 ? -0.15 : 0.97;
     }
   }
   const [x0, z0, x1, z1] = map.bounds; const cx = Math.max(x0, Math.min(x1, car.x)), cz = Math.max(z0, Math.min(z1, car.z));

@@ -33,7 +33,7 @@ export function victoryIsland(map: CityMap): V2[] {
 /** Газоны и цветники островка. */
 export function victoryBeds(map: CityMap): { pts: V2[]; color: string }[] {
   const bed = (k: number, l: V2[], color: string) => ({ pts: l.map(([x, z]) => world(map, x * k, z)), color }), out = [];
-  for (const k of [-1, 1]) out.push(bed(k, [[16.5, 14], [21.4, 14], [21.4, 50], [20.4, 56], [16.5, 58]], '#a9cf6e'), bed(k, [[15.6, 14], [16.5, 14], [16.5, 58], [15.6, 58]], '#d8332c'), bed(k, [[14.9, 14], [15.6, 14], [15.6, 58], [14.9, 58]], '#f0cf35'));
+  for (const k of [-1, 1]) out.push(bed(k, [[16.5, 14], [21.4, 14], [21.4, 46], [16.5, 46]], '#a9cf6e'), bed(k, [[15.6, 14], [16.5, 14], [16.5, 46], [15.6, 46]], '#d8332c'), bed(k, [[14.9, 14], [15.6, 14], [15.6, 46], [14.9, 46]], '#f0cf35'));
   return out;
 }
 export const victoryPlants = (map: CityMap): Plant[] => ([[-19, 20], [-21.5, 24], [-19, 28], [-21, 32.5], [-19, 37], [20, 22], [21, 40]] as V2[]).map(([x, z], i) => ({ p: world(map, x, z), kind: 'spruce', scale: 0.36 + hash(i + 3) * 0.12 }));
