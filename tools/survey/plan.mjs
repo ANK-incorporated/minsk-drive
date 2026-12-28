@@ -1,6 +1,7 @@
 // Лупа: кусок игры строго сверху рядом со спутниковым снимком того же места, с сеткой в метрах карты.
 // node tools/survey/plan.mjs <имя>:<x0>,<z0>,<x1>,<z1>[:<метров на точку>] …   (нужен сервер игры на порту 5199)
-// Кладёт в references/plan/ три файла на место: <имя>-game.png (игра), <имя>-esri.jpg (снимок), <имя>.jpg (наложение пополам).
+// Кладёт в references/plan/ на каждое место: <имя>-game.png (игра), <имя>-esri.jpg (снимок), <имя>.jpg (наложение пополам),
+// а если место накрыто снимком схемы Яндекса — ещё <имя>-schema.png (схема в метрах карты) и <имя>-game-schema.jpg (схема поверх игры).
 // Сетка через 10 м подписана координатами карты: по ней читается, где именно расхождение. Снимки Esri в git не кладутся.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -36,6 +37,9 @@ b = Image.open(d + n + '-game.png').convert('RGB')
 if os.path.exists(d + n + '-esri.jpg'):
     a = Image.open(d + n + '-esri.jpg').convert('RGB').resize(b.size); grid(Image.blend(a, b, 0.5)).save(d + n + '.jpg', quality=90); grid(a).save(d + n + '-esri.jpg', quality=90)
 grid(b).save(d + n + '-game.png')`, dir, name, ...box.map(String)]);
+  // Третий слой — схема Яндекса из references/yandex-schema (если снимок этого места есть): <имя>-schema.png и наложение на игру <имя>-game-schema.jpg
+  const outlines = await page.evaluate(() => game.map.surfaces.filter((q) => q.id <= -100 && q.id > -500).map((q) => q.outer)), tmp = `${dir}.outlines.json`; fs.writeFileSync(tmp, JSON.stringify(outlines));
+  try { process.stdout.write(execFileSync('python3', [new URL('./schema_layer.py', import.meta.url).pathname, dir, name, ...box.map(String), String(PX), tmp]).toString()); } catch (e) { console.error('схема не наложена:', String(e.message).split('\n')[0]); }
   console.log(`${dir}${name}.jpg`);
 }
 await browser.close();
