@@ -72,12 +72,12 @@ const note = (kind: string, x: number, z: number) => roadside.push({ kind, x, z 
 const barrierWalls: [V2, V2][] = [];
 /** Отрезки всех бордюров (линия со стороны дороги): проверка находит места, где один бордюр пересекает другой. */
 const kerbSegs: [V2, V2, /** 0 — край ленты по общим правилам, 1 — край настоящего контура или модели */ number][] = [];
-export interface City { /** куски бордюра: начало, конец, источник (для проверок и отладочных схем) */ kerbs: [V2, V2, number][]; /** точка на нарисованном асфальте: настоящий контур или лента дороги */ asphalt(x: number, z: number): boolean; /** находки проверки «ничего не стоит на проезжей части» */ audit(extra?: { kind: string; x: number; z: number }[]): { kind: string; x: number; z: number; depth: number }[]; roads: SegGrid<Road>; walls: SegGrid<Building>; /** асфальт вне лент дорог */ onSurface(x: number, z: number): boolean; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
+export interface City { /** куски бордюра: начало, конец, источник (для проверок и отладочных схем) */ kerbs: [V2, V2, number][]; /** контуры асфальта до сглаживания */ rawSurfaces: { id: number; outer: V2[]; holes: V2[][] }[]; /** островок монумента, как его видит город (для отладки) */ island: V2[]; /** точка на нарисованном асфальте: настоящий контур или лента дороги */ asphalt(x: number, z: number): boolean; /** находки проверки «ничего не стоит на проезжей части» */ audit(extra?: { kind: string; x: number; z: number }[]): { kind: string; x: number; z: number; depth: number }[]; roads: SegGrid<Road>; walls: SegGrid<Building>; /** асфальт вне лент дорог */ onSurface(x: number, z: number): boolean; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
 const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
 export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: string) => Promise<void> = async () => {}): Promise<City> {
-  map.surfaces = map.surfaces.filter((s) => !(s.id in SURFACE_SKIP)); // только контуры, сверенные со снимком
+  map.surfaces = map.surfaces.filter((s) => !(s.id in SURFACE_SKIP) && !JUNCTIONS.some((j) => j.instead?.includes(s.id))); // только контуры, сверенные со снимком; место, переведённое в сеть дорог, берётся из неё
   // Ручные правки контура из OSM по снимку — до всего, что читает map.surfaces (в том числе островок монумента)
   for (const f of RING_FIXES) {
     const s = map.surfaces.find((q) => q.id === f.id); if (!s) continue;
@@ -117,6 +117,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   const turn = (r: V2[]) => r.reduce((t, a, k) => { const b = r[(k + 1) % r.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0);
   for (const s of map.surfaces) { if (turn(s.outer) < 0) s.outer.reverse(); s.holes = s.holes.map((h) => (turn(h) < 0 ? h.slice().reverse() : h)); }
   // вырезы перекрёстков сети (площадки трамвая) не сглаживаются: по тем же точкам площадку строит src/tram.ts, а сглаживание на стыке длинной прямой с носом давало выброс
+  const rawSurfaces = map.surfaces.map((q) => ({ id: q.id, outer: q.outer.map((v) => [v[0], v[1]] as V2), holes: q.holes.map((h) => h.map((v) => [v[0], v[1]] as V2)) })); // контуры до сглаживания — для отладочных инструментов (tools/survey/surfaces.mjs)
   for (const s of map.surfaces) { s.outer = smoothRing(s.outer); if (s.id > -500) s.holes = s.holes.map(smoothRing); } // плавные дуги вместо ломаных: край асфальта и бордюр на поворотах не гранёные // плавные дуги вместо ломаных: край асфальта и бордюр на поворотах не гранёные
   settleSignals(map.signals, map.roads); settleSites(map.signals);
   for (const r of map.roads) { const fix = LANES[r.id]; if (fix) Object.assign(r, fix); } // ручные поправки полос — до всего, что зависит от ширины
@@ -166,7 +167,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   const audit: City['audit'] = (extra = []) => [...roadside, ...extra, ...walls.items.filter((w) => w.o.kind === 'tree' || w.o.kind === 'metro').map((w) => ({ kind: w.o.kind, x: (w.a[0] + w.b[0]) / 2, z: (w.a[1] + w.b[1]) / 2 }))]
     .map((o) => ({ ...o, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, depth: Math.round(depthOn(o.x, o.z) * 10) / 10 })).filter((o) => o.depth > (o.kind === 'kerb' ? 0.8 : 0.3)).concat(markOff, kerbCrossings(), nodeFindings());
   const asphalt = (x: number, z: number) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.o.cls >= 1 && s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1]));
-  return { asphalt, audit, kerbs: kerbSegs, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => { setNightlight(k); nightHooks.forEach((f) => f(k)); }, tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
+  return { asphalt, audit, rawSurfaces, island: victoryIsland(map), kerbs: kerbSegs, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => { setNightlight(k); nightHooks.forEach((f) => f(k)); }, tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
 }
 
 // ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
