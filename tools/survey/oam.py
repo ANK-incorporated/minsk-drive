@@ -10,7 +10,14 @@ from PIL import Image
 UA = {'User-Agent': 'reference-viewer/0.1'}
 TMS = 'https://tiles.openaerialmap.org/5b919659c4be300007b23c62/0/5b919659c4be300007b23c63/{z}/{x}/{y}'
 get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30).read()
-lonlat = lambda x, z: (27.5685 + x / 65577, 53.906 - z / 111250)
+# Снимок сдвинут относительно Esri: у перекрёстка с Козлова и Машерова его содержимое лежит на 8,0 м западнее и 3,25 м южнее.
+# Найдено 28.12.2026 по пяти краям асфальта, измеренным на Esri (оба края проспекта, оба края Козлова, северный край Машерова):
+# при этом сдвиге сразу за каждым краем на снимке светлый тротуар, а перед ним тёмный асфальт. Две прежние попытки ошиблись:
+# подбор по линиям разметки — на две полосы (полосы повторяются через 3 м), совмещение снимков целиком — из-за наклона высоких домов.
+# Поправка учтена: координаты get — обычные метры карты. В других местах сдвиг может отличаться: OAM_SHIFT="dx,dz"; проверять тем же способом.
+import os
+SHIFT = tuple(map(float, os.environ.get('OAM_SHIFT', '-8.0,3.25').split(',')))
+lonlat = lambda x, z: (27.5685 + (x + SHIFT[0]) / 65577, 53.906 - (z + SHIFT[1]) / 111250)
 def tile(lon, lat, zoom):
     n = 2 ** zoom; return (lon + 180) / 360 * n, (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
 if sys.argv[1] == 'list':
@@ -26,4 +33,5 @@ else:
             except Exception: pass
     W, H = round((x1 - x0) / px), round((z1 - z0) / px); u0, v0, u1, v1 = (c0 - int(c0)) * 256, (r0 - int(r0)) * 256, (c1 - int(c0)) * 256, (r1 - int(r0)) * 256
     mosaic.transform((W, H), Image.AFFINE, ((u1 - u0) / W, 0, u0, 0, (v1 - v0) / H, v0), Image.BICUBIC).save(out, quality=92)
-    (w, n), (e, s) = lonlat(x0, z0), lonlat(x1, z1); print(f'{out} {W}x{H}, плиток {ok}'); print(w, s, e, n)
+    geo = lambda x, z: (27.5685 + x / 65577, 53.906 - z / 111250)  # границы для инструментов замера — уже в исправленных метрах карты
+    (w, n), (e, s) = geo(x0, z0), geo(x1, z1); print(f'{out} {W}x{H}, плиток {ok}'); print(w, s, e, n)
