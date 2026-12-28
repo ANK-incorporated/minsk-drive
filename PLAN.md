@@ -35,7 +35,7 @@
 | `prospekt-cirk-pobedy` — проспект от цирка через мост до площади | `prospekt-cirk` (55.7, 26.4) | `prospekt-pobedy` (342.5, −220.0) | 378 м |
 | `prospekt-pobedy-sv` — проспект от площади на северо-восток до стоп-линии у перехода | `pobedy-prospekt-sv` (478.0, −351.7) | `prospekt-sv-perehod` (592.4, −489.4) | 179 м |
 | `prospekt-kozlova-sv` — проспект за перекрёстком с Козлова и Машерова до края карты | `prospekt-kozlova` (625.7, −535.9) | `prospekt-sv-kray` (669.5, −609.9) | 86 м |
-| `zaharova` — улица Захарова от площади | `zaharova-pobedy` (481.9, −238.0) | `zaharova-184` (597.7, −95.0) | 184 м |
+| `zaharova` — улица Захарова от площади до восточного края карты (сквозь перекрёстки с Румянцева и Войсковым) | `zaharova-pobedy` (481.9, −238.0) | `zaharova-kray` (712.8, 49.7), за краем карты | 369 м |
 | `kiseleva` — улица Киселёва от площади | `kiseleva-pobedy` (387.8, −353.5) | `kiseleva-220` (247.4, −522.8) | 220 м |
 | `kommunisticheskaya` — Коммунистическая у Киселёва | `kiseleva-kommunisticheskaya` (380.1, −358.2) | `kommunisticheskaya-60` (334.6, −319.1) | 60 м |
 | `proezd-doma-38` — проезд у дома 38 у Захарова | `zaharova-proezd-38` (478.4, −240.8) | `proezd-38-66` (427.9, −198.3) | 66 м |
