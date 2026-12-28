@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { Mesher } from './geom';
-import type { CityMap, V2 } from './types';
+import type { V2 } from './types';
 
 /**
  * Единая модель дороги: опорная линия (осевая) и полосы от неё в обе стороны, каждая со своей шириной и назначением.
@@ -8,13 +8,18 @@ import type { CityMap, V2 } from './types';
  * Участки, которые сюда перенесены, в правилах-генераторах src/city.ts больше не размечаются.
  * Ширины измерены по спутниковому снимку скриптом tools/survey/lane-widths.py (разброс 2–9 см).
  */
+type Zone = [from: number, to: number, kind: 'approach' | 'solid' | 'none'];
 export interface Lane { /** ширина, м */ w: number; kind: 'drive' | 'bus' }
 export interface Section {
   name: string; source: string;
   /** Осевая линия по ходу «правой» стороны; полосы перечислены от осевой к бордюру. */
   ref: V2[]; right: Lane[]; left: Lane[];
-  /** Сколько метров перед концом участка идёт «линия приближения» для правой стороны (дальше — перекрёсток). */
-  endApproach?: number;
+  /**
+   * Зоны вдоль участка, путь s в метрах от начала ref: [от, до, вид] для линий между полосами справа и слева от осевой.
+   * 'approach' — линия приближения (штрих 6 м через 2), 'solid' — сплошная перед стоп-линией, 'none' — линий нет; вне зон — обычная (2 через 6).
+   * gaps — где нет вообще никаких линий, включая осевую (переход между стоп-линиями).
+   */
+  right_zones: Zone[]; left_zones: Zone[]; gaps: Zone[];
 }
 const drive = (w: number): Lane => ({ w, kind: 'drive' }), bus = (w: number): Lane => ({ w, kind: 'bus' });
 
@@ -24,11 +29,14 @@ export const SECTIONS: Section[] = [{
   // На мосту осевая и линии измерены отдельно (48 м): полосы те же, до бордюров 12,0 м слева и 12,4 м справа
   ref: [[144, -48.9], [159.79, -62.55], [196.06, -94], [200.5, -97.97], [211.06, -107.16], [221.64, -116.33], [232.24, -125.49], [242.84, -134.63], [253.41, -143.81], [264.04, -152.92], [274.7, -162], [285.31, -171.13], [295.89, -180.3], [306.51, -189.42], [317.15, -198.52], [327.83, -207.58], [342.5, -220.03]],
   right: [drive(3.4), drive(2.72), drive(2.71), bus(3.02)], left: [drive(3.26), drive(2.76), drive(2.72), bus(3.02)],
-  endApproach: 40,
+  // Снято сессией разметки с развёрнутого в прямую ленту снимка, точность около 0,5 м: стоп-линии на s = 162 (к площади) и s = 179 (от площади)
+  gaps: [[162, 179, 'none']],
+  right_zones: [[93, 142, 'approach'], [142, 162, 'solid'], [162, 179, 'none'], [211, 999, 'approach']],
+  left_zones: [[162, 179, 'none'], [179, 198, 'solid'], [198, 254, 'approach'], [254, 999, 'solid']], // у самой площади сплошные до (334.7, −220.7)
 }];
 
 // Прерывистая линия: обычная — штрих 2 м через 6; линия приближения перед переходом и перекрёстком — штрих 6 м через 2 (измерено там же)
-const NORMAL = [2, 8], APPROACH = [6, 8], BEFORE_CROSSING = 75;
+const NORMAL = [2, 8], APPROACH = [6, 8];
 
 interface Hit { section: Section; /** путь вдоль осевой, м */ s: number; /** смещение вправо от осевой, м */ o: number; d: V2; len: number }
 function project(sec: Section, x: number, z: number): Hit | null {
@@ -74,29 +82,22 @@ export function spawnLane(x: number, z: number): V2 | null {
 }
 
 /** Рисует разметку участков модели: двойную осевую, прерывистые между полосами, сплошную у автобусной. skip — здесь линий нет (переход). */
-export function drawSections(map: CityMap, mark: Mesher, white: THREE.Color, skip: (x: number, z: number) => boolean) {
+export function drawSections(mark: Mesher, white: THREE.Color) {
   for (const sec of SECTIONS) {
-    const wr = sum(sec.right), wl = sum(sec.left), total = project(sec, ...sec.ref[sec.ref.length - 1])!.len;
-    const on = (p: V2) => { const h = project(sec, p[0], p[1]); return h && h.o < wr + 3 && h.o > -wl - 3 ? h : null; };
-    // Переходы на участке и стоп-линии перед ними: между стоп-линиями разметки полос нет
-    const stops = map.signals.map((s) => on(s.p)).filter((h): h is Hit => !!h).map((h) => h.s);
-    const gaps = map.crossings.map((c) => on(c.p)).filter((h): h is Hit => !!h).map((h) => { const near = stops.filter((s) => Math.abs(s - h.s) < 25); return [Math.min(h.s - 4, ...near), Math.max(h.s + 4, ...near)] as const; });
     const lines: { o: number; kind: 'solid' | 'dash'; dir: 1 | -1 }[] = [{ o: -0.19, kind: 'solid', dir: 1 }, { o: 0.19, kind: 'solid', dir: 1 }];
     for (const [lanes, dir] of [[sec.right, 1], [sec.left, -1]] as const) for (let k = 1; k < lanes.length; k++) lines.push({ o: sum(lanes, k) * dir, kind: lanes[k].kind === 'bus' || lanes[k - 1].kind === 'bus' ? 'solid' : 'dash', dir });
     const STEP = 0.5; let s0 = 0;
     for (let i = 1; i < sec.ref.length; i++) {
       const a = sec.ref[i - 1], b = sec.ref[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
       for (let t = STEP / 2; t < l; t += STEP) {
-        const s = s0 + t; if (gaps.some(([g0, g1]) => s > g0 && s < g1)) continue;
+        const s = s0 + t;
         for (const line of lines) {
-          if (line.kind === 'dash') {
-            // До ближайшего перехода (или конца участка) по ходу своей стороны
-            const ahead = Math.min(...gaps.map(([g0, g1]) => (line.dir > 0 ? g0 - s : s - g1)).filter((v) => v >= 0), Infinity);
-            const approach = ahead < BEFORE_CROSSING || (line.dir > 0 && total - s < (sec.endApproach ?? 0));
-            const [stroke, period] = approach ? APPROACH : NORMAL; if (((s % period) + period) % period >= stroke) continue;
-          }
+          // Вид линии на этом метре задан зонами участка: без линий (переход между стоп-линиями), сплошная, линия приближения, обычная
+          const zone = (line.o > 0.3 ? sec.right_zones : line.o < -0.3 ? sec.left_zones : sec.gaps).find(([from, to]) => s >= from && s < to)?.[2] ?? (Math.abs(line.o) < 0.3 ? undefined : 'normal');
+          if (zone === 'none') continue;
+          if (line.kind === 'dash' && zone !== 'solid') { const [stroke, period] = zone === 'approach' ? APPROACH : NORMAL; if (((s % period) + period) % period >= stroke) continue; }
           const x = a[0] + d[0] * t - d[1] * line.o, z = a[1] + d[1] * t + d[0] * line.o;
-          if (!skip(x, z)) mark.quad(x, z, d, STEP + 0.02, 0.15, 0, white);
+          mark.quad(x, z, d, STEP + 0.02, 0.15, 0, white);
         }
       }
       s0 += l;

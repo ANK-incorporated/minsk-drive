@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { Sky } from 'three/addons/objects/Sky.js';
 import { weather } from './asphalt';
 import { spawnLane } from './roadModel';
+import { squareAt, squareBox } from './squares';
 import { mirrors } from './mirrors';
 import { Car } from './car';
 import { DETAIL, buildCity, type City } from './city';
@@ -202,10 +203,17 @@ function nextDetail() {
 $('#detail').textContent = `Окружение: ${DETAILS[DETAIL]} (O)`; $('#detail').onclick = nextDetail;
 $('#quality').onclick = () => { setQuality(next(QUALITY, quality)); $('#quality').blur(); };
 
+/** Камера «план»: прямоугольник карты [x0, z0, x1, z1] строго сверху, север вверху. null — обычная камера. */
+let plan: THREE.OrthographicCamera | null = null;
+function setPlan(box: [number, number, number, number] | null) {
+  if (!box) { plan = null; return; }
+  const [x0, z0, x1, z1] = box, w = x1 - x0, h = z1 - z0;
+  plan = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 1, 2000); plan.position.set((x0 + x1) / 2, 900, (z0 + z1) / 2); plan.up.set(0, 0, -1); plan.lookAt((x0 + x1) / 2, 0, (z0 + z1) / 2);
+}
 function hud() {
   const { road } = rules.info; $('#kmh').textContent = String(Math.round(Math.abs(car.v) * 3.6));
   $('#limit').textContent = String(road?.limit ?? '—');
-  const name = !road ? 'Вне дороги' : road.name || (road.cls ? 'Съезд' : 'Дворовый проезд'), note = road ? (road.round ? 'Круговое движение' : road.oneway ? 'Движение в одну сторону' : 'Двустороннее движение') : 'Нажмите R, чтобы вернуться';
+  const name = !road ? 'Вне дороги' : road.name || (road.cls ? 'Съезд' : 'Дворовый проезд'), note = (road ? (road.round ? 'Круговое движение' : road.oneway ? 'Движение в одну сторону' : 'Двустороннее движение') : 'Нажмите R, чтобы вернуться') + ` · квадрат ${squareAt(map.bounds, car.x, car.z).name}`;
   const el = $('#street'); if (el.dataset.k !== name + note) { el.dataset.k = name + note; el.textContent = name; const s = document.createElement('small'); s.textContent = note; el.append(s); }
 }
 function step(dt: number) {
@@ -239,8 +247,11 @@ async function start() {
     else { while (acc >= H) { step(H); acc -= H; } moveCamera(dt); hud(); drawMini(); }
     if (!overview && view === 1 && car.cabin) mirrors.render(renderer, scene, car.mesh); // зеркала нужны только в виде из салона
     reflect(dt); city.tick(now / 1000);
+    if (plan) { // вид строго сверху без перспективы — для сверки со снимком (tools/survey/atlas.mjs)
+      const fog = scene.fog; scene.fog = null; sky.visible = false; car.mesh.visible = false; renderer.render(scene, plan); scene.fog = fog; sky.visible = true; return;
+    }
     if (time === 'night' && quality !== 'low') composer.render(); else renderer.render(scene, camera);
   });
-  if (import.meta.env.DEV) Object.assign(window, { game: { audit: () => city.audit(signals.poles.map((p) => ({ kind: 'signal', x: p[0], z: p[1] }))), camera, orbit, scene, groundAt, car, map, signals, rules, step, keys, renderer, respawn } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { setPlan, squareBox: (name: string) => squareBox(map.bounds, name), audit: () => city.audit(signals.poles.map((p) => ({ kind: 'signal', x: p[0], z: p[1] }))), camera, orbit, scene, groundAt, car, map, signals, rules, step, keys, renderer, respawn } });
 }
 start().catch((e) => { console.error(e); $('#load').textContent = 'Не удалось загрузить карту. Обновите страницу.'; });
