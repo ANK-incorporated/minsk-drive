@@ -12,6 +12,8 @@ import type { V2 } from './types';
 type Zone = [from: number, to: number, kind: 'approach' | 'solid' | 'none', /** только для линий между общими полосами или только для линии автобусной */ only?: 'lanes' | 'bus'];
 export interface Lane { /** ширина, м */ w: number; kind: 'drive' | 'bus' }
 export interface Section {
+  /** Короткое имя участка для привязки предметов: placeAt(id, …). */
+  id: string;
   name: string; source: string;
   /** Осевая линия по ходу «правой» стороны; полосы перечислены от осевой к бордюру. */
   ref: V2[]; right: Lane[]; left: Lane[];
@@ -51,6 +53,7 @@ export const NODES: RoadNode[] = [
 const drive = (w: number): Lane => ({ w, kind: 'drive' }), bus = (w: number): Lane => ({ w, kind: 'bus' });
 
 export const SECTIONS: Section[] = [{
+  id: 'prospekt-cirk-pobedy',
   name: 'проспект Независимости: от цирка через мост до площади Победы',
   source: 'Esri World Imagery, съёмка 07.06.2025 (references/esri-most-ploshchad.jpg): осевая снята через 14 м, ширины полос — на двух отрезках по 60 м',
   // Западнее моста осевая измерена в трёх окнах по 30–40 м (references/esri-prospekt-u-cirka.jpg), на мосту — отдельно (48 м): полосы те же
@@ -173,6 +176,25 @@ export function nodeFindings() {
     if (gap > 0.05) out.push({ kind: 'node', x: p[0], z: p[1], depth: Math.round(gap * 100) / 100 });
   }
   return out;
+}
+/**
+ * Место у дороги по привязке к участку: s — метр пути вдоль осевой, side — сторона, offset — метров от грани бордюра
+ * наружу (отрицательный — на проезжую часть). Так ставятся знаки, столбы, фонари и тротуар: при уточнении осевой или края
+ * они сдвигаются вместе с дорогой. Возвращает точку, направление дороги и направление «от дороги».
+ */
+export function placeAt(id: string, s: number, side: 'left' | 'right', offset = 0): { p: V2; along: V2; out: V2 } {
+  const sec = SECTIONS.find((k) => k.id === id); if (!sec) throw new Error(`Нет участка ${id}`);
+  const { p, n } = pointAt(sec, s), [l, r] = kerbAt(sec, s), k = side === 'right' ? r + offset : -(l + offset), out: V2 = side === 'right' ? n : [-n[0], -n[1]];
+  return { p: [p[0] + n[0] * k, p[1] + n[1] * k], along: [n[1], -n[0]], out };
+}
+/** Обратная привязка: какому участку, метру пути, стороне и отступу от бордюра соответствует точка. null — точка не у участка сети. */
+export function locate(x: number, z: number): { id: string; s: number; side: 'left' | 'right'; offset: number } | null {
+  for (const sec of SECTIONS) {
+    const h = project(sec, x, z); if (!h || h.s < h.from || h.s > h.to || Math.abs(h.o) > 40) continue;
+    const [l, r] = kerbAt(sec, h.s);
+    return { id: sec.id, s: h.s, side: h.o >= 0 ? 'right' : 'left', offset: h.o >= 0 ? h.o - r : -h.o - l };
+  }
+  return null;
 }
 /** В этой точке края дороги стоит отбойник, а не бордюр. */
 export function barrierAt(x: number, z: number) {
