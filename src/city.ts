@@ -341,6 +341,8 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   // Там, где у бордюра лежит красно-белая лента, краевой линии нет: она оказывалась под лентой и торчала из-под её конца
   const ribbonPts = island.length ? RIBBONS.flatMap((l) => smooth(l)) : [], atRibbon = (x: number, z: number) => ribbonPts.some((p, i) => { const q = ribbonPts[i + 1]; if (!q || Math.hypot(q[0] - p[0], q[1] - p[1]) > 8) return Math.hypot(p[0] - x, p[1] - z) < 1.3; const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z) < 1.3; });
   const lowKerb = (x: number, z: number) => lowEdge(x, z) || onCrossing(x, z) || map.kerbPoints.some((k) => k.kerb !== 'raised' && Math.hypot(k.p[0] - x, k.p[1] - z) < 3);
+  // У перекрёстка сети открытые края заданы явно (open): правило «торца» там не нужно и на скруглении угла съедало бордюр
+  const ownOpen = new Set(JUNCTIONS.filter((j) => j.open.length).map(junctionSurfaceId));
   for (const s of map.surfaces) for (const ring of [s.outer, ...s.holes]) {
     const side = ring === s.outer ? 0.28 : -0.28; // наружу от асфальта: у выреза это внутрь островка
     ring.forEach((_, i) => {
@@ -356,7 +358,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       const edge = (t: number) => {
         const mx = ring[i][0] + (ring[j][0] - ring[i][0]) * t + nx, mz = ring[i][1] + (ring[j][1] - ring[i][1]) * t + nz, ex = mx + nx * 5, ez = mz + nz * 5; // ex — точка в полутора метрах снаружи
         if (openEdge(mx, mz)) return false; // открытый край перекрёстка сети: дорога продолжается
-        if (ring === s.outer && roads.near(mx, mz).some((e) => e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) return false; // у выреза (островка) торцов нет: его край поперёк дороги — тоже бордюр
+        if (ring === s.outer && !ownOpen.has(s.id) && roads.near(mx, mz).some((e) => e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) return false; // у выреза (островка) торцов нет: его край поперёк дороги — тоже бордюр
         if (onSurface(map, mx - nx * 0.9, mz - nz * 0.9)) return false; // сам отрезок лежит на асфальте другого контура: это шов, а не край
         return !(roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || onSurface(map, ex, ez) || onSurface(map, mx + (ex - mx) * 0.15, mz + (ez - mz) * 0.15) || inIsland(ex, ez));
       };

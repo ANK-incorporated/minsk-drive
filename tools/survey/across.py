@@ -3,7 +3,7 @@
 # s отсчитывается от первой точки ломаной (минус — назад по первой прямой, за концом — вперёд по последней).
 # Для каждого окна печатает: сдвиг самой яркой линии у оси, затем с каждой стороны профиль «смещение от этой линии: красный/синий»
 # через 0,3 м от 4 м наружу. Асфальт — ровный серый (красный ≈ синий); бордюр — узкий светлый пик; газон и грунт — красный заметно больше синего.
-import sys, math, statistics as st
+import sys, os, math, statistics as st
 from PIL import Image
 img, lon0, lat0, lon1, lat1, s0, s1, step, half = sys.argv[1], *map(float, sys.argv[2:10]); c = list(map(float, sys.argv[10:])); P = list(zip(c[::2], c[1::2]))
 im = Image.open(img).convert('RGB'); W, H = im.size; px = im.load()
@@ -27,5 +27,5 @@ while s < s1:
             if q: vals.append(q)
         if vals: prof[k] = (st.median(v[0] for v in vals), st.median(v[2] for v in vals))
     near = [k for k in prof if abs(k) <= 45]; c0 = max(near, key=lambda k: prof[k][0]) if near else 0
-    side = lambda e: ' '.join(f"{abs(d) / 10:.1f}:{prof[c0 + e * d][0]:.0f}/{prof[c0 + e * d][1]:.0f}" for d in range(39, int(half * 10), 3) if c0 + e * d in prof)
+    side = lambda e: ' '.join(f"{abs(d) / 10:.1f}:{prof[c0 + e * d][0]:.0f}/{prof[c0 + e * d][1]:.0f}" for d in range(int(os.environ.get("FROM", 39)), int(half * 10), 3) if c0 + e * d in prof)
     print(f"s {s:.0f}…{s + step:.0f}  яркая линия у оси {c0 / 10:+.1f}\n   слева  {side(-1)}\n   справа {side(1)}"); s += step
