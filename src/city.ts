@@ -45,7 +45,8 @@ export const onSurface = (map: CityMap, x: number, z: number) => map.surfaces.so
 export const DETAIL = (() => {
   const q = new URLSearchParams(location.search); if (q.has('roads')) return 1;
   let v = Number(q.get('detail')); if (!(v >= 1 && v <= 4)) { try { v = Number(localStorage.getItem('detail')); } catch { v = 0; } }
-  return v >= 1 && v <= 4 ? Math.round(v) : 4;
+  // Без сохранённого выбора: на компьютере всё, на телефоне — дорога и дома-коробки, чтобы грузилось быстрее
+  return v >= 1 && v <= 4 ? Math.round(v) : matchMedia('(pointer: coarse)').matches ? 2 : 4;
 })();
 /**
  * Плитка тротуаров вдоль дорог. Выключена, пока дорога не сверена со снимком: тротуар строится от линии края (бордюра) и возвращается

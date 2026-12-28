@@ -17,6 +17,11 @@ import { drape, groundAt, loadTerrain } from './terrain';
 import type { CityMap, V2 } from './types';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+/** Устройство с пальцем вместо мыши (телефон, планшет): другой экран и кнопки управления. Проверить на компьютере: адрес с ?touch. */
+const TOUCH = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
+document.body.classList.toggle('touch', TOUCH);
+/** Подсказка клавиши в названии кнопки: на телефоне клавиш нет. */
+const hint = (key: string) => (TOUCH ? '' : ` (${key})`);
 const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
 renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.6;
 document.body.prepend(renderer.domElement);
@@ -35,7 +40,7 @@ function reflect(dt: number) {
   cubeCamera.position.copy(car.mesh.position); cubeCamera.position.y += 1.2; cubeCamera.update(renderer, scene);
   car.mesh.visible = shown; car.setEnv(cubeTarget.texture, TIMES[time].env);
 }
-function setWet(on: boolean) { weather.wet.value = on ? 1 : 0; $('#weather').textContent = `Погода: ${on ? 'после дождя' : 'сухо'} (P)`; }
+function setWet(on: boolean) { weather.wet.value = on ? 1 : 0; $('#weather').textContent = `Погода: ${on ? 'после дождя' : 'сухо'}${hint('P')}`; }
 const resize = () => { renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
@@ -65,9 +70,10 @@ function setTime(name: Time) {
   hemi.intensity = t.hemi; hemi.color.set(t.sky); hemi.groundColor.set(name === 'night' ? 0x12161c : 0x8a8470);
   (scene.fog as THREE.Fog).color.set(t.fog); renderer.toneMappingExposure = t.exposure;
   city?.setNight(t.night); car.headlights(t.night); cubeAt.setScalar(1e9);
-  $('#time').textContent = `Время: ${t.label} (T)`;
+  $('#time').textContent = `Время: ${t.label}${hint('T')}`;
 }
-const QUALITY = { low: { label: 'низкая', ratio: 1, shadow: 0 }, medium: { label: 'средняя', ratio: 1.5, shadow: 2048 }, high: { label: 'высокая', ratio: 2, shadow: 4096 } };
+// На телефоне точек на дюйм втрое больше: при ratio 1 картинка мутная, поэтому низкое качество там — 1,5 без теней
+const QUALITY = { low: { label: 'низкая', ratio: TOUCH ? 1.5 : 1, shadow: 0 }, medium: { label: 'средняя', ratio: 1.5, shadow: 2048 }, high: { label: 'высокая', ratio: 2, shadow: 4096 } };
 type Quality = keyof typeof QUALITY;
 let quality: Quality = 'medium';
 function setQuality(name: Quality) {
@@ -75,7 +81,7 @@ function setQuality(name: Quality) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.ratio)); resize();
   sun.castShadow = q.shadow > 0;
   if (q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  $('#quality').textContent = `Графика: ${q.label} (G)`;
+  $('#quality').textContent = `Графика: ${q.label}${hint('G')}`;
   try { localStorage.setItem('quality', name); } catch { /* хранилище недоступно — настройка не запомнится */ }
 }
 const next = <T extends string>(all: Record<T, unknown>, now: T) => { const k = Object.keys(all) as T[]; return k[(k.indexOf(now) + 1) % k.length]; };
@@ -83,6 +89,14 @@ const next = <T extends string>(all: Record<T, unknown>, now: T) => { const k = 
 const keys = new Set<string>();
 addEventListener('keydown', (e) => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') setOverview(!overview); if (e.code === 'KeyT') setTime(next(TIMES, time)); if (e.code === 'KeyO') nextDetail(); if (e.code === 'KeyP') setWet(!weather.wet.value); if (e.code === 'KeyG') setQuality(next(QUALITY, quality)); if (e.code === 'KeyC') view = (view + 1) % 3; if (e.code === 'KeyR' && !overview) respawn(); } keys.add(e.code); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+// Кнопки на экране работают как клавиши: удержание — руль и педали, касание — камера и возврат на дорогу
+for (const b of document.querySelectorAll<HTMLButtonElement>('#pad button')) {
+  const key = b.dataset.key, tap = b.dataset.tap;
+  const press = (on: boolean) => { b.classList.toggle('on', on); if (key) dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: key })); };
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); if (tap) dispatchEvent(new KeyboardEvent('keydown', { code: tap })); press(true); });
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(end, () => press(false));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 const down = (...k: string[]) => (k.some((x) => keys.has(x)) ? 1 : 0);
 
 let overview = true, view = 0, map: CityMap, city: City, rules: Rules, signals: Signals, mini: HTMLCanvasElement;
@@ -173,7 +187,7 @@ function fly(name: string, instant = false) {
 }
 function setOverview(on: boolean) {
   overview = on; orbit.enabled = on; keys.clear(); document.body.classList.toggle('overview', on); car.mesh.visible = true;
-  $('#mode').textContent = on ? 'Сесть за руль (F)' : 'Обзор города (F)'; (document.activeElement as HTMLElement | null)?.blur();
+  $('#mode').textContent = (on ? 'Сесть за руль' : 'Обзор города') + hint('F'); (document.activeElement as HTMLElement | null)?.blur();
   const fog = scene.fog as THREE.Fog; fog.near = on ? 900 : 250; fog.far = on ? 3000 : 1500;
   const r = on ? 420 : 110; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: on ? 1400 : 420 }); sun.shadow.camera.updateProjectionMatrix();
   if (on) { const y = groundAt(car.x, car.z); orbit.target.set(car.x, y, car.z); camera.position.set(car.x - 60, y + 90, car.z + 130); } else snapCamera();
@@ -200,7 +214,7 @@ function nextDetail() {
   if (!overview) { q.set('drive', ''); q.set('x', car.x.toFixed(1)); q.set('z', car.z.toFixed(1)); q.set('h', car.heading.toFixed(2)); q.set('view', String(view)); }
   location.search = q.toString().replace(/=(&|$)/g, '$1');
 }
-$('#detail').textContent = `Окружение: ${DETAILS[DETAIL]} (O)`; $('#detail').onclick = nextDetail;
+$('#detail').textContent = `Окружение: ${DETAILS[DETAIL]}${hint('O')}`; $('#detail').onclick = nextDetail;
 $('#quality').onclick = () => { setQuality(next(QUALITY, quality)); $('#quality').blur(); };
 
 /** Камера «план»: прямоугольник карты [x0, z0, x1, z1] строго сверху, север вверху. null — обычная камера. */
@@ -235,7 +249,7 @@ async function start() {
   const q = new URLSearchParams(location.search); car.x = Number(q.get('x') ?? map.victory[0] - 190); car.z = Number(q.get('z') ?? map.victory[1] + 150); car.heading = Number(q.get('h') ?? 2.2); view = Number(q.get('view') ?? 0); respawn();
   let saved: string | null = null; try { saved = localStorage.getItem('quality'); } catch { /* без сохранённой настройки */ }
   const pick = <T extends string>(all: Record<T, unknown>, v: string | null, def: T) => (v && v in all ? (v as T) : def);
-  setQuality(pick(QUALITY, q.get('q') ?? saved, 'medium')); setTime(pick(TIMES, q.get('time'), 'day')); setWet(q.has('wet'));
+  setQuality(pick(QUALITY, q.get('q') ?? saved, TOUCH ? 'low' : 'medium')); setTime(pick(TIMES, q.get('time'), 'day')); setWet(q.has('wet'));
   setOverview(!q.has('drive')); if (overview) fly(q.get('place') ?? 'Весь район', true);
   // Материалы готовятся заранее, чтобы первый кадр не подвисал; если это затянется, не ждём дольше 20 секунд
   await stage('Материалы и свет'); await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise((done) => setTimeout(done, 20000))]);

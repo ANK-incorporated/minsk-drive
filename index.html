@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Минск: вождение по ПДД</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#b9cfdf;font-family:system-ui,sans-serif;color:#fff}
@@ -21,15 +21,44 @@ canvas{display:block}.p{position:fixed;background:#10161ecc;border-radius:12px;p
 #bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:8px;width:max-content}#mode{background:#1769c2!important}
 #places{position:fixed;top:72px;left:50%;transform:translateX(-50%);display:none;gap:8px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:94vw}
 .overview #places{display:flex}.overview :is(#street,#score,#speed,#map,#toast,#help .d),body:not(.overview) #help .o{display:none}
+/* ---------- Телефон и планшет: класс touch ставится на устройствах с пальцем вместо мыши ---------- */
+#pad{display:none}.finger,.touch .mouse{display:none}.touch .finger{display:inline}
+.touch,.touch canvas{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.touch #bar{left:0;right:0;top:calc(6px + env(safe-area-inset-top));transform:none;width:auto;padding:0 8px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+.touch #bar::-webkit-scrollbar,.touch #places::-webkit-scrollbar{display:none}
+.touch #bar button,.touch #places button{font-size:13px;padding:9px 12px;white-space:nowrap;flex:none;touch-action:manipulation}
+.touch #places{left:0;right:0;top:calc(50px + env(safe-area-inset-top));transform:none;width:auto;max-width:none;padding:0 8px;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+.touch .p{padding:7px 10px;border-radius:10px}
+.touch #street{top:calc(50px + env(safe-area-inset-top));left:8px;font-size:14px;max-width:60vw}.touch #street small{font-size:11px}
+.touch #score{top:calc(50px + env(safe-area-inset-top));right:8px;font-size:12px}.touch #score b{font-size:15px}
+.touch #map{left:8px;top:calc(128px + env(safe-area-inset-top));bottom:auto}.touch #map canvas{width:104px;height:104px;border-radius:10px}
+.touch #speed{right:8px;top:calc(92px + env(safe-area-inset-top));bottom:auto;gap:8px}.touch #kmh{font-size:26px;min-width:44px}.touch #limit{width:38px;height:38px;border-width:5px;font-size:15px}.touch #speed small{font-size:11px}
+.touch #toast{top:calc(222px + env(safe-area-inset-top));font-size:15px;padding:9px 14px;width:max-content;max-width:92vw}
+.touch #help{bottom:calc(20px + env(safe-area-inset-bottom));font-size:12px;white-space:normal;text-align:center;width:max-content;max-width:92vw}.touch #help .d,.touch:not(.overview) #help{display:none}
+.touch #osm{left:0;right:0;bottom:calc(2px + env(safe-area-inset-bottom));font-size:9px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+/* Кнопки управления машиной: слева руль, справа педали */
+.touch:not(.overview) #pad{display:block}
+#pad button{position:fixed;bottom:calc(26px + env(safe-area-inset-bottom));width:74px;height:74px;border-radius:50%;border:2px solid #ffffff55;background:#10161e99;color:#fff;font:700 28px system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;padding:0}
+#pad button.on{background:#1769c2cc;border-color:#fff}
+#pad [data-key=ArrowLeft]{left:14px}#pad [data-key=ArrowRight]{left:98px}
+#pad [data-key=ArrowUp]{right:14px;height:92px;border-radius:26px}#pad [data-key=ArrowDown]{right:98px}
+#pad .s{width:auto;height:auto;border-radius:10px;font-size:12px;font-weight:600;padding:8px 10px;bottom:calc(128px + env(safe-area-inset-bottom))}
+#pad [data-tap=KeyC]{left:14px}#pad [data-tap=KeyR]{left:92px}#pad [data-key=Space]{right:14px}
+@media (orientation:landscape) and (max-height:520px){.touch #map canvas{width:84px;height:84px}.touch #pad button{width:64px;height:64px}.touch #pad [data-key=ArrowRight]{left:88px}.touch #pad [data-key=ArrowDown]{right:88px}.touch #pad [data-key=ArrowUp]{height:78px}.touch #pad .s{bottom:calc(104px + env(safe-area-inset-bottom))}}
 </style>
 </head>
 <body>
 <div id="street" class="p"></div>
 <div id="score" class="p">Нарушения: <b id="count">0</b></div>
 <div id="bar"><button id="mode"></button><button id="time"></button><button id="weather"></button><button id="quality"></button><button id="detail"></button></div><div id="places"></div>
+<div id="pad">
+<button data-key="ArrowLeft" aria-label="Руль влево">◀</button><button data-key="ArrowRight" aria-label="Руль вправо">▶</button>
+<button data-key="ArrowDown" aria-label="Тормоз и задний ход">▼</button><button data-key="ArrowUp" aria-label="Газ">▲</button>
+<button class="s" data-tap="KeyC">Камера</button><button class="s" data-tap="KeyR">На дорогу</button><button class="s" data-key="Space">Ручник</button>
+</div>
 <div id="toast" role="status"></div>
 <div id="map" class="p"><canvas width="220" height="220"></canvas></div>
-<div id="help" class="p"><span class="d">WASD / стрелки — езда · Пробел — ручник · C — камера · R — вернуться на дорогу</span><span class="o">Левая кнопка мыши или WASD — двигаться · Правая — вращать · Колесо — ближе и дальше</span></div>
+<div id="help" class="p"><span class="d">WASD / стрелки — езда · Пробел — ручник · C — камера · R — вернуться на дорогу</span><span class="o"><span class="mouse">Левая кнопка мыши или WASD — двигаться · Правая — вращать · Колесо — ближе и дальше</span><span class="finger">Один палец — двигать карту · Два пальца — приближать и вращать</span></span></div>
 <div id="speed" class="p"><div id="limit"></div><div><span id="kmh">0</span> <small>км/ч</small></div></div>
 <div id="osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Участники OpenStreetMap</a> · Машина: <a href="https://sketchfab.com/3d-models/bmw-x1-2013-302b32456b054dbdb5b72a08aca2bb80" target="_blank" rel="noopener">BMW X1 2013</a>, Merc_TV, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, изменена · Рельеф: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen, AWS Open Data)</div>
 <div id="load" role="status"><b>Загружаем Минск</b><div id="load-track"><div id="load-bar"></div></div><div id="load-text">Карта города…</div></div>
