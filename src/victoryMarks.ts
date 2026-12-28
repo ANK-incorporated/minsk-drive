@@ -124,14 +124,33 @@ export function victoryMarks(mark: Mesher, dry: (x: number, z: number) => boolea
     }
   };
   const put = ([x, z]: V2, d: V2, parts: V2[][]) => { if (dry(x, z)) for (const pts of parts) mark.flat(pts.map(([s, c]) => [x + d[0] * s - d[1] * c, z + d[1] * s + d[0] * c] as V2), [], 0, white); };
-  for (const l of SOLID) walk(smooth(l), 1, (x, z, d, len) => { if (dry(x, z)) mark.quad(x, z, d, len + 0.04, 0.16, 0, white); });
-  for (const l of DOUBLE) walk(smooth(l), 1, (x, z, d, len) => { for (const o of [-0.16, 0.16]) { const px = x - d[1] * o, pz = z + d[0] * o; if (dry(px, pz)) mark.quad(px, pz, d, len + 0.04, 0.13, 0, white); } });
-  for (const l of DASHED) walk(smooth(l), 0.5, (x, z, d, len, way) => { if (way % 8.5 < 6 && dry(x, z)) mark.quad(x, z, d, len + 0.03, 0.16, 0, white); });
+  /** Непрерывная лента по точкам; там, где keep ложно (за краем асфальта), лента прерывается. */
+  const band = (pts: V2[], w: number, color: THREE.Color, keep: (p: V2, i: number) => boolean = (p) => dry(...p)) => {
+    let run: V2[] = []; const flush = () => { if (run.length > 1) mark.ribbon(run, w, 0, color, false); run = []; };
+    pts.forEach((p, k) => { if (keep(p, k)) run.push(p); else flush(); }); flush();
+  };
+  for (const l of SOLID) band(fine(l), 0.16, white);
+  for (const l of DOUBLE) for (const o of [-0.16, 0.16]) { const c = fine(l); band(shift(c, c.map(() => o)), 0.13, white); }
+  for (const l of DASHED) { // штрихи вырезаются из той же плавной кривой, поэтому изгибаются вместе с полосой
+    const c = fine(l); let way = 0, run: V2[] = [];
+    const flush = () => { const a = run[0], b = run[run.length - 1]; if (a && Math.hypot(b[0] - a[0], b[1] - a[1]) > 1) band(run, 0.16, white); run = []; }; // обрезок короче метра — не штрих
+    for (let i = 1; i < c.length; i++) {
+      const [a, b] = [c[i - 1], c[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (t: number): V2 => [a[0] + ((b[0] - a[0]) * t) / len, a[1] + ((b[1] - a[1]) * t) / len];
+      for (let t = 0; t < len - 1e-6; ) { const f = (way + t) % 8.5, on = f < 6 - 1e-6, next = Math.min(len, t + Math.max(1e-3, (on ? 6 : 8.5) - f)); if (on) { if (!run.length) run.push(at(t)); run.push(at(next)); } else flush(); t = next; }
+      way += len;
+    }
+    flush();
+  }
   for (const l of DOTTED) walk(l, 0.8, (x, z, d) => { if (dry(x, z)) mark.quad(x, z, d, 0.4, 0.4, 0, white); });
   // Краевые идут у самого бордюра: где контур асфальта чуть у́же снимка, линия прижимается к нему, а не пропадает
-  for (const [lines, color] of [[YELLOW, yellow], [EDGE, white]] as const) for (const l of lines) walk(smooth(l), 1, (x, z, d, len) => {
-    for (let o = 0.35; o < 1.6; o += 0.1) { const px = x + d[1] * o, pz = z - d[0] * o; if (!dry(px - d[1] * 0.25, pz + d[0] * 0.25)) continue; mark.quad(px, pz, d, len + 0.04, 0.14, 0, color); break; }
-  });
+  for (const [lines, color] of [[YELLOW, yellow], [EDGE, white]] as const) for (const l of lines) {
+    const c = fine(l), n = c.length, inner = shift(c, c.map(() => 1)); // точка в метре от бордюра в сторону дороги: по ней берётся нормаль
+    const need = c.map((p, i) => { for (let o = 0.35; o < 2; o += 0.05) if (dry(p[0] + (inner[i][0] - p[0]) * (o - 0.25), p[1] + (inner[i][1] - p[1]) * (o - 0.25))) return o; return null; });
+    // Отступ от бордюра меняется плавно: сначала наибольший из соседних (±2,4 м), затем среднее — на асфальт линия попадает всегда
+    const around = (v: (number | null)[], i: number) => v.slice(Math.max(0, i - 6), i + 7).filter((o): o is number => o !== null);
+    const wide = need.map((o, i) => (o === null ? null : Math.max(...around(need, i)))), gap = wide.map((o, i) => { const a = around(wide, i); return o === null ? 0 : a.reduce((t, v) => t + v, 0) / a.length; });
+    if (n > 1) band(shift(c, gap), 0.14, color, (_, i) => need[i] !== null);
+  }
   const teeth: V2[] = []; let side = 0;
   walk(ZIGZAG, 2.4, (x, z, d) => { const o = side++ % 2 ? 2.2 : 0.4; teeth.push([x + d[1] * o, z - d[0] * o]); });
   for (let i = 1; i < teeth.length; i++) { const [a, b] = [teeth[i - 1], teeth[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); mark.quad((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, [(b[0] - a[0]) / l, (b[1] - a[1]) / l], l + 0.08, 0.13, 0, yellow); }
@@ -153,3 +172,32 @@ export function smooth(p: V2[]): V2[] {
   }
   out.push(p[p.length - 1]); return out;
 }
+/**
+ * Плавная кривая для рисования линии: сплайн, пересчитанный в точки через 0,4 м. Снятые точки имеют погрешность 0,2–0,3 м,
+ * от неё линия «виляет»; лёгкое сглаживание (около 1,6 м вдоль линии) убирает это. Концы остаются на месте.
+ */
+function fine(p: V2[]): V2[] {
+  const dense: V2[] = [];
+  for (let i = 0; i < p.length - 1; i++) { // центростремительный сплайн: при неравных промежутках между точками не даёт петель и выбросов
+    const b = p[i], c = p[i + 1], a = p[i - 1] ?? [2 * b[0] - c[0], 2 * b[1] - c[1]], e = p[i + 2] ?? [2 * c[0] - b[0], 2 * c[1] - b[1]];
+    const gap = (u: V2, v: V2) => Math.sqrt(Math.hypot(v[0] - u[0], v[1] - u[1])) || 1e-3, t1 = gap(a as V2, b), t2 = t1 + gap(b, c), t3 = t2 + gap(c, e as V2);
+    for (let k = 0; k < 24; k++) {
+      const t = t1 + ((t2 - t1) * k) / 24, f = (j: 0 | 1) => {
+        const mix = (u: number, v: number, s: number, r: number) => (u * (r - t) + v * (t - s)) / (r - s), A = mix(a[j], b[j], 0, t1), B = mix(b[j], c[j], t1, t2), C = mix(c[j], e[j], t2, t3);
+        return mix(mix(A, B, 0, t2), mix(B, C, t1, t3), t1, t2);
+      };
+      dense.push([f(0), f(1)]);
+    }
+  }
+  dense.push(p[p.length - 1]);
+  const way = [0]; for (let i = 1; i < dense.length; i++) way.push(way[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
+  const total = way[way.length - 1], n = Math.max(1, Math.ceil(total / 0.4)); let out: V2[] = [], i = 1;
+  for (let k = 0; k <= n; k++) { const s = (total * k) / n; while (i < way.length - 1 && way[i] < s) i++; const t = (s - way[i - 1]) / (way[i] - way[i - 1] || 1), [a, b] = [dense[i - 1], dense[i]]; out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+  for (let k = 0; k < 32; k++) out = out.map((q, j) => (j && j < out.length - 1 ? [(out[j - 1][0] + 2 * q[0] + out[j + 1][0]) / 4, (out[j - 1][1] + 2 * q[1] + out[j + 1][1]) / 4] : q));
+  return out;
+}
+/** Сдвигает кривую влево по ходу: у каждой точки свой отступ, м. */
+const shift = (p: V2[], by: number[]): V2[] => p.map((q, i) => {
+  const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return [q[0] + ((b[1] - a[1]) / l) * by[i], q[1] - ((b[0] - a[0]) / l) * by[i]];
+});
