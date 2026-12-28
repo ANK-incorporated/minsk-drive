@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Mesher } from './geom';
 import { arrow, ringArrow } from './roadMarks';
-import { locate, placeAt } from './roadModel';
+import { atKozlova } from './junctionMarks';
+import { KT, locate, placeAt } from './roadModel';
 import { walker } from './textures';
 import type { V2 } from './types';
 
@@ -10,7 +11,7 @@ import type { V2 } from './types';
  * Прочитаны глазами по панорамам (декабрь 2026); столб найден пересечением взглядов с двух-пяти точек и поправлен
  * по основанию и тени фонаря на спутниковом снимке. Почти все знаки висят на фонарях.
  */
-type Kind = 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow';
+type Kind = 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow' | 'noTruck' | 'across' | 'lanesKozlova';
 /**
  * Номер по ПДД РБ (приложение 2, Указ № 551, редакция с 01.09.2025; сверено помощником pdd) и, у табличек, что на них написано.
  * «Остановка запрещена» здесь — stop, 3.27; у светофоров (src/survey.ts) stop — это 2.5. Стрелки 7.2.4 под 3.27 — повтор внутри зоны:
@@ -21,6 +22,7 @@ export const SIGNS: Record<Kind, { no: string; metres?: number; hours?: [number,
   crossLeft: { no: '5.16.1' }, crossYellowLeft: { no: '5.16.1' }, // слева от дороги; в Беларуси наоборот, чем в России
   stop: { no: '3.27' }, arrows: { no: '7.2.4' }, bus: { no: '5.12.1' }, busLane: { no: '5.9.1' }, photo: { no: '1.37' }, moto: { no: '3.5' }, hours: { no: '7.5.4', hours: [22, 6] },
   left: { no: '1.31.5' }, noEntry: { no: '3.1' }, left70: { no: '7.1.4', metres: 70 }, m30: { no: '7.1.1', metres: 30 }, m80: { no: '7.1.1', metres: 80 }, lanes: { no: '5.8.1' },
+  noTruck: { no: '3.4' }, across: { no: '7.3.3' }, lanesKozlova: { no: '5.8.1' },
   bump: { no: '1.16.1' }, narrow: { no: '1.18.2' }, noLeft: { no: '3.18.2' }, v40: { no: '3.24.1' }, under: { no: '5.17.2' },
   foot: { no: '4.11.1' }, footRev: { no: '4.11.1' }, footEnd: { no: '4.11.2' }, footEndRev: { no: '4.11.2' },
 };
@@ -34,6 +36,17 @@ const pl = (k: Kind, y: number, out = 0): Plate => ({ k, y, out });
 const KOZLOVA = [placeAt('prospekt-kozlova-sv', 4, 'right', 1.65).p, placeAt('prospekt-kozlova-sv', 38.6, 'right', 1.55).p, placeAt('prospekt-kozlova-sv', 67.5, 'right', 1.75).p];
 /** Все столбы со знаками. Порядок щитков — сверху вниз: табличка относится к знаку над ней. */
 export const POSTS: Post[] = [
+  // Перекрёсток с Козлова и Машерова. Въезд с Машерова (курс 128): столб справа, столб на площадке трамвая, островок у перехода
+  { p: KT(40.7, 17.9), faces: [{ to: 128, plates: [pl('give', 6.5), pl('noTruck', 5.65), pl('across', 5.05), pl('lanesKozlova', 4.45)] }], src: 'x+0559_z-0530 h128_plus1, 2026' },
+  { p: KT(39.7, 3.3), own: true, faces: [{ to: 128, plates: [pl('give', 5.2)] }], src: 'x+0566_z-0558 h128_plus1, 2026' },
+  { p: KT(49.4, 3.3), own: true, faces: [{ to: 128, plates: [pl('crossLeft', 3.5, -0.5)] }], src: 'x+0559_z-0530 h128_plus1, 2026' },
+  // Въезд с Козлова (курс 308): столб светофора справа, фонарь за ним, столб на островке, щит полос за 11 м до стоп-линии
+  { p: KT(99.4, -18.5), own: true, faces: [{ to: 308, plates: [pl('cross', 3.7, -0.55)] }], src: 'x+0663_z-0485 h308_plus2, 2026' },
+  { p: KT(92.3, -19.7), faces: [{ to: 308, plates: [pl('give', 6.4), pl('noTruck', 5.5), pl('across', 4.9)] }], src: 'x+0663_z-0485 h308_plus2, 2026' },
+  { p: KT(89.8, -6), own: true, faces: [{ to: 308, plates: [pl('give', 4.6), pl('crossLeft', 3.6, -0.55)] }], src: 'x+0663_z-0485 h308_plus2, 2026' },
+  { p: KT(113.9, -20.5), faces: [{ to: 308, plates: [pl('lanesKozlova', 6, 0.9)] }], src: 'x+0656_z-0488 h307, 2026' },
+  // Выезд на Козлова: фонарь у перехода
+  { p: KT(91.1, 13.9), faces: [{ to: 128, plates: [pl('stop', 3.8), pl('cross', 2.9, -0.55)] }], src: 'x+0566_z-0558 h128_plus1, 2026' },
   // Проспект за перекрёстком с Козлова: полоса для маршрутных ТС и остановка «Козлова»
   { p: KOZLOVA[0], faces: [{ to: 31, plates: [pl('busLane', 3.1)] }], src: 'x+0622_z-0516 h038_plus2, 2026' },
   { p: KOZLOVA[1], faces: [{ to: 31, plates: [pl('stop', 5.35), pl('arrows', 4.6), pl('bus', 3.6)] }], src: 'x+0622_z-0516 h038_plus2, 2026' },
@@ -94,11 +107,12 @@ export function signsKnown(k: string, x: number, z: number) {
   const s = (x - 144) * 0.7573 - (z + 48.9) * 0.6531, o = (x - 144) * 0.6531 + (z + 48.9) * 0.7573; // вдоль проспекта от моста и вправо
   if (s > -116 && s < 275 && Math.abs(o) < 22) return true;
   const at = locate(x, z); if (at?.id === 'prospekt-kozlova-sv' && at.offset < 9) return true;
+  if (atKozlova(x, z, 7)) return true;
   return (x > 325 && x < 505 && z > -385 && z < -205) || (k === 'cross' && Math.hypot(x - 363.4, z + 380.8) < 16);
 }
 
 /** Ширина и высота щитка, м. */
-const SIZE: Partial<Record<Kind, V2>> = { give: [0.9, 0.9], giveYellow: [1.05, 1.05], arrows: [0.35, 0.7], hours: [0.7, 0.35], photo: [0.7, 0.35], left70: [0.7, 0.35], m30: [0.7, 0.35], m80: [0.7, 0.35], bus: [0.7, 1], busLane: [0.7, 0.75], lanes: [1.4, 0.75], bump: [0.9, 0.9], narrow: [0.9, 0.9], crossYellow: [1, 1], crossYellowLeft: [1, 1] };
+const SIZE: Partial<Record<Kind, V2>> = { give: [0.9, 0.9], giveYellow: [1.05, 1.05], arrows: [0.35, 0.7], hours: [0.7, 0.35], photo: [0.7, 0.35], left70: [0.7, 0.35], m30: [0.7, 0.35], m80: [0.7, 0.35], bus: [0.7, 1], busLane: [0.7, 0.75], lanes: [1.4, 0.75], bump: [0.9, 0.9], narrow: [0.9, 0.9], across: [0.7, 0.35], lanesKozlova: [1.5, 0.75], crossYellow: [1, 1], crossYellowLeft: [1, 1] };
 const RED = '#d3202a', BLUE = '#1556a8', INK = '#111';
 const poly = (c: CanvasRenderingContext2D, pts: number[][]) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
 const disc = (c: CanvasRenderingContext2D, fill: string, ring?: string) => { c.fillStyle = fill; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill(); if (ring) { c.strokeStyle = ring; c.lineWidth = 13; c.beginPath(); c.arc(64, 64, 53, 0, 7); c.stroke(); } };
@@ -137,6 +151,10 @@ const DRAW: Record<Kind, (c: CanvasRenderingContext2D) => void> = {
   left: (c) => { board(c, RED, '#c9f01c'); c.fillStyle = '#c9f01c'; c.fillRect(3, 3, 122, 14); c.fillRect(3, 111, 122, 14); c.fillRect(3, 3, 14, 122); c.fillRect(111, 3, 14, 122); c.fillStyle = '#fff'; poly(c, [[68, 17], [100, 17], [56, 64], [100, 111], [68, 111], [24, 64]]); },
   noEntry: (c) => { disc(c, '#fff'); c.fillStyle = RED; c.beginPath(); c.arc(64, 64, 57, 0, 7); c.fill(); c.fillStyle = '#fff'; c.fillRect(22, 53, 84, 22); },
   lanes: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; [ringArrow('L'), ringArrow('LSR'), arrow('R')].forEach((a, i) => { for (const pts of a) poly(c, pts.map(([s, o]) => [26 + i * 38 + o * 10, 66 - s * 17])); }); },
+  noTruck: (c) => { disc(c, '#fff', RED); c.fillStyle = INK; c.fillRect(28, 46, 42, 28); poly(c, [[74, 54], [88, 54], [99, 66], [99, 74], [74, 74]]); for (const x of [40, 60, 88]) { c.beginPath(); c.arc(x, 77, 7, 0, 7); c.fill(); } },
+  // Рисунок растянут по высоте вдвое: щиток вдвое шире высоты
+  across: (c) => { board(c, '#fff', INK); c.fillStyle = INK; c.fillRect(38, 56, 52, 16); poly(c, [[14, 64], [42, 34], [42, 94]]); poly(c, [[114, 64], [86, 34], [86, 94]]); },
+  lanesKozlova: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; (['S', 'S', 'SR'] as const).forEach((m, i) => { for (const pts of arrow(m)) poly(c, pts.map(([s, o]) => [26 + i * 38 + o * 21, 66 - s * 17])); }); },
   bump: (c) => { triangle(c, 1, false); c.fillStyle = INK; c.beginPath(); c.arc(64, 92, 17, Math.PI, 0); c.fill(); c.fillRect(36, 88, 56, 6); },
   noLeft: (c) => { disc(c, '#fff', RED); c.strokeStyle = c.fillStyle = INK; c.lineWidth = 10; c.beginPath(); c.moveTo(78, 98); c.lineTo(78, 56); c.lineTo(50, 56); c.stroke(); poly(c, [[28, 56], [52, 40], [52, 72]]); c.strokeStyle = RED; c.lineWidth = 11; c.beginPath(); c.moveTo(27, 27); c.lineTo(101, 101); c.stroke(); },
   v40: (c) => { disc(c, '#fff', RED); c.fillStyle = INK; c.font = 'bold 56px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('40', 64, 68); },

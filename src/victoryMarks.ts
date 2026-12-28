@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { registerLine, type LineKind } from './lines';
 import type { Mesher } from './geom';
 import { arrow, LETTER, ringArrow } from './roadMarks';
+import { atKozlova, junctionMarks } from './junctionMarks';
 import { inSection, locate } from './roadModel';
 import { axisPoint, streetMarks } from './streetMarks';
 import type { Move } from './survey';
@@ -18,7 +19,7 @@ const SV = (s: number, o: number) => axisPoint('prospekt-pobedy-sv', s, o), ZA =
 /** Проспект за перекрёстком с Козлова: точка участка и направление от площади. */
 const KO = (s: number, o: number) => axisPoint('prospekt-kozlova-sv', s, o), KO_OUT: V2 = [0.51, -0.86];
 /** План кончается там, где начинаются участки src/roadModel.ts: на юго-западе — поперёк дороги через (342.5, −220), на северо-востоке — через узел (478.02, −351.69), у Киселёвой — через узел (387.76, −353.52). */
-export const planned = (x: number, z: number, r?: Road) => (x - 342.5) * 0.762 - (z + 220) * 0.647 > 0 && x > 330 && x < 495 && (x > 455 ? (x - 478.02) * 0.6388 - (z + 351.69) * 0.7694 < 0 : z > -352 || (x > 380 && x < 402 && (387.76 - x) * 0.631 - (z + 353.52) * 0.776 < 0)) && z < (x < 372 ? -208 : -219.5) && !(r && (r.name === 'Коммунистическая улица' || SIDE.has(r.id)));
+export const planned = (x: number, z: number, r?: Road) => atKozlova(x, z) || (x - 342.5) * 0.762 - (z + 220) * 0.647 > 0 && x > 330 && x < 495 && (x > 455 ? (x - 478.02) * 0.6388 - (z + 351.69) * 0.7694 < 0 : z > -352 || (x > 380 && x < 402 && (387.76 - x) * 0.631 - (z + 353.52) * 0.776 < 0)) && z < (x < 372 ? -208 : -219.5) && !(r && (r.name === 'Коммунистическая улица' || SIDE.has(r.id)));
 
 const SOLID: V2[][] = [
   // Северо-запад: граница автобусной полосы, от въезда проспекта до съезда к Свислочи (разрыв — примыкание Киселёва)
@@ -182,6 +183,7 @@ export function victoryMarks(mark: Mesher, dry: (x: number, z: number) => boolea
   for (const l of RIBBONS.slice(-2)) known('island', l); // остальные ленты лежат у края дороги
   for (const { solid, dashed } of MIXED) { band(fine(solid), 0.15, white); known('centre', fine(solid)); dashes(dashed, 3.7, 4.9, 0.15); known('soft', fine(dashed)); }
   streetMarks(mark, dry);
+  junctionMarks(mark, dry);
   crossing(mark, dry);
   for (const l of DOTTED) walk(l, 0.8, (x, z, d) => { if (dry(x, z)) mark.quad(x, z, d, 0.4, 0.4, 0, white); });
   // Краевые идут у самого бордюра: где контур асфальта чуть у́же снимка, линия прижимается к нему, а не пропадает
@@ -267,6 +269,8 @@ const BARE = new Set(['zaharova', 'kiseleva', 'kommunisticheskaya', 'proezd-doma
 export function edgePaint(x: number, z: number): 'yellow' | 'white' | null | undefined {
   const near = (l: V2[]) => { let m = Infinity; for (let i = 1; i < l.length; i++) { const [a, b] = [l[i - 1], l[i]], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); m = Math.min(m, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); } return m; };
   const here = locate(x, z); if (here?.id === 'prospekt-kozlova-sv' && here.side === 'right' && here.s > 34.4 && here.s < 65.5) return null; // здесь зигзаг остановки
+  // Закругления перекрёстка с Козлова и его улицы — без краевых линий; грань бордюра лежит чуть снаружи асфальта, поэтому смотрим и в метре рядом
+  if (!here && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => atKozlova(x + a, z + b))) return null;
   const y = Math.min(...YELLOW.map(near)), w = Math.min(...EDGE.map(near));
   if (Math.min(y, w) < 2.5) return y <= w ? 'yellow' : 'white';
   return planned(x, z) || (x > 135 && x < 345 && inSection(x, z, 3)) || BARE.has(locate(x, z)?.id ?? '') ? null : undefined;

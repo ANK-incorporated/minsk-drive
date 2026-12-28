@@ -31,7 +31,7 @@ const APPROACHES: Approach[] = [
   { at: [-484, 481], moves: ['S', 'S', 'S', 'SR'] }, { at: [-509, 519], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'], right: true }, // улица Энгельса
   { at: [-613, 589], moves: ['S', 'S', 'S', 'SR'] }, { at: [-640, 583], moves: ['L', 'LS', 'SR'], signs: ['stop'], right: true, w: 10.8 }, // улица Ленина
   // Улицы, пересекающие проспект
-  { at: [640, -500], moves: ['S', 'S', 'SR'], signs: ['give'] }, { at: [577, -523], moves: ['S', 'S', 'SR'] },
+  { at: [640, -500], moves: ['S', 'S', 'SR'], stop: 2.1, rows: [20.5, 36.5] }, { at: [577, -523], moves: ['S', 'S', 'SR'], stop: -1.7, rows: [20.8, 40.8] },
   { at: [-120, 213], moves: ['S', 'S', 'R'], signs: ['give'], right: true }, { at: [-153, 170], moves: ['L', 'S', 'SR'], signs: ['give'], right: true },
   { at: [-513, 474], moves: ['L', 'LSR'], signs: ['give'] }, { at: [-477, 519], moves: ['LS', 'R'], signs: ['give'] },
   // Улица Янки Купалы

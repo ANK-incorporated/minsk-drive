@@ -24,6 +24,7 @@ import { byRiver, flood, lampPosts, lightPools, rooted, setNightlight } from './
 import { chooseTree, loadTrees, plantForest } from './trees';
 import { approachRoad, ownLanes, surveyMarks } from './roadMarks';
 import { busLane, leftLanes, movesAt, noStopping, settleSignals, signsAt } from './survey';
+import { atKozlova } from './junctionMarks';
 import { edgePaint, planned, RIBBONS, smooth, victoryMarks } from './victoryMarks';
 import type { Area, Building, CityMap, Road, V2 } from './types';
 
@@ -311,14 +312,14 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     }
   }
   for (const c of map.crossings) {
-    if (inSection(c.p[0], c.p[1], 3)) continue; // на участках единой модели переход задаётся по снимку (src/victoryMarks.ts)
+    if (inSection(c.p[0], c.p[1], 3) || atKozlova(c.p[0], c.p[1])) continue; // на участках единой модели переход задаётся по снимку (src/victoryMarks.ts)
     const put = (s: number, o: number, along: number, across: number) => mark.quad(c.p[0] + c.d[0] * s - c.d[1] * o, c.p[1] + c.d[1] * s + c.d[0] * o, c.d, along, across, 0, white);
     if (c.lit) for (let o = -c.w / 2 + 0.4; o < c.w / 2 - 0.2; o += 0.8) for (const s of [-2.6, 2.6]) put(s, o, 0.2, 0.4); // со светофором — две пунктирные линии, «зебры» нет
     else for (let o = -c.w / 2 + 0.5; o < c.w / 2 - 0.2; o += 1) put(0, o, 4, 0.5);
   }
   for (const s of map.signals) { // стоп-линия: вся односторонняя проезжая часть или правая половина
     const e = approachRoad(roads, s, 3), [o0, o1] = e ? ownLanes(e.o, e.d[0] * s.d[0] + e.d[1] * s.d[1] > 0) : s.oneway ? [0.3 - s.w / 2, s.w / 2 - 0.3] : [0.2, s.w / 2 - 0.3], w = o1 - o0, o = (o0 + o1) / 2;
-    if (ownStops(s.p[0] - s.d[1] * o - s.d[0] * 3, s.p[1] + s.d[0] * o - s.d[1] * 3)) continue; // на участке сети стоп-линия задана в модели дороги по снимку
+    if (ownStops(s.p[0] - s.d[1] * o - s.d[0] * 3, s.p[1] + s.d[0] * o - s.d[1] * 3) || atKozlova(s.p[0] - s.d[0] * 3, s.p[1] - s.d[1] * 3)) continue; // на участке сети стоп-линия задана в модели дороги по снимку
     mark.quad(s.p[0] - s.d[1] * o - s.d[0] * 3, s.p[1] + s.d[0] * o - s.d[1] * 3, s.d, 0.4, w, 0, white);
   }
   for (const p of ISLANDS) border(p, (x, z, d, len, k) => { if (k % 2 === 0) mark.quad(x, z, d, len, 0.5, 0, white); }); // белые отрезки каймы островков
