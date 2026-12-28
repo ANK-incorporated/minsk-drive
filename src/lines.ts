@@ -10,6 +10,7 @@ export type LineKind =
   | 'double' // 1.3 двойная сплошная: разделяет встречные потоки, пересекать запрещено
   | 'solid' // 1.1 сплошная между полосами: пересекать запрещено
   | 'bus' // 1.1 сплошная, отделяющая полосу для маршрутных транспортных средств
+  | 'island' // 1.16.1–1.16.3 граница направляющего островка: заезжать запрещено без исключений
   | 'stop'; // 1.12 стоп-линия
 interface Line { kind: LineKind; source: string }
 const grid = new SegGrid<Line>(12);
@@ -31,5 +32,5 @@ export function crossed(p: V2, q: V2): LineKind[] {
     const t = ((ax - p[0]) * sz - (az - p[1]) * sx) / den, u = ((ax - p[0]) * rz - (az - p[1]) * rx) / den;
     if (t >= 0 && t < 1 && u >= 0 && u <= 1) out.add(s.o.kind);
   }
-  return (['double', 'bus', 'solid', 'stop'] as LineKind[]).filter((k) => out.has(k));
+  return (['double', 'island', 'bus', 'solid', 'stop'] as LineKind[]).filter((k) => out.has(k));
 }

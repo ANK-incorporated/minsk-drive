@@ -40,6 +40,7 @@ export class Rules {
     // Пересечение линий разметки: путь середины машины за шаг сверяется с реестром линий (src/lines.ts)
     if (this.last && Math.hypot(car.x - this.last[0], car.z - this.last[1]) < 3) for (const kind of crossed(this.last, [car.x, car.z])) {
       if (kind === 'double') this.fire('double', 'Пересечение двойной сплошной линии', 4);
+      else if (kind === 'island') this.fire('island', 'Заезд на направляющий островок', 4);
       else if (kind === 'bus') this.fire('bus', 'Пересечение сплошной линии у полосы для автобусов', 4);
       else if (kind === 'solid') this.fire('solid', 'Пересечение сплошной линии разметки', 4);
     }
