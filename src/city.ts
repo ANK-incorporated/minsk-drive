@@ -106,7 +106,14 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   });
   detailAsphalt(layer(road, tex.pbr('asphalt', 0.3, false)));
   // Направляющие островки (ручная разметка из src/markings.ts): розовая заливка поверх асфальта, кайма рисуется вместе с разметкой
-  const islands = new Mesher(); for (const p of ISLANDS) islands.flat(p, [], 0, C('#b98078')); layer(islands, null, 0.85);
+  // По спутниковому снимку: внутри островка обычный асфальт, по краю — кайма из чередующихся красных и белых отрезков
+  const islands = new Mesher(), red = C('#b23a34');
+  const border = (p: V2[], f: (x: number, z: number, d: V2, len: number, k: number) => void) => p.forEach((a, i) => {
+    const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n = Math.max(2, Math.round(l / 1.1));
+    for (let k = 0; k < n; k++) f(a[0] + (d[0] * l * (k + 0.5)) / n, a[1] + (d[1] * l * (k + 0.5)) / n, d, l / n, k);
+  });
+  for (const p of ISLANDS) { islands.flat(p, [], 0, C('#5b5d61')); border(p, (x, z, d, len, k) => { if (k % 2) islands.quad(x, z, d, len, 0.5, 0, red); }); }
+  layer(islands, null, 0.85);
   const inIsland = (x: number, z: number) => ISLANDS.some((p) => inRing(x, z, p));
 
   // Разметка
@@ -153,16 +160,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     const w = s.oneway ? s.w - 0.5 : s.w / 2 - 0.4, o = s.oneway ? 0 : s.w / 4;
     mark.quad(s.p[0] - s.d[1] * o - s.d[0] * 3, s.p[1] + s.d[0] * o - s.d[1] * 3, s.d, 0.4, w, 0, white);
   }
-  for (const p of ISLANDS) { // белая кайма островков и косая штриховка внутри, как на схеме
-    mark.ribbon([...p, p[0]], 0.22, 0, white, false);
-    const u: V2 = [Math.SQRT1_2, Math.SQRT1_2], n: V2 = [-u[1], u[0]], ks = p.map((q) => q[0] * n[0] + q[1] * n[1]);
-    for (let k = Math.min(...ks) + 1.2; k < Math.max(...ks) - 0.6; k += 1.9) {
-      const hits: number[] = []; // где полоса штриховки пересекает стороны островка
-      p.forEach((a, i) => { const b = p[(i + 1) % p.length], ka = a[0] * n[0] + a[1] * n[1] - k, kb = b[0] * n[0] + b[1] * n[1] - k; if (ka * kb < 0) { const t = ka / (ka - kb); hits.push((a[0] + (b[0] - a[0]) * t) * u[0] + (a[1] + (b[1] - a[1]) * t) * u[1]); } });
-      if (hits.length !== 2) continue; const [s0, s1] = hits.sort((x, y) => x - y); if (s1 - s0 < 1.4) continue;
-      mark.ribbon([[n[0] * k + u[0] * (s0 + 0.45), n[1] * k + u[1] * (s0 + 0.45)], [n[0] * k + u[0] * (s1 - 0.45), n[1] * k + u[1] * (s1 - 0.45)]], 0.32, 0, white, false);
-    }
-  }
+  for (const p of ISLANDS) border(p, (x, z, d, len, k) => { if (k % 2 === 0) mark.quad(x, z, d, len, 0.5, 0, white); }); // белые отрезки каймы островков
   for (const { x, z, d } of axisMarks) for (const e of [-0.2, 0.2]) mark.quad(x - d[1] * e, z + d[0] * e, d, 1.05, 0.16, 0, white);
   // Бордюрный камень высотой 15 см: его нет на перекрёстках, переходах и по оси проспекта
   const kerb = new Mesher(), stone = C('#a9a7a1');
