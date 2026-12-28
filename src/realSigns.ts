@@ -40,11 +40,14 @@ export const POSTS: Post[] = [
   // Перекрёсток с Козлова и Машерова. Въезд с Машерова (курс 128): столб справа, столб на площадке трамвая, островок у перехода
   { p: KT(40.7, 17.9), faces: [{ to: 128, plates: [pl('give', 6.5), pl('noTruck', 5.65), pl('across', 5.05), pl('lanesKozlova', 4.45)] }], src: 'x+0559_z-0530 h128_plus1, 2026' },
   { p: KT(39.7, 3.3), faces: [{ to: 128, plates: [pl('give', 5.2)] }], src: 'x+0566_z-0558 h128_plus1, 2026' },
-  { p: KT(49.4, 3.3), own: true, faces: [{ to: 128, plates: [pl('crossLeft', 3.5, -0.5)] }], src: 'x+0559_z-0530 h128_plus1, 2026' },
+  { p: KT(49.4, 3.3), faces: [{ to: 128, plates: [pl('crossLeft', 3.1, -0.5)] }], src: 'x+0577_z-0515 h062_plus2, 2026' },
+  // Угол у газона: стойка пешеходного светофора, знак с двух сторон
+  { p: KT(50.2, -19.6), faces: [{ to: 308, plates: [pl('cross', 3.15, -0.55)] }, { to: 128, plates: [pl('crossLeft', 3.15, 0.55)] }], src: 'x+0591_z-0540 h100_plus1 и x+0663_z-0485 h308_plus2, 2026' },
   // Въезд с Козлова (курс 308): столб светофора справа, фонарь за ним, столб на островке, щит полос за 11 м до стоп-линии
   { p: KT(99.4, -18.5), faces: [{ to: 308, plates: [pl('cross', 3.7, -0.55)] }], src: 'x+0663_z-0485 h308_plus2, 2026' },
   { p: KT(92.3, -19.7), faces: [{ to: 308, plates: [pl('give', 6.4), pl('noTruck', 5.5), pl('across', 4.9)] }], src: 'x+0663_z-0485 h308_plus2, 2026' },
-  { p: KT(89.8, -6), own: true, faces: [{ to: 308, plates: [pl('give', 4.6), pl('crossLeft', 3.6, -0.55)] }], src: 'x+0663_z-0485 h308_plus2, 2026' },
+  { p: KT(89.8, -6), faces: [{ to: 308, plates: [pl('give', 3.95), pl('crossLeft', 3.05, -0.55)] }], src: 'x+0639_z-0505 h232_plus2, 2026' },
+  { p: KT(99.6, -6.2), faces: [{ to: 128, plates: [pl('crossLeft', 3.1, -0.5)] }], src: 'x+0623_z-0484 h038_plus1, 2026' },
   { p: KT(113.9, -20.5), faces: [{ to: 308, plates: [pl('lanesKozlova', 6, 0.9)] }], src: 'x+0656_z-0488 h307, 2026' },
   // Выезд на Козлова: фонарь у перехода
   { p: KT(91.1, 13.9), faces: [{ to: 128, plates: [pl('stop', 3.8), pl('cross', 2.9, -0.55)] }], src: 'x+0566_z-0558 h128_plus1, 2026' },
