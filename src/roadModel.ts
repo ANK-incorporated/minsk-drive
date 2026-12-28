@@ -25,7 +25,7 @@ export interface Section {
    */
   right_zones: Zone[]; left_zones: Zone[]; gaps: Zone[];
   /** Осевая: двойная сплошная 1.3 (по умолчанию) или одинарная сплошная 1.1. */
-  centre?: 'double' | 'single' | 'none';
+  centre?: 'double' | 'single' | 'none' | 'dash'; // 'dash' — прерывистая посередине одностороннего проезда, её зоны задаются в gaps
   /** Одностороннее движение: 'forward' — по ходу ref, 'back' — навстречу ему (все полосы обеих сторон едут в одну сторону). */
   oneway?: 'forward' | 'back';
   /** Дорога из OSM, которую участок заменяет: её ось при сборке города переносится на ref, ширина берётся у участка — старая лента под участком больше не видна. */
@@ -73,6 +73,8 @@ export const NODES: RoadNode[] = [
   { id: 'prospekt-sv-perehod', p: [592.36, -489.41], dir: [0.6388, -0.7694], left: 0, right: 0, note: 'граница сделанного: стоп-линия перед переходом, дальше дорога пока по общим правилам' },
   { id: 'kiseleva-kommunisticheskaya', p: [380.12, -358.15], dir: [-0.759, 0.651], left: 0, right: 0, note: 'примыкание Коммунистической к Киселёва: точка на проезжей части Киселёва (её s = 8,4, 3 м левее осевой)' },
   { id: 'kommunisticheskaya-60', p: [334.58, -319.09], dir: [-0.759, 0.651], left: 2.65, right: 2.65, note: 'граница сделанного на Коммунистической' },
+  { id: 'zaharova-proezd-38', p: [478.4, -240.83], dir: [-0.765, 0.644], left: 11.4, right: 8.1, note: 'примыкание проезда у дома 38 к Захарова: точка на проезжей части у устья' },
+  { id: 'proezd-38-66', p: [427.91, -198.33], dir: [-0.765, 0.644], left: 2.65, right: 2.65, note: 'граница сделанного на проезде у дома 38' },
   { id: 'prospekt-pobedy', p: [342.5, -220.03], dir: [0.762, -0.647], left: 12.01, right: 12.13, note: 'въезд на площадь Победы с юго-запада: дальше контур площади и разметка по плану (src/victoryMarks.ts)' },
 ];
 const drive = (w: number): Lane => ({ w, kind: 'drive' }), bus = (w: number): Lane => ({ w, kind: 'bus' });
@@ -147,6 +149,19 @@ export const SECTIONS: Section[] = [{
   kerb: mouth(2.7, 2.65, { to: 10.3, add: 6.25 }, { to: 9.5, add: 5.95 }, 60),
   surface: [2.2, 60], from: 'kiseleva-kommunisticheskaya', to: 'kommunisticheskaya-60',
   gaps: [], right_zones: [], left_zones: [],
+}, {
+  id: 'proezd-doma-38',
+  name: 'проезд у дома 38 (дублёр проспекта) у примыкания к улице Захарова',
+  source: 'замер сессии разметки 28.12.2026 (снимок и панорамы, 0,3–0,5 м; углы хуже) и схема Яндекса, приведённая к карте: края проезда по схеме на −2,8…−1,9 и +2,4…+2,7 м от этой оси. Ось из OSM здесь на 3 м юго-восточнее, ширина 7,4 м вместо 5,3',
+  // Одностороннее, от Захарова (по ходу ref). Правый бордюр Захарова пересекает путь на s = 5,2; асфальт участка начинается на s = 4,7.
+  // Справа (северо-запад) бордюр огибает нос тротуара и уходит к выезду с кольца; слева угол к Захарова пологий — точки сессии разметки.
+  // Схема показывает левый угол острее (радиус 1–1,5 м): перепроверить по крупным снимкам схемы
+  ref: [[478.4, -240.83], [427.91, -198.33]], zero: 0,
+  right: [drive(2.65)], left: [drive(2.65)], centre: 'dash', defaultLine: 'none', oneway: 'forward', osm: 80436505,
+  kerb: [[0, 11.4, 8.1], [4.7, 11.4, 8.1], [5.2, 11.4, 8.1], [5.6, 9.0, 7.0], [5.9, 7.6, 6.5], [6.4, 6.5, 6.1], [6.8, 5.9, 5.8], [8.03, 4.26, 5.1], [8.3, 4.15, 5.0], [9.9, 3.55, 4.1], [10.81, 3.22, 3.6], [11.8, 2.98, 3.23], [12.33, 2.86, 3.1], [13.4, 2.74, 2.87], [13.77, 2.69, 2.84], [15.7, 2.66, 2.75], [17.5, 2.65, 2.65], [66, 2.65, 2.65]],
+  surface: [4.7, 66], from: 'zaharova-proezd-38', to: 'proezd-38-66',
+  gaps: [[0, 33, 'none'], [33, 999, [2.1, 8.1]]], // посередине прерывистая 2,1 м через 6, первый штрих на s ≈ 33
+  right_zones: [], left_zones: [],
 }, {
   id: 'prospekt-pobedy-sv',
   name: 'проспект Независимости: от площади Победы на северо-восток до стоп-линии у перехода',
@@ -343,7 +358,7 @@ export function barrierAt(x: number, z: number) {
 /** Рисует разметку участков модели: двойную осевую, прерывистые между полосами, сплошную у автобусной. skip — здесь линий нет (переход). */
 export function drawSections(mark: Mesher, white: THREE.Color) {
   for (const sec of SECTIONS) {
-    const single = sec.centre === 'single', lines: { o: number; kind: 'solid' | 'dash'; dir: 1 | -1 }[] = sec.centre === 'none' ? [] : single ? [{ o: 0, kind: 'solid', dir: 1 }] : [{ o: -0.19, kind: 'solid', dir: 1 }, { o: 0.19, kind: 'solid', dir: 1 }];
+    const single = sec.centre === 'single', lines: { o: number; kind: 'solid' | 'dash'; dir: 1 | -1 }[] = sec.centre === 'none' ? [] : sec.centre === 'dash' ? [{ o: 0, kind: 'dash', dir: 1 }] : single ? [{ o: 0, kind: 'solid', dir: 1 }] : [{ o: -0.19, kind: 'solid', dir: 1 }, { o: 0.19, kind: 'solid', dir: 1 }];
     for (const [lanes, dir] of [[sec.right, 1], [sec.left, -1]] as const) for (let k = 1; k < lanes.length; k++) lines.push({ o: sum(lanes, k) * dir, kind: lanes[k].kind === 'bus' || lanes[k - 1].kind === 'bus' ? 'solid' : 'dash', dir });
     const STEP = 0.5; let s0 = startOf(sec);
     for (let i = 1; i < sec.ref.length; i++) {
