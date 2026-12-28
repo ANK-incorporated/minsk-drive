@@ -8,10 +8,10 @@ const found = await page.evaluate(() => game.audit());
 await browser.close();
 
 const by = {}; for (const f of found) (by[f.kind] ??= []).push(f);
-const names = { mark: 'разметка вне асфальта (глубина — на сколько метров за краем)', kerb: 'бордюр', lamp: 'фонарь', sign: 'знак', signal: 'светофор', stop: 'остановка', bench: 'скамейка', tree: 'дерево', metro: 'вход в метро' };
+const names = { yellow: 'жёлтая линия далеко от бордюра', jog: 'разрыв или ступенька бордюра (глубина — величина ступеньки, м)', cross: 'бордюр пересекает другой бордюр', mark: 'разметка вне асфальта (глубина — на сколько метров за краем)', kerb: 'бордюр', lamp: 'фонарь', sign: 'знак', signal: 'светофор', stop: 'остановка', bench: 'скамейка', tree: 'дерево', metro: 'вход в метро' };
 for (const [kind, list] of Object.entries(by)) {
   list.sort((a, b) => b.depth - a.depth);
-  console.log(kind === 'mark' ? `${names.mark}: ${list.length} мест` : `${names[kind] ?? kind}: ${list.length} на проезжей части`);
+  console.log(['mark', 'cross', 'jog', 'yellow'].includes(kind) ? `${names[kind]}: ${list.length} мест` : `${names[kind] ?? kind}: ${list.length} на проезжей части`);
   for (const f of list.slice(0, 12)) console.log(`    x ${f.x}  z ${f.z}  глубина ${f.depth} м`);
   if (list.length > 12) console.log(`    … и ещё ${list.length - 12}`);
 }

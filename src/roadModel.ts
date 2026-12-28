@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { Mesher } from './geom';
+import { registerLine } from './lines';
 import type { V2 } from './types';
 
 /**
@@ -20,17 +21,30 @@ export interface Section {
    * gaps — где нет вообще никаких линий, включая осевую (переход между стоп-линиями).
    */
   right_zones: Zone[]; left_zones: Zone[]; gaps: Zone[];
+  /** Номер точки ref, от которой отсчитывается путь s (s = 0); до неё s отрицательный. */
+  zero: number;
+  /** Линия края проезжей части (грань бордюра к дороге): [s, слева от осевой, справа], м; между строками — по прямой. */
+  kerb: [s: number, left: number, right: number][];
+  /** На каком отрезке s асфальт строится прямо из модели (от края до края по таблице kerb). */
+  surface?: [from: number, to: number];
+  /** Где вместо бордюра стоит отбойник: отрезки s для левой и правой стороны. */
+  barrier?: { left: [number, number]; right: [number, number] };
 }
 const drive = (w: number): Lane => ({ w, kind: 'drive' }), bus = (w: number): Lane => ({ w, kind: 'bus' });
 
 export const SECTIONS: Section[] = [{
-  name: 'проспект Независимости: мост через Свислочь и дальше до площади Победы',
+  name: 'проспект Независимости: от цирка через мост до площади Победы',
   source: 'Esri World Imagery, съёмка 07.06.2025 (references/esri-most-ploshchad.jpg): осевая снята через 14 м, ширины полос — на двух отрезках по 60 м',
-  // На мосту осевая и линии измерены отдельно (48 м): полосы те же, до бордюров 12,0 м слева и 12,4 м справа
-  ref: [[144, -48.9], [159.79, -62.55], [196.06, -94], [200.5, -97.97], [211.06, -107.16], [221.64, -116.33], [232.24, -125.49], [242.84, -134.63], [253.41, -143.81], [264.04, -152.92], [274.7, -162], [285.31, -171.13], [295.89, -180.3], [306.51, -189.42], [317.15, -198.52], [327.83, -207.58], [342.5, -220.03]],
+  // Западнее моста осевая измерена в трёх окнах по 30–40 м (references/esri-prospekt-u-cirka.jpg), на мосту — отдельно (48 м): полосы те же
+  ref: [[55.68, 26.4], [70.8, 13.3], [101.15, -12.77], [128.22, -35.78], [144, -48.9], [159.79, -62.55], [196.06, -94], [200.5, -97.97], [211.06, -107.16], [221.64, -116.33], [232.24, -125.49], [242.84, -134.63], [253.41, -143.81], [264.04, -152.92], [274.7, -162], [285.31, -171.13], [295.89, -180.3], [306.51, -189.42], [317.15, -198.52], [327.83, -207.58], [342.5, -220.03]],
   right: [drive(3.4), drive(2.72), drive(2.71), bus(3.02)], left: [drive(3.26), drive(2.76), drive(2.72), bus(3.02)],
   // Снято сессией разметки с развёрнутого в прямую ленту снимка, точность около 0,5 м: стоп-линии на s = 162 (к площади) и s = 179 (от площади)
   // У перехода (по снимку и панорамам): осевая прервана только на самом переходе; линии полос и автобусной кончаются и начинаются в разных местах
+  zero: 4, // s = 0 — юго-западный конец моста, точка (144, −48.9)
+  // Край: западнее моста бордюры в 12,0 и 12,1 м от осевой; на мосту — грань отбойника, 11,7 и 12,2 м (замеры по снимку и панорамам)
+  kerb: [[-200, 12.0, 12.1], [-14, 12.0, 12.1], [-6, 11.72, 12.2], [63, 11.69, 12.23]],
+  surface: [-200, 63], // дальше к площади асфальт идёт по контуру OSM с правками (src/markings.ts)
+  barrier: { left: [-6, 69], right: [-12, 67.5] }, // по снимку и панораме h049: отбойник заходит за концы моста
   gaps: [[166.3, 172.5, 'none']],
   right_zones: [[93, 142, 'approach'], [142, 162, 'solid'], [162, 175.5, 'none', 'lanes'], [162, 173.3, 'none', 'bus'], [211, 999, 'approach']],
   left_zones: [[162, 179, 'none', 'lanes'], [166.9, 179, 'none', 'bus'], [179, 198, 'solid'], [198, 254, 'approach'], [254, 999, 'solid']], // у самой площади сплошные до (334.7, −220.7)
@@ -39,16 +53,19 @@ export const SECTIONS: Section[] = [{
 // Прерывистая линия: обычная — штрих 2 м через 6; линия приближения перед переходом и перекрёстком — штрих 6 м через 2 (измерено там же)
 const NORMAL = [2, 8], APPROACH = [6, 8];
 
-interface Hit { section: Section; /** путь вдоль осевой, м */ s: number; /** смещение вправо от осевой, м */ o: number; d: V2; len: number }
+interface Hit { section: Section; /** путь вдоль осевой от точки zero, м */ s: number; /** смещение вправо от осевой, м */ o: number; d: V2; /** границы участка по s */ from: number; to: number }
+const seg = (a: V2, b: V2) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+/** Путь s первой точки ref (отрицательный, если zero не первая). */
+const startOf = (sec: Section) => -sec.ref.slice(1, sec.zero + 1).reduce((t, p, i) => t + seg(sec.ref[i], p), 0);
 function project(sec: Section, x: number, z: number): Hit | null {
-  let best: Hit | null = null, dist = Infinity, s0 = 0;
+  let best: Hit | null = null, dist = Infinity, s0 = startOf(sec); const from = s0;
   for (let i = 1; i < sec.ref.length; i++) {
     const a = sec.ref[i - 1], b = sec.ref[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     const t = (x - a[0]) * d[0] + (z - a[1]) * d[1], c = Math.max(0, Math.min(l, t)), o = (x - a[0]) * -d[1] + (z - a[1]) * d[0], far = Math.hypot(t - c, o);
-    if (far < dist && t > -0.01 && (t < l + 0.01 || i < sec.ref.length - 1)) { dist = far; best = { section: sec, s: s0 + c, o, d, len: 0 }; }
+    if (far < dist && t > -0.01 && (t < l + 0.01 || i < sec.ref.length - 1)) { dist = far; best = { section: sec, s: s0 + c, o, d, from, to: 0 }; }
     s0 += l;
   }
-  if (best) best.len = s0;
+  if (best) best.to = s0;
   return best && dist < 40 ? best : null;
 }
 const sum = (lanes: Lane[], n = lanes.length) => lanes.slice(0, n).reduce((t, l) => t + l.w, 0);
@@ -56,7 +73,7 @@ const sum = (lanes: Lane[], n = lanes.length) => lanes.slice(0, n).reduce((t, l)
 /** Полоса модели в точке: сторона, номер от осевой, назначение, середина полосы. null — точка вне перенесённых участков. */
 export function laneAt(x: number, z: number) {
   for (const sec of SECTIONS) {
-    const h = project(sec, x, z); if (!h || h.s <= 0 || h.s >= h.len) continue;
+    const h = project(sec, x, z); if (!h || h.s <= h.from || h.s >= h.to) continue;
     const side = h.o >= 0 ? 'right' : 'left', lanes = sec[side], off = Math.abs(h.o); let from = 0;
     for (let k = 0; k < lanes.length; k++) {
       if (off < from + lanes[k].w) { const mid = (from + lanes[k].w / 2) * (h.o >= 0 ? 1 : -1) - h.o; return { section: sec, side, index: k, kind: lanes[k].kind, centre: [x - h.d[1] * mid, z + h.d[0] * mid] as V2, s: h.s, o: h.o }; }
@@ -66,7 +83,7 @@ export function laneAt(x: number, z: number) {
   return null;
 }
 /** Точка лежит на участке, размеченном по модели: правила-генераторы здесь свои линии не рисуют. */
-export const inSection = (x: number, z: number, pad = 0.4) => SECTIONS.some((sec) => { const h = project(sec, x, z); return !!h && h.s > 0 && h.s < h.len && h.o < sum(sec.right) + pad && h.o > -sum(sec.left) - pad; });
+export const inSection = (x: number, z: number, pad = 0.4) => SECTIONS.some((sec) => { const h = project(sec, x, z); return !!h && h.s > h.from && h.s < h.to && h.o < sum(sec.right) + pad && h.o > -sum(sec.left) - pad; });
 /** Сдвигает точку (стрелку, букву «А») на середину той полосы модели, в которую она попала; вне модели возвращает как есть. */
 export const snapLane = (x: number, z: number): V2 => laneAt(x, z)?.centre ?? [x, z];
 
@@ -74,7 +91,7 @@ export const snapLane = (x: number, z: number): V2 => laneAt(x, z)?.centre ?? [x
 export function spawnLane(x: number, z: number): V2 | null {
   for (const sec of SECTIONS) {
     // Точка может стоять и за краем крайней полосы (на бордюре, на тротуаре): сторону определяем по знаку смещения, с запасом 6 м
-    const h = project(sec, x, z); if (!h || h.s <= 0 || h.s >= h.len || h.o > sum(sec.right) + 6 || h.o < -sum(sec.left) - 6) continue;
+    const h = project(sec, x, z); if (!h || h.s <= h.from || h.s >= h.to || h.o > sum(sec.right) + 6 || h.o < -sum(sec.left) - 6) continue;
     const sign = h.o >= 0 ? 1 : -1, lanes = sign > 0 ? sec.right : sec.left, k = lanes.map((l) => l.kind).lastIndexOf('drive'); if (k < 0) continue;
     const mid = (sum(lanes, k) + lanes[k].w / 2) * sign - h.o;
     return [x - h.d[1] * mid, z + h.d[0] * mid];
@@ -82,12 +99,53 @@ export function spawnLane(x: number, z: number): V2 | null {
   return null;
 }
 
+/** Край проезжей части на пути s: [слева, справа] от осевой. */
+function kerbAt(sec: Section, s: number): [number, number] {
+  const t = sec.kerb; if (s <= t[0][0]) return [t[0][1], t[0][2]];
+  for (let i = 1; i < t.length; i++) if (s <= t[i][0]) { const k = (s - t[i - 1][0]) / (t[i][0] - t[i - 1][0]); return [t[i - 1][1] + (t[i][1] - t[i - 1][1]) * k, t[i - 1][2] + (t[i][2] - t[i - 1][2]) * k]; }
+  return [t[t.length - 1][1], t[t.length - 1][2]];
+}
+/** Точка осевой на пути s и нормаль вправо. */
+function pointAt(sec: Section, s: number): { p: V2; n: V2 } {
+  let s0 = startOf(sec);
+  for (let i = 1; i < sec.ref.length; i++) {
+    const a = sec.ref[i - 1], b = sec.ref[i], l = seg(a, b);
+    if (s <= s0 + l || i === sec.ref.length - 1) { const d: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], t = s - s0; return { p: [a[0] + d[0] * t, a[1] + d[1] * t], n: [-d[1], d[0]] }; }
+    s0 += l;
+  }
+  throw new Error('пустой участок');
+}
+/**
+ * Асфальт участков, построенный прямо из модели: многоугольник от левого края до правого по таблице kerb.
+ * Так край дороги, полосы и разметка берутся из одного источника и не могут разойтись.
+ */
+export function sectionSurfaces(): { id: number; outer: V2[] }[] {
+  return SECTIONS.flatMap((sec, k) => {
+    if (!sec.surface) return [];
+    const from = Math.max(sec.surface[0], startOf(sec)), to = sec.surface[1], stops = new Set([from, to]); let s = startOf(sec);
+    sec.ref.forEach((p, i) => { if (i) s += seg(sec.ref[i - 1], p); if (s > from + 0.5 && s < to - 0.5) stops.add(s); });
+    for (const [t] of sec.kerb) if (t > from + 0.5 && t < to - 0.5) stops.add(t);
+    const L: V2[] = [], R: V2[] = [];
+    for (const t of [...stops].sort((a, b) => a - b)) { const { p, n } = pointAt(sec, t), [l, r] = kerbAt(sec, t); L.push([p[0] - n[0] * l, p[1] - n[1] * l]); R.push([p[0] + n[0] * r, p[1] + n[1] * r]); }
+    return [{ id: -100 - k, outer: [...R, ...L.reverse()] }];
+  });
+}
+/** В этой точке края дороги стоит отбойник, а не бордюр. */
+export function barrierAt(x: number, z: number) {
+  for (const sec of SECTIONS) {
+    if (!sec.barrier) continue; const h = project(sec, x, z); if (!h) continue;
+    const [l, r] = kerbAt(sec, h.s), range = h.o < 0 ? sec.barrier.left : sec.barrier.right;
+    if (h.s >= range[0] && h.s <= range[1] && Math.abs(Math.abs(h.o) - (h.o < 0 ? l : r)) < 1.5) return true;
+  }
+  return false;
+}
+
 /** Рисует разметку участков модели: двойную осевую, прерывистые между полосами, сплошную у автобусной. skip — здесь линий нет (переход). */
 export function drawSections(mark: Mesher, white: THREE.Color) {
   for (const sec of SECTIONS) {
     const lines: { o: number; kind: 'solid' | 'dash'; dir: 1 | -1 }[] = [{ o: -0.19, kind: 'solid', dir: 1 }, { o: 0.19, kind: 'solid', dir: 1 }];
     for (const [lanes, dir] of [[sec.right, 1], [sec.left, -1]] as const) for (let k = 1; k < lanes.length; k++) lines.push({ o: sum(lanes, k) * dir, kind: lanes[k].kind === 'bus' || lanes[k - 1].kind === 'bus' ? 'solid' : 'dash', dir });
-    const STEP = 0.5; let s0 = 0;
+    const STEP = 0.5; let s0 = startOf(sec);
     for (let i = 1; i < sec.ref.length; i++) {
       const a = sec.ref[i - 1], b = sec.ref[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
       for (let t = STEP / 2; t < l; t += STEP) {
@@ -100,6 +158,11 @@ export function drawSections(mark: Mesher, white: THREE.Color) {
           if (line.kind === 'dash' && zone !== 'solid') { const [stroke, period] = zone === 'approach' ? APPROACH : NORMAL; if (((s % period) + period) % period >= stroke) continue; }
           const x = a[0] + d[0] * t - d[1] * line.o, z = a[1] + d[1] * t + d[0] * line.o;
           mark.quad(x, z, d, STEP + 0.02, 0.15, 0, white);
+          // В реестр для правил: осевая — двойная сплошная (заносится один раз, по середине), сплошная у автобусной полосы, сплошные перед стоп-линией
+          const half: V2 = [d[0] * (STEP / 2 + 0.01), d[1] * (STEP / 2 + 0.01)];
+          if (Math.abs(line.o) < 0.3) { if (line.o > 0) registerLine('double', [x + d[1] * line.o - half[0], z - d[0] * line.o - half[1]], [x + d[1] * line.o + half[0], z - d[0] * line.o + half[1]], 'model'); }
+          else if (line.kind === 'solid') registerLine('bus', [x - half[0], z - half[1]], [x + half[0], z + half[1]], 'model');
+          else if (zone === 'solid') registerLine('solid', [x - half[0], z - half[1]], [x + half[0], z + half[1]], 'model');
         }
       }
       s0 += l;

@@ -1,3 +1,4 @@
+import { crossed } from './lines';
 import type { City } from './city';
 import type { Car } from './car';
 import type { Signals } from './signals';
@@ -23,7 +24,8 @@ export class Rules {
     if (this.hold[key] > need) { this.hold[key] = 0; this.fire(key, text); }
   }
   /** После ручного переноса машины старые положения относительно стоп-линий недействительны. */
-  reset() { this.prev.clear(); this.hold = {}; }
+  reset() { this.prev.clear(); this.hold = {}; this.last = null; }
+  private last: [number, number] | null = null;
 
   update(car: Car, dt: number) {
     for (const k in this.quiet) this.quiet[k] -= dt;
@@ -34,6 +36,14 @@ export class Rules {
     this.info = { road: best?.o ?? null, onRoad: !!best };
     if (best) this.lasting('speed', kmh > best.o.limit + 5, 1, dt, `Превышение скорости: ${Math.round(kmh)} при ограничении ${best.o.limit} км/ч`);
     this.lasting('off', !best && !this.city.onSurface(car.x, car.z) && kmh > 8, 0.6, dt, 'Выезд за пределы проезжей части');
+
+    // Пересечение линий разметки: путь середины машины за шаг сверяется с реестром линий (src/lines.ts)
+    if (this.last && Math.hypot(car.x - this.last[0], car.z - this.last[1]) < 3) for (const kind of crossed(this.last, [car.x, car.z])) {
+      if (kind === 'double') this.fire('double', 'Пересечение двойной сплошной линии', 4);
+      else if (kind === 'bus') this.fire('bus', 'Пересечение сплошной линии у полосы для автобусов', 4);
+      else if (kind === 'solid') this.fire('solid', 'Пересечение сплошной линии разметки', 4);
+    }
+    this.last = [car.x, car.z];
 
     const inJunction = this.map.junctions.some((j) => Math.hypot(car.x - j.p[0], car.z - j.p[1]) < j.r + 8);
     const lanes = on.filter((s) => s.o.cls > 0);

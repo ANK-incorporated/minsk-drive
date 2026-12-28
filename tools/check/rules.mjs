@@ -3,7 +3,7 @@
 import { launch, open } from './browser.mjs';
 
 const browser = await launch(), page = await open(browser, '?drive&car=simple');
-const out = await page.evaluate(() => {
+const out = await page.evaluate(async () => {
   const { car, map, signals, rules, step, keys, renderer } = game; renderer.setAnimationLoop(null);
   const out = {}, H = 1/120, toast = () => document.querySelector('#toast').textContent;
   const run = (sec, f) => { for (let t = 0; t < sec; t += H) { f?.(); step(H); } };
@@ -27,6 +27,10 @@ const out = await page.evaluate(() => {
     if ((want === 'red') === !!red) res[want + 'Ok']++; else res.bad.push([want, s.p, toast()]);
   }
   out.signals = res; out.total = map.signals.length;
+  // Линии на участке модели проспекта (у моста): осевая проходит через (221.64, −116.33), по ходу (0.756, −0.655), вправо (0.655, 0.756)
+  const A = [221.64, -116.33], D = [0.756, -0.655], N = [0.655, 0.756], at = (o) => [A[0] + N[0] * o, A[1] + N[1] * o];
+  const cross = (from, to) => { car.place(at(from), [N[0] * Math.sign(to - from) * 0.5 + D[0], N[1] * Math.sign(to - from) * 0.5 + D[1]].map((v, i, a) => v / Math.hypot(a[0], a[1]))); fresh(); let seen = ''; run(2.2, () => { car.v = 6; if (toast()) seen = toast(); }); return seen; };
+  out.lineDouble = cross(1.7, -2.5); out.lineDash = cross(1.7, 5); out.lineBus = cross(7.5, 10.5); out.lineCount = (await import('/src/lines.ts')).lineCount;
   // Согласованность: в группе не горит зелёный обеим фазам сразу
   let conflict = 0; for (let t = 0; t < 60; t += 0.5) { signals.time = t; const m = {}; for (const s of map.signals) if (['green','blink','yellow'].includes(signals.state(s))) (m[s.g] ??= new Set()).add(s.phase); conflict += Object.values(m).filter(x => x.size > 1).length; } out.conflict = conflict;
   // Столкновение: в стену самого длинного здания
@@ -45,6 +49,9 @@ want(out.normalCount === 0, 'спокойная езда с разгоном и 
 want(/Превышение/.test(out.speed[1]), 'превышение скорости замечено: ' + out.speed[1]);
 want(/встречной/.test(out.wrong[1]), 'движение по встречной полосе замечено');
 want(/Столкновение/.test(out.crash[0]), 'столкновение со зданием замечено');
+want(/двойной сплошной/.test(out.lineDouble), 'пересечение двойной сплошной замечено: ' + out.lineDouble);
+want(out.lineDash === '', 'смена полосы через прерывистую линию — не нарушение' + (out.lineDash ? ': ' + out.lineDash : ''));
+want(/автобус/.test(out.lineBus), 'пересечение сплошной у автобусной полосы замечено: ' + out.lineBus);
 want(out.rightTurn > 0.3, 'руль вправо уводит машину вправо');
 want(out.to60 > 2 && out.to60 < 12, `разгон до 60 км/ч за ${out.to60} с`);
 want(out.brake60 > 5 && out.brake60 < 40, `тормозной путь с 60 км/ч: ${out.brake60} м`);
