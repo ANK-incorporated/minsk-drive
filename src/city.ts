@@ -92,7 +92,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
       const part = (ring: V2[], p: V2, d: V2, sign: number, seam: V2[]) => { const f = (v: V2) => ((v[0] - p[0]) * d[0] + (v[1] - p[1]) * d[1]) * sign, out: V2[] = [];
         ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], fa = f(a), fb = f(b); if (fa >= 0) out.push(a); if (fa >= 0 !== fb >= 0) { const t = fa / (fa - fb), x: V2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; out.push(x); if (Math.hypot(x[0] - p[0], x[1] - p[1]) < 25) seam.push(x); } }); return out; };
       const end: V2[] = [];
-      for (const id of cut.ids) { const s = map.surfaces.find((q) => q.id === id); if (!s) continue; const head = part(s.outer, cut.p, cut.d, -1, seam), rest = part(s.outer, cut.tail.p, cut.tail.d, 1, end); if (head.length >= 3) s.outer = head; if (rest.length >= 3) map.surfaces.push({ id: -500 - map.surfaces.length, outer: rest, holes: [] }); }
+      for (const id of cut.ids) { const s = map.surfaces.find((q) => q.id === id); if (!s) continue; const head = part(s.outer, cut.p, cut.d, -1, seam), rest = part(s.outer, cut.tail.p, cut.tail.d, 1, end); if (head.length >= 3) s.outer = head; if (rest.length >= 3) map.surfaces.push({ id: cut.tailId ?? -500 - map.surfaces.length, outer: rest, holes: [] }); }
       cut.join(seam, end); continue;
     }
     for (const id of cut.ids) {

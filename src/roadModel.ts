@@ -49,7 +49,7 @@ export interface Section {
   /** Контур из OSM, который обрезается по концу участка: дальше него асфальт идёт уже по контуру, а не из модели. */
   trim?: number;
   /** Контур из OSM, который идёт сквозь участок и дальше: из него вырезается вся длина участка; остаются часть до начала и часть за концом. Профили обоих узлов берутся из точек обреза. */
-  through?: number;
+  through?: number | string; // строка — имя участка, после которого остался кусок того же контура за его концом
   /** Контуры и ручные добавки, которые обрезаются по началу участка (у узла): за узлом асфальт строит уже участок. Профиль узла берётся из точек обреза. */
   trimStart?: number[];
   /** Сдвиг обычной прерывистой (2 через 6) вдоль дороги для каждой стороны, м: где на снимке начинается штрих. */
@@ -75,6 +75,8 @@ export const NODES: RoadNode[] = [
   { id: 'kommunisticheskaya-60', p: [334.32, -319.39], dir: [-0.759, 0.651], left: 5.5, right: 2.65, note: 'граница сделанного на Коммунистической' },
   { id: 'zaharova-proezd-38', p: [478.4, -240.83], dir: [-0.765, 0.644], left: 11.4, right: 8.1, note: 'примыкание проезда у дома 38 к Захарова: точка на проезжей части у устья' },
   { id: 'proezd-38-66', p: [427.91, -198.33], dir: [-0.765, 0.644], left: 2.65, right: 2.65, note: 'граница сделанного на проезде у дома 38' },
+  { id: 'prospekt-kozlova', p: [625.7, -535.91], dir: [0.5096, -0.8604], left: 0, right: 0, note: 'проспект сразу за перекрёстком с Козлова и Машерова; сам перекрёсток между узлами prospekt-sv-perehod и этим пока по общим правилам' },
+  { id: 'prospekt-sv-kray', p: [669.53, -609.9], dir: [0.5096, -0.8604], left: 0, right: 0, note: 'северо-восточный край карты' },
   { id: 'prospekt-pobedy', p: [342.5, -220.03], dir: [0.762, -0.647], left: 12.01, right: 12.13, note: 'въезд на площадь Победы с юго-запада: дальше контур площади и разметка по плану (src/victoryMarks.ts)' },
 ];
 const drive = (w: number): Lane => ({ w, kind: 'drive' }), bus = (w: number): Lane => ({ w, kind: 'bus' });
@@ -183,6 +185,22 @@ export const SECTIONS: Section[] = [{
   // К площади: обычные штрихи с шагом 7,85 м (18 штрихов), перед площадью линия приближения s 2–40; линия автобусной полосы на s 2–34 прерывистая (6 через 2)
   left_zones: [[0, 2, 'none'], [2, 42, [6, 8], 'lanes'], [42, 46.9, 'none', 'lanes'], [46.9, 999, [2, 7.85], 'lanes'], [2, 34, [6, 8], 'bus']],
   stops: [[178, 'right']],
+}, {
+  id: 'prospekt-kozlova-sv',
+  name: 'проспект Независимости за перекрёстком с Козлова и Машерова, до края карты',
+  source: 'замер сессии разметки 28.12.2026 (references/zamery/kozlova-masherova.md): положение линий — Esri 07.06.2025, прямые на 228 м, разброс 0,05–0,08 м; виды линий — схема z=20, проверка по шести панорамам',
+  // За перекрёстком проспект повёрнут на 9° влево. Двойная здесь шире обычной (0,66 м между серединами линий) — в игре пока стандартная 0,38 м.
+  // Бордюр не измерен: взят как жёлтая линия + 0,28 м (слева 11,9, справа 11,75) — перепроверить tools/survey/kerb-edge.py
+  ref: [[625.7, -535.91], [669.53, -609.9]], zero: 0,
+  right: [drive(3.3), drive(2.75), drive(2.73), bus(3.25)], left: [drive(3.3), drive(2.75), drive(2.78), bus(3.35)],
+  kerb: [[0, 12.18, 12.03], [6, 12.18, 12.03], [80, 12.18, 12.03], [86, 12.18, 12.03]],
+  surface: [0, 86], from: 'prospekt-kozlova', to: 'prospekt-sv-kray', through: 'prospekt-pobedy-sv',
+  // У автобусных полос рядом со сплошной идёт прерывистая со стороны общих полос: там на автобусную полосу заезжать можно
+  sideDash: { right: [0, 59, 'in'], left: [21, 78, 'in'] },
+  gaps: [],
+  right_zones: [[0, 4, 'none', 'lanes'], [4, 999, [2.2, 8], 'lanes']], // один из штрихов на s 76–78
+  left_zones: [[0, 0.6, 'none'], [0.6, 20.5, 'solid', 'lanes'], [20.5, 22, 'none', 'lanes'], [22, 69, [6.4, 8.1], 'lanes'], [69, 75.2, 'none', 'lanes'], [75.2, 999, [2.2, 8.1], 'lanes']],
+  stops: [[0.6, 'left']],
 }];
 
 // Прерывистая линия: обычная — штрих 2 м через 6; линия приближения перед переходом и перекрёстком — штрих 6 м через 2 (измерено там же)
@@ -268,7 +286,7 @@ export function sectionSurfaces(): { id: number; outer: V2[] }[] {
 }
 /** Концы участков, по которым обрезаются контуры из OSM. join получает точки, где линия конца пересекла контур: по ним задаётся профиль узла. */
 export function sectionCuts() {
-  const cuts: { ids: number[]; p: V2; d: V2; keep: 'ahead' | 'behind'; local: boolean; /** линия конца участка: за ней контур остаётся отдельным куском */ tail?: { p: V2; d: V2 }; join(points: V2[], tailPoints?: V2[]): void }[] = [];
+  const cuts: { ids: number[]; p: V2; d: V2; keep: 'ahead' | 'behind'; local: boolean; /** линия конца участка: за ней контур остаётся отдельным куском */ tail?: { p: V2; d: V2 }; /** номер контура, которым становится кусок за концом участка */ tailId?: number; join(points: V2[], tailPoints?: V2[]): void }[] = [];
   for (const sec of SECTIONS) {
     const n = sec.ref.length, total = sec.ref.slice(1).reduce((t, q, i) => t + seg(sec.ref[i], q), 0), start = startOf(sec), end = start + total;
     const profile = (p: V2, d: V2, points: V2[]) => points.map((q) => (q[0] - p[0]) * -d[1] + (q[1] - p[1]) * d[0]);
@@ -281,7 +299,8 @@ export function sectionCuts() {
     }
     if (sec.through !== undefined) {
       const p0 = sec.ref[0], b = sec.ref[1], l0 = seg(p0, b), d0: V2 = [(b[0] - p0[0]) / l0, (b[1] - p0[1]) / l0], a = sec.ref[n - 2], p1 = sec.ref[n - 1], l1 = seg(a, p1), d1: V2 = [(p1[0] - a[0]) / l1, (p1[1] - a[1]) / l1];
-      cuts.push({ ids: [sec.through], p: p0, d: d0, keep: 'behind', local: false, tail: { p: p1, d: d1 }, join(points, tailPoints = []) {
+      const from = typeof sec.through === 'string' ? -500 - SECTIONS.findIndex((k) => k.id === sec.through) : sec.through;
+      cuts.push({ ids: [from], tailId: -500 - SECTIONS.indexOf(sec), p: p0, d: d0, keep: 'behind', local: false, tail: { p: p1, d: d1 }, join(points, tailPoints = []) {
         const o = profile(p0, d0, points), e = profile(p1, d1, tailPoints);
         if (o.length >= 2) { sec.kerb = sec.kerb.filter((r) => r[0] > start + 0.5); sec.kerb.unshift([start, -Math.min(...o), Math.max(...o)]); }
         if (e.length >= 2) { sec.kerb = sec.kerb.filter((r) => r[0] < end - 0.5); sec.kerb.push([end, -Math.min(...e), Math.max(...e)]); }
