@@ -50,6 +50,8 @@ class Track {
 let lines: Track[] | null = null;
 const tracks = () => (lines ??= LINES.map((l) => new Track(l)));
 type P3 = [number, number, number];
+/** Точка у оси трамвая на Машерова и Козлова: s — путь по кривой оси от (516.07, −624.31) к перекрёстку, q — вправо от оси (для разметки, src/junctionMarks.ts). */
+export const alongTram = (s: number, q: number): V2 => { const k = tracks()[0]; return k.at(k.index(-73.92) + s, q); };
 const quad = (m: Mesher, a: P3, b: P3, c: P3, d: P3, n: P3, k: THREE.Color, uv?: [V2, V2, V2, V2]) => { m.tri(a, b, c, n, k, uv && [uv[0], uv[1], uv[2]]); m.tri(a, c, d, n, k, uv && [uv[0], uv[2], uv[3]]); };
 const C = (s: string) => new THREE.Color(s);
 
