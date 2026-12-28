@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
-import { barrierAt, drawSections, inSection, sectionSurfaces } from './roadModel';
+import { barrierAt, drawSections, inSection, nodeFindings, sectionCuts, sectionSurfaces } from './roadModel';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape, smoothRing } from './geom';
@@ -81,6 +81,16 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   }
   // Ручные добавки к контуру проезжей части — до всего, что спрашивает onSurface. Обход как у контуров из карты
   SURFACE_PATCHES.forEach((p, i) => { const area = p.reduce((t, a, k) => { const b = p[(k + 1) % p.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0); map.surfaces.push({ id: -1 - i, outer: area > 0 ? p.slice().reverse() : p, holes: [] }); });
+  // Контуры из OSM обрезаются по концам участков сети; точки пересечения задают профиль узла — стык получается точным
+  for (const cut of sectionCuts()) {
+    const s = map.surfaces.find((q) => q.id === cut.id); if (!s) continue;
+    const ahead = (v: V2) => (v[0] - cut.p[0]) * cut.d[0] + (v[1] - cut.p[1]) * cut.d[1], out: V2[] = [], seam: V2[] = [];
+    s.outer.forEach((a, i) => {
+      const b = s.outer[(i + 1) % s.outer.length], fa = ahead(a), fb = ahead(b); if (fa >= 0) out.push(a);
+      if (fa * fb < 0) { const t = fa / (fa - fb), x: V2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; out.push(x); if (Math.hypot(x[0] - cut.p[0], x[1] - cut.p[1]) < 25) seam.push(x); }
+    });
+    s.outer = out; cut.join(seam);
+  }
   // Асфальт участков единой модели дороги: край, полосы и разметка там из одного источника
   for (const g of sectionSurfaces()) map.surfaces.push({ id: g.id, outer: g.outer, holes: [] });
   // Все контуры — в одном направлении обхода: от него зависит, с какой стороны встанет бордюр (у ручных добавок он был обратным, и бордюра вдоль них не было)
@@ -132,7 +142,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
     return out.filter((o) => o.x > map.bounds[0] && o.x < map.bounds[2] && o.z > map.bounds[1] && o.z < map.bounds[3]); // контуры из карты уходят далеко за игровой квадрат
   };
   const audit: City['audit'] = (extra = []) => [...roadside, ...extra, ...walls.items.filter((w) => w.o.kind === 'tree' || w.o.kind === 'metro').map((w) => ({ kind: w.o.kind, x: (w.a[0] + w.b[0]) / 2, z: (w.a[1] + w.b[1]) / 2 }))]
-    .map((o) => ({ ...o, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, depth: Math.round(depthOn(o.x, o.z) * 10) / 10 })).filter((o) => o.depth > (o.kind === 'kerb' ? 0.8 : 0.3)).concat(markOff, kerbCrossings());
+    .map((o) => ({ ...o, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, depth: Math.round(depthOn(o.x, o.z) * 10) / 10 })).filter((o) => o.depth > (o.kind === 'kerb' ? 0.8 : 0.3)).concat(markOff, kerbCrossings(), nodeFindings());
   const asphalt = (x: number, z: number) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.o.cls >= 1 && s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1]));
   return { asphalt, audit, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => { setNightlight(k); nightHooks.forEach((f) => f(k)); }, tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
 }

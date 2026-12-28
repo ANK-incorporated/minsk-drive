@@ -29,7 +29,25 @@ export interface Section {
   surface?: [from: number, to: number];
   /** Где вместо бордюра стоит отбойник: отрезки s для левой и правой стороны. */
   barrier?: { left: [number, number]; right: [number, number] };
+  /** Узлы на концах участка: точки стыка, от которых продолжаются соседние участки. */
+  from: string; to: string;
+  /** Контур из OSM, который обрезается по концу участка: дальше него асфальт идёт уже по контуру, а не из модели. */
+  trim?: number;
+  /** Сдвиг обычной прерывистой (2 через 6) вдоль дороги для каждой стороны, м: где на снимке начинается штрих. */
+  dashPhase?: { right: number; left: number };
+  /** Линия 1.11: рядом со сплошной автобусной полосы идёт прерывистая (3 через 1, в 0,3 м). 'in' — со стороны общих полос, 'out' — со стороны автобусной. */
+  sideDash?: { right?: [from: number, to: number, side: 'in' | 'out']; left?: [from: number, to: number, side: 'in' | 'out'] };
 }
+/**
+ * Узел — точка стыка участков: место на осевой, направление и профиль (до грани бордюра слева и справа, м).
+ * Следующий участок начинается ровно от узла предыдущего, поэтому дорога на стыке не может сдвинуться.
+ * Проверка дороги (npm run check:road) сверяет концы участков с узлами: расхождение больше 5 см — находка «узел».
+ */
+export interface RoadNode { id: string; p: V2; dir: V2; left: number; right: number; note: string }
+export const NODES: RoadNode[] = [
+  { id: 'prospekt-cirk', p: [55.68, 26.4], dir: [0.756, -0.655], left: 12.0, right: 12.1, note: 'граница сделанного: западнее дорога пока по общим правилам (квадрат В3)' },
+  { id: 'prospekt-pobedy', p: [342.5, -220.03], dir: [0.762, -0.647], left: 12.01, right: 12.13, note: 'въезд на площадь Победы с юго-запада: дальше контур площади и разметка по плану (src/victoryMarks.ts)' },
+];
 const drive = (w: number): Lane => ({ w, kind: 'drive' }), bus = (w: number): Lane => ({ w, kind: 'bus' });
 
 export const SECTIONS: Section[] = [{
@@ -42,9 +60,13 @@ export const SECTIONS: Section[] = [{
   // У перехода (по снимку и панорамам): осевая прервана только на самом переходе; линии полос и автобусной кончаются и начинаются в разных местах
   zero: 4, // s = 0 — юго-западный конец моста, точка (144, −48.9)
   // Край: западнее моста бордюры в 12,0 и 12,1 м от осевой; на мосту — грань отбойника, 11,7 и 12,2 м (замеры по снимку и панорамам)
-  kerb: [[-200, 12.0, 12.1], [-14, 12.0, 12.1], [-6, 11.72, 12.2], [63, 11.69, 12.23]],
-  surface: [-200, 63], // дальше к площади асфальт идёт по контуру OSM с правками (src/markings.ts)
-  barrier: { left: [-6, 69], right: [-12, 67.5] }, // по снимку и панораме h049: отбойник заходит за концы моста
+  // …от моста до площади — замер края по снимку через 3 м (tools/survey/kerb-edge.py), бордюр на 0,3 м дальше края асфальта.
+  // Последняя строка (профиль узла у площади) добавляется при сборке: там край берётся с контура площади, чтобы стык был точным
+  kerb: [[-200, 12.0, 12.1], [-14, 12.0, 12.1], [-6, 11.72, 12.2], [63, 11.69, 12.23], [101, 11.64, 12.34], [141, 11.67, 12.46], [165, 11.84, 12.53], [189, 11.78, 12.6], [213, 12.07, 12.66], [225, 12.38, 12.7], [237, 11.9, 12.73], [249, 11.89, 12.6], [256, 12.0, 12.29]],
+  surface: [-200, 999], from: 'prospekt-cirk', to: 'prospekt-pobedy', trim: 5382403,
+  barrier: { left: [-8.5, 69], right: [-12, 67.5] },
+  dashPhase: { right: 4.7, left: 0 }, // по снимку западнее моста: середины штрихов справа на s ≈ −82,3, −74,3, −66,3
+  sideDash: { right: [174, 262.1, 'in'], left: [216, 262.1, 'out'] }, // по панорамам x+0296_z-0170 и x+0299_z-0189 // по снимку и панораме h049: отбойник заходит за концы моста
   gaps: [[166.3, 172.5, 'none']],
   right_zones: [[93, 142, 'approach'], [142, 162, 'solid'], [162, 175.5, 'none', 'lanes'], [162, 173.3, 'none', 'bus'], [211, 999, 'approach']],
   left_zones: [[162, 179, 'none', 'lanes'], [166.9, 179, 'none', 'bus'], [179, 198, 'solid'], [198, 254, 'approach'], [254, 999, 'solid']], // у самой площади сплошные до (334.7, −220.7)
@@ -122,13 +144,35 @@ function pointAt(sec: Section, s: number): { p: V2; n: V2 } {
 export function sectionSurfaces(): { id: number; outer: V2[] }[] {
   return SECTIONS.flatMap((sec, k) => {
     if (!sec.surface) return [];
-    const from = Math.max(sec.surface[0], startOf(sec)), to = sec.surface[1], stops = new Set([from, to]); let s = startOf(sec);
+    const end = startOf(sec) + sec.ref.slice(1).reduce((t, q, i) => t + seg(sec.ref[i], q), 0); // асфальт не длиннее самого участка
+    const from = Math.max(sec.surface[0], startOf(sec)), to = Math.min(sec.surface[1], end), stops = new Set([from, to]); let s = startOf(sec);
     sec.ref.forEach((p, i) => { if (i) s += seg(sec.ref[i - 1], p); if (s > from + 0.5 && s < to - 0.5) stops.add(s); });
     for (const [t] of sec.kerb) if (t > from + 0.5 && t < to - 0.5) stops.add(t);
     const L: V2[] = [], R: V2[] = [];
     for (const t of [...stops].sort((a, b) => a - b)) { const { p, n } = pointAt(sec, t), [l, r] = kerbAt(sec, t); L.push([p[0] - n[0] * l, p[1] - n[1] * l]); R.push([p[0] + n[0] * r, p[1] + n[1] * r]); }
     return [{ id: -100 - k, outer: [...R, ...L.reverse()] }];
   });
+}
+/** Концы участков, по которым обрезаются контуры из OSM. join получает точки, где линия конца пересекла контур: по ним задаётся профиль узла. */
+export function sectionCuts() {
+  return SECTIONS.filter((sec) => sec.trim !== undefined).map((sec) => {
+    const n = sec.ref.length, a = sec.ref[n - 2], p = sec.ref[n - 1], l = seg(a, p), d: V2 = [(p[0] - a[0]) / l, (p[1] - a[1]) / l], end = startOf(sec) + sec.ref.slice(1).reduce((t, q, i) => t + seg(sec.ref[i], q), 0);
+    return { id: sec.trim!, p, d, join(points: V2[]) {
+      const o = points.map((q) => (q[0] - p[0]) * -d[1] + (q[1] - p[1]) * d[0]); if (o.length < 2) return;
+      const left = -Math.min(...o), right = Math.max(...o); sec.kerb = sec.kerb.filter((r) => r[0] < end - 0.5); sec.kerb.push([end, left, right]);
+      const node = NODES.find((k) => k.id === sec.to); if (node && !node.left) { node.left = left; node.right = right; }
+    } };
+  });
+}
+/** Расхождения концов участков с их узлами: положение и профиль должны совпадать до 5 см. */
+export function nodeFindings() {
+  const out: { kind: string; x: number; z: number; depth: number }[] = [];
+  for (const sec of SECTIONS) for (const [id, s, p] of [[sec.from, startOf(sec), sec.ref[0]], [sec.to, startOf(sec) + sec.ref.slice(1).reduce((t, q, i) => t + seg(sec.ref[i], q), 0), sec.ref[sec.ref.length - 1]]] as [string, number, V2][]) {
+    const node = NODES.find((k) => k.id === id), [l, r] = kerbAt(sec, s);
+    const gap = node ? Math.max(Math.hypot(node.p[0] - p[0], node.p[1] - p[1]), Math.abs(node.left - l), Math.abs(node.right - r)) : 99;
+    if (gap > 0.05) out.push({ kind: 'node', x: p[0], z: p[1], depth: Math.round(gap * 100) / 100 });
+  }
+  return out;
 }
 /** В этой точке края дороги стоит отбойник, а не бордюр. */
 export function barrierAt(x: number, z: number) {
@@ -155,7 +199,7 @@ export function drawSections(mark: Mesher, white: THREE.Color) {
           const target = line.kind === 'solid' ? 'bus' : 'lanes';
           const zone = (line.o > 0.3 ? sec.right_zones : line.o < -0.3 ? sec.left_zones : sec.gaps).find(([from, to, , only]) => s >= from && s < to && (!only || only === target))?.[2] ?? (Math.abs(line.o) < 0.3 ? undefined : 'normal');
           if (zone === 'none') continue;
-          if (line.kind === 'dash' && zone !== 'solid') { const [stroke, period] = zone === 'approach' ? APPROACH : NORMAL; if (((s % period) + period) % period >= stroke) continue; }
+          if (line.kind === 'dash' && zone !== 'solid') { const [stroke, period] = zone === 'approach' ? APPROACH : NORMAL, shift = zone === 'approach' ? 0 : (line.o > 0 ? sec.dashPhase?.right : sec.dashPhase?.left) ?? 0; if ((((s - shift) % period) + period) % period >= stroke) continue; }
           const x = a[0] + d[0] * t - d[1] * line.o, z = a[1] + d[1] * t + d[0] * line.o;
           mark.quad(x, z, d, STEP + 0.02, 0.15, 0, white);
           // В реестр для правил: осевая — двойная сплошная (заносится один раз, по середине), сплошная у автобусной полосы, сплошные перед стоп-линией
@@ -163,6 +207,13 @@ export function drawSections(mark: Mesher, white: THREE.Color) {
           if (Math.abs(line.o) < 0.3) { if (line.o > 0) registerLine('double', [x + d[1] * line.o - half[0], z - d[0] * line.o - half[1]], [x + d[1] * line.o + half[0], z - d[0] * line.o + half[1]], 'model'); }
           else if (line.kind === 'solid') registerLine('bus', [x - half[0], z - half[1]], [x + half[0], z + half[1]], 'model');
           else if (zone === 'solid') registerLine('solid', [x - half[0], z - half[1]], [x + half[0], z + half[1]], 'model');
+          // Линия 1.11: прерывистая рядом со сплошной автобусной полосы; в реестр идёт без разрывов — со своей стороны сплошную пересекать можно
+          const sd = line.kind === 'solid' && Math.abs(line.o) > 0.3 ? (line.o > 0 ? sec.sideDash?.right : sec.sideDash?.left) : undefined;
+          if (sd && s >= sd[0] && s < sd[1]) {
+            const o2 = (Math.abs(line.o) + (sd[2] === 'in' ? -0.3 : 0.3)) * Math.sign(line.o), x2 = a[0] + d[0] * t - d[1] * o2, z2 = a[1] + d[1] * t + d[0] * o2;
+            if ((((s - sd[0]) % 4) + 4) % 4 < 3) mark.quad(x2, z2, d, STEP + 0.02, 0.15, 0, white);
+            registerLine('soft', [x2 - half[0], z2 - half[1]], [x2 + half[0], z2 + half[1]], 'model');
+          }
         }
       }
       s0 += l;
