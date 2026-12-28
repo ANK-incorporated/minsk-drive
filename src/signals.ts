@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { REAL_POLES, REAL_SITES, REAL_WALK, realSite, type RealSite } from './realSignals';
 import { rightSection } from './survey';
 import type { Signal, V2 } from './types';
 
@@ -12,6 +13,7 @@ export class Signals {
   time = 0;
   /** Места стоек светофоров — для проверки «ничего не стоит на проезжей части». */
   poles: V2[] = [];
+  private walk: THREE.InstancedMesh | null = null; private walkOf: Signal[] = [];
   private lens: THREE.InstancedMesh; private heads: Signal[] = []; private arrows: THREE.InstancedMesh | null = null; private turning: Signal[] = [];
   /** onAsphalt сообщает, лежит ли точка на проезжей части: туда столбы не ставятся. */
   constructor(public list: Signal[], scene: THREE.Scene, onAsphalt: (x: number, z: number) => boolean = () => false) {
@@ -23,7 +25,21 @@ export class Signals {
     // Белая кайма экрана со стороны водителя
     const border = mergeGeometries([box(0.82, 0.05, 0.012, 0, 0.835, -0.08), box(0.82, 0.05, 0.012, 0, -0.835, -0.08), box(0.05, 1.72, 0.012, 0.385, 0, -0.08), box(0.05, 1.72, 0.012, -0.385, 0, -0.08)]);
     const up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const sited = new Map<RealSite, Signal>();
     for (const s of list) {
+      const site = realSite(s);
+      if (site) { // светофор как в жизни: секции на своих опорах, типовая мачта не строится
+        sited.set(site, s); const q = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-s.d[0], -s.d[1])), rx = -s.d[1], rz = s.d[0];
+        for (const h of site.heads) {
+          const m = new THREE.Matrix4().compose(new THREE.Vector3(h.base[0], 0, h.base[1]), q, one), toRoad = Math.sign((s.p[0] - h.base[0]) * rx + (s.p[1] - h.base[1]) * rz) || 1;
+          const x = toRoad * h.reach, z = h.reach ? 0.12 : 0.32;
+          dark.push(head.clone().translate(x, h.y, z).applyMatrix4(m)); white.push(border.clone().translate(x, h.y, z).applyMatrix4(m));
+          for (const dy of ROWS) lensAt.push(new THREE.Matrix4().makeTranslation(x, h.y + dy, z + 0.16).premultiply(m)); this.heads.push(s);
+          if (h.reach) steel.push(box(0.06, 0.22, 0.06, x, h.y + 0.76, 0).applyMatrix4(m), box(0.05, 0.05, 0.14, x, h.y + 0.6, 0.05).applyMatrix4(m)); // подвес к консоли
+          else for (const y of [h.y - 0.45, h.y + 0.45]) steel.push(box(0.07, 0.05, 0.28, 0, y, 0.15).applyMatrix4(m), box(0.2, 0.09, 0.06, 0, y, 0).applyMatrix4(m)); // кронштейны с хомутами на опоре
+        }
+        continue;
+      }
       const right: V2 = [-s.d[1], s.d[0]], h = s.w / 2 + 0.9, q = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-s.d[0], -s.d[1]));
       // На широких односторонних проезжих частях светофор дублируется слева
       const at = (k: number): V2 => [s.p[0] + right[0] * k + s.d[0], s.p[1] + right[1] * k + s.d[1]], free = (k: number) => !onAsphalt(...at(k));
@@ -52,8 +68,26 @@ export class Signals {
         }
       }
     }
+    // Собственные столбы с консолью: консоль направлена к ближайшей стоп-линии
+    for (const p of REAL_POLES) {
+      const s = [...sited.values()].sort((a, b) => Math.hypot(a.p[0] - p.base[0], a.p[1] - p.base[1]) - Math.hypot(b.p[0] - p.base[0], b.p[1] - p.base[1]))[0]; if (!s) continue;
+      const rx = -s.d[1], rz = s.d[0], side = Math.sign((s.p[0] - p.base[0]) * rx + (s.p[1] - p.base[1]) * rz) || 1;
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(p.base[0], 0, p.base[1]), new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-s.d[0], -s.d[1])), one);
+      steel.push(new THREE.CylinderGeometry(0.08, 0.12, p.height, 10).translate(0, p.height / 2, 0).applyMatrix4(m), box(p.reach + 0.35, 0.12, 0.12, (side * p.reach) / 2, p.height - 0.15, 0).applyMatrix4(m), new THREE.CylinderGeometry(0.2, 0.24, 0.25, 10).translate(0, 0.125, 0).applyMatrix4(m));
+      this.poles.push(p.base);
+    }
+    // Пешеходные секции в жёлтом корпусе: красный человечек сверху, зелёный снизу
+    const yellow: THREE.BufferGeometry[] = [], walkAt: THREE.Matrix4[] = [];
+    for (const w of REAL_WALK) {
+      const s = [...sited].find(([site]) => site === REAL_SITES[w.site])?.[1]; if (!s) continue;
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(w.base[0], 0, w.base[1]), new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(w.toward[0] - w.base[0], w.toward[1] - w.base[1])), one);
+      yellow.push(box(0.3, 0.64, 0.2, 0, w.y, 0.24).applyMatrix4(m), box(0.3, 0.04, 0.22, 0, w.y + 0.33, 0.4).applyMatrix4(m), box(0.3, 0.04, 0.22, 0, w.y + 0.01, 0.4).applyMatrix4(m)); steel.push(box(0.06, 0.05, 0.2, 0, w.y, 0.1).applyMatrix4(m));
+      for (const dy of [0.16, -0.16]) walkAt.push(new THREE.Matrix4().makeTranslation(0, w.y + dy, 0.345).premultiply(m)); this.walkOf.push(s);
+    }
     const add = (g: THREE.BufferGeometry[], mat: THREE.Material) => { const mesh = new THREE.Mesh(mergeGeometries(g), mat); mesh.castShadow = true; scene.add(mesh); };
     add(dark, new THREE.MeshStandardMaterial({ color: 0x15181b, roughness: 0.55 })); add(steel, new THREE.MeshStandardMaterial({ color: 0x8d9498, roughness: 0.45, metalness: 0.5 })); add(white, new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.6 }));
+    if (yellow.length) add(yellow, new THREE.MeshStandardMaterial({ color: 0xe2a800, roughness: 0.6 }));
+    if (walkAt.length) { this.walk = new THREE.InstancedMesh(new THREE.CircleGeometry(0.11, 16), new THREE.MeshBasicMaterial({ toneMapped: false }), walkAt.length); walkAt.forEach((m, i) => this.walk!.setMatrixAt(i, m)); scene.add(this.walk); }
     this.lens = new THREE.InstancedMesh(new THREE.CircleGeometry(0.16, 20), new THREE.MeshBasicMaterial({ toneMapped: false }), lensAt.length);
     lensAt.forEach((m, i) => this.lens.setMatrixAt(i, m)); scene.add(this.lens);
     if (arrowAt.length) {
@@ -69,6 +103,9 @@ export class Signals {
   }
   update(dt: number) {
     this.time += dt;
+    // Пешеходам зелёный, пока машинам красный; последние секунды перед сменой не разделены — фазы условные
+    this.walkOf.forEach((s, i) => { const go = this.state(s) === 'red'; this.walk!.setColorAt(i * 2, go ? OFF[0] : ON[0]); this.walk!.setColorAt(i * 2 + 1, go ? ON[2] : OFF[2]); });
+    if (this.walk?.instanceColor) this.walk.instanceColor.needsUpdate = true;
     this.heads.forEach((s, i) => {
       const l = this.state(s), on = [l === 'red' || l === 'redYellow', l === 'yellow' || l === 'redYellow', l === 'green' || (l === 'blink' && this.time % 1 < 0.5)];
       on.forEach((v, j) => this.lens.setColorAt(i * 3 + j, v ? ON[j] : OFF[j]));
