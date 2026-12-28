@@ -639,7 +639,10 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
       for (let s = 36 - (s0 % 36); s < len; s += 36) {
         const [x, z] = offKerb(a[0] + d[0] * s - d[1] * off, a[1] + d[1] * s + d[0] * off, [-d[1], d[0]], 4.2);
         if (onRoad(x, z, 2) || water.some((w) => inRing(x, z, w.outer)) || boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1)) continue;
+        if (island.length && surveyed(x, z)) continue; // на площади Победы скамеек у проезжей части нет (панорамы 2026 года)
         m.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, Math.atan2(d[1], -d[0]) + Math.PI), new THREE.Vector3(1, 1, 1));
+        // Скамейка (1,9 × 0,7 м) и урна рядом с ней целиком не ближе 0,6 м к асфальту
+        if ([-1.6, -0.5, 0.5, 1.4, 2.4].some((u) => [-1, 0, 1].some((w) => { const e = new THREE.Vector3(u, 0, w).applyMatrix4(m); return onSurface(map, e.x, e.z); }))) continue;
         if (ROADS_ONLY) continue; note('bench', x, z);
         kit.bench(m); kit.bin(m.clone().multiply(new THREE.Matrix4().makeTranslation(1.5, 0, 0.05)));
       }
