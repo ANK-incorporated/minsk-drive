@@ -1,3 +1,4 @@
+import { axisPoint } from './streetMarks';
 import type { Road, Signal, V2 } from './types';
 
 /**
@@ -16,7 +17,8 @@ interface Approach {
   signs?: PostSign[];
   /** дополнительная секция «направо» */ right?: true;
   /** на сколько метров стоп-линия дальше от перекрёстка, чем точка светофора в OSM (обычно 3) */ stop?: number;
-  /** ширина проезжей части, если поправлена в LANES */ w?: number;
+  /** ширина проезжей части, если поправлена */ w?: number;
+  /** место стоп-линии на участке сети: участок, метр пути, сторона дороги; тогда stop не нужен */ on?: [id: string, s: number, side: 'left' | 'right'];
 }
 const APPROACHES: Approach[] = [
   // Проспект Независимости
@@ -35,7 +37,7 @@ const APPROACHES: Approach[] = [
   { at: [-676, -358], moves: ['L', 'LS', 'S', 'R'], stop: 8.5 },
   { at: [-16, 360], moves: ['LS', 'S'] }, { at: [-32, 322], moves: ['LS', 'S'] },
   // Румянцева, Захарова, Первомайская, Фрунзе, Энгельса, Интернациональная
-  { at: [553, -167], moves: ['R'], stop: 7.5 }, { at: [536, -169], signs: ['main', 'noLeft'] }, { at: [551, -150], signs: ['main', 'noRight'], stop: 9.5 },
+  { at: [553, -167], moves: ['R'], stop: 10.4 }, { at: [536, -169], signs: ['main', 'noLeft'], on: ['zaharova', 82, 'right'], w: 12.1 }, { at: [551, -150], signs: ['main', 'noRight'], on: ['zaharova', 118.3, 'left'], w: 12.7 },
   { at: [660, 398], moves: ['S', 'SR'] }, { at: [635, 430], moves: ['LS', 'S'] }, { at: [637, 395], moves: ['LR'] },
   { at: [-664, 286], stop: 13.5 }, { at: [-677, 283], moves: ['S', 'R'], stop: 10.5 },
 ];
@@ -48,7 +50,12 @@ export const midLine = (r: Road) => (r.lanes < 2 ? 0 : ((leftLanes(r) - r.lanes 
 export function settleSignals(signals: Signal[], roads: Road[]) {
   for (const s of signals) {
     const a = APPROACHES.find((e) => Math.hypot(e.at[0] - s.p[0], e.at[1] - s.p[1]) < 3); if (!a) continue;
-    known.set(s, a); if (a.w) s.w = a.w; const back = (a.stop ?? 3) - 3; s.p = [s.p[0] - s.d[0] * back, s.p[1] - s.d[1] * back];
+    known.set(s, a); if (a.w) s.w = a.w;
+    if (a.on) { // стоп-линия всегда в 3 м перед точкой светофора, точка — на осевой
+      const [id, at, side] = a.on, k = side === 'right' ? 1 : -1, p = axisPoint(id, at, 0), q = axisPoint(id, at + 3 * k, 0), l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      s.p = q; s.d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; continue;
+    }
+    const back = (a.stop ?? 3) - 3; s.p = [s.p[0] - s.d[0] * back, s.p[1] - s.d[1] * back];
     // Нечётное число полос: сколько из них свои, говорят стрелки. Дальше по той же улице — так же, пока число полос не изменится
     const n = a.moves?.length ?? 0; if (!n || s.oneway) continue;
     const x = s.p[0] - s.d[0] * 6, z = s.p[1] - s.d[1] * 6;

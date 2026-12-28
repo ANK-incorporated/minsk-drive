@@ -51,8 +51,8 @@ function modelLane(p: V2, d: V2, k: number): V2 | null {
   return [p[0] - d[1] * o, p[1] + d[0] * o];
 }
 
-/** Проспект от моста до площади Победы: буквы «А» и зигзаги там сняты со снимка (src/victoryMarks.ts), по правилам не ставятся. */
-const surveyed = (x: number, z: number) => x > 45 && x < 345 && inSection(x, z, 6);
+/** Проспект на участках сети (от цирка и за площадью Победы): буквы «А» и зигзаги там сняты со снимка (src/victoryMarks.ts), по правилам не ставятся. */
+const surveyed = (x: number, z: number) => x > 45 && inSection(x, z, 6);
 
 /** Стрелки, буквы «А» и жёлтые зигзаги остановок. free — точка свободна от перекрёстков и переходов. */
 export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, free: (x: number, z: number, r: Road) => boolean) {

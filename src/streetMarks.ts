@@ -1,0 +1,62 @@
+import * as THREE from 'three';
+import type { Mesher } from './geom';
+import { registerPath } from './lines';
+import { SECTIONS } from './roadModel';
+import type { V2 } from './types';
+
+/**
+ * Разметка улиц у площади Победы, которой нет в модели дороги: переходы, искусственные неровности, островки, синяя разметка парковки.
+ * Всё записано по участкам сети (src/roadModel.ts): s — метр пути от площади, o — метров вправо от осевой. Уточнится осевая — сдвинется и разметка.
+ * Источники: снимок Esri 07.06.2025 (места, точность около 0,3 м) и панорамы 2026 года (вид и цвет).
+ */
+
+/** Точка участка: s — путь вдоль осевой (отрицательный — за узлом, продолжение первой прямой), o — вправо от осевой. Только для участков, где s = 0 в начале. */
+export function axisPoint(id: string, s: number, o: number): V2 {
+  const ref = SECTIONS.find((k) => k.id === id)?.ref; if (!ref) throw new Error(`Нет участка ${id}`);
+  let left = s;
+  for (let i = 1; ; i++) {
+    const a = ref[i - 1], b = ref[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    if (left <= l || i === ref.length - 1) return [a[0] + d[0] * left - d[1] * o, a[1] + d[1] * left + d[0] * o];
+    left -= l;
+  }
+}
+
+/** Нерегулируемые переходы, бело-жёлтая «зебра» по обе стороны от осевой, которая идёт сквозь неё: участок, от и до по s, от и до по o. */
+const ZEBRAS: [string, number, number, number, number][] = [['kiseleva', 33, 37, -5.6, -0.4], ['kiseleva', 33, 37, 0.45, 5.75]];
+/** Искусственные неровности перед переходом: ряд жёлтых прямоугольников на своей половине дороги. */
+const HUMPS: [string, number, number, number, number][] = [['kiseleva', 27.3, 29.6, 0.4, 5.6], ['kiseleva', 40, 42, -5.5, -0.4]];
+/** Перед неровностью — два ряда белых квадратов вразбежку поперёк своей половины (панорамы 2026 года): участок, s, от и до по o. */
+const SQUARES: [string, number, number, number][] = [['kiseleva', 24.3, 0.4, 5.6], ['kiseleva', 45, -5.5, -0.4]];
+/** Регулируемый переход: две пунктирные линии поперёк дороги. */
+const LIT: [string, number[], number, number][] = [['zaharova', [109, 113.2], -6.5, 5.9]];
+/** Островки-штриховки: точки [s, o] по порядку; open — сколько первых отрезков обведены линией (остальное идёт вдоль бордюра). */
+const HATCHES: { id: string; pts: V2[]; open: number }[] = [
+  { id: 'kiseleva', pts: [[58.8, -5.5], [69.5, -3.8], [69.5, -6.4], [66, -6.1]], open: 2 },
+  { id: 'kiseleva', pts: [[102, 5.7], [107.8, 3.1], [107.8, 5.7]], open: 2 },
+  { id: 'kiseleva', pts: [[166.4, 5.8], [167.2, 3.6], [169.4, 3.2], [171.8, 3.4], [174, 4.8], [174.9, 5.8]], open: 5 },
+  { id: 'kiseleva', pts: [[179.4, 5.8], [180.6, 4.4], [182.4, 3.7], [185.3, 3.5], [184.7, 5.8]], open: 4 },
+  { id: 'kiseleva', pts: [[183.6, -5.5], [184.2, -3.9], [185.6, -3.3], [187, -3.9], [187.6, -5.5]], open: 4 },
+];
+/** Платная парковка вдоль бордюра: синие штрихи по 1 м через 3 м. */
+const PARKING: [string, number, number, number][] = [['kiseleva', 109, 165, 3.5], ['kiseleva', 187, 219, 3.5], ['kiseleva', 71, 182, -3.45]];
+
+export function streetMarks(mark: Mesher, dry: (x: number, z: number) => boolean) {
+  const white = new THREE.Color('#fbfbf7'), yellow = new THREE.Color('#e8b400'), blue = new THREE.Color('#2f8fe0');
+  /** Прямоугольник, стороны которого идут вдоль и поперёк дороги. */
+  const box = (id: string, s0: number, s1: number, o0: number, o1: number, color: THREE.Color) => { if (dry(...axisPoint(id, (s0 + s1) / 2, (o0 + o1) / 2))) mark.flat([axisPoint(id, s0, o0), axisPoint(id, s1, o0), axisPoint(id, s1, o1), axisPoint(id, s0, o1)], [], 0, color); };
+  for (const [id, s0, s1, o0, o1] of ZEBRAS) for (let o = o0, k = 0; o + 0.44 <= o1; o += 0.6, k++) box(id, s0, s1, o, o + 0.44, k % 2 ? white : yellow);
+  for (const [id, s0, s1, o0, o1] of HUMPS) for (let o = o0; o + 0.44 <= o1; o += 0.6) box(id, s0, s1, o, o + 0.44, yellow);
+  for (const [id, s, o0, o1] of SQUARES) for (let o = o0, k = 0; o + 0.4 <= o1; o += 0.4, k++) box(id, k % 2 ? s : s - 0.4, k % 2 ? s + 0.4 : s, o, o + 0.4, white);
+  for (const [id, rows, o0, o1] of LIT) for (const s of rows) for (let o = o0; o + 0.4 <= o1; o += 0.8) box(id, s - 0.1, s + 0.1, o, o + 0.4, white);
+  for (const [id, s0, s1, o] of PARKING) for (let s = s0; s + 1 <= s1; s += 4) box(id, s, s + 1, o - 0.14, o + 0.14, blue);
+  for (const { id, pts, open } of HATCHES) {
+    const inside = (s: number, o: number) => pts.reduce((c, a, i) => { const b = pts[(i + 1) % pts.length]; return a[1] > o !== b[1] > o && s < ((b[0] - a[0]) * (o - a[1])) / (b[1] - a[1]) + a[0] ? !c : c; }, false);
+    mark.ribbon(pts.slice(0, open + 1).map(([s, o]) => axisPoint(id, s, o)), 0.15, 0, white, false);
+    registerPath('island', [...pts, pts[0]].map(([s, o]) => axisPoint(id, s, o)), 'survey');
+    const S = pts.map((p) => p[0]), O = pts.map((p) => p[1]), low = Math.min(...O), high = Math.max(...O), lean = -0.8;
+    for (let at = Math.min(...S) - 1; at < Math.max(...S) + 4; at += 1.45) { // косые полосы: каждая обрезается по границе островка
+      const run: number[] = []; for (let o = low; o <= high; o += 0.05) if (inside(at + (o - low) * lean, o)) run.push(o);
+      if (run.length > 6) { const [a, b] = [run[0], run[run.length - 1]]; mark.ribbon([a, b].map((o) => axisPoint(id, at + (o - low) * lean, o)), 0.4, 0, white, false); }
+    }
+  }
+}

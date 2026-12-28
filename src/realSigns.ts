@@ -54,8 +54,7 @@ const POSTS: Post[] = [
   { p: [369.8, -358.1], own: true, faces: [{ to: OUT, plates: [pl('noEntry', 2.95), pl('cross', 2.2)] }] },
   // Переход через Киселёву, знаки на жёлтых щитах; щиток к площади с места не виден, поставлен как парный
   { p: [369, -388.6], own: true, faces: [{ to: 320, plates: [pl('narrow', 5.6), pl('crossYellow', 4.6)] }] },
-  // настоящее место (357.2, -378.9): улица в игре пока шире, вернуть после её замера
-  { p: [355.9, -377.8], own: true, faces: [{ to: 320, plates: [pl('crossYellow', 4.7, 0.5)] }, { to: 140, plates: [pl('crossYellow', 4.7, 0.5)] }] },
+  { p: [357.2, -378.9], own: true, faces: [{ to: 320, plates: [pl('crossYellow', 4.7, 0.5)] }, { to: 140, plates: [pl('crossYellow', 4.7, 0.5)] }] },
   // Западная дуга: запрет для мотоциклов за 80 м и указатели поворота
   { p: [371.7, -307.1], faces: [{ to: 200, plates: [pl('moto', 5.4), pl('m80', 4.85), pl('hours', 4.4)] }] },
   { p: [354.9, -290.2], faces: [{ to: 205, plates: [pl('left', 3.8)] }] },
