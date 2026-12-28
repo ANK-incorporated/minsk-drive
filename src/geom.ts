@@ -18,7 +18,11 @@ export function smoothRing(r: V2[]): V2[] {
   const turn = (i: number) => { const a = r[(i - 1 + n) % n], b = r[i], c = r[(i + 1) % n], l1 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, l2 = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1; return Math.acos(Math.max(-1, Math.min(1, ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])) / (l1 * l2)))); };
   const ang = r.map((_, i) => turn(i)), corner = ang.map((a) => a > 0.6), out: V2[] = [];
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, p1 = r[i], p2 = r[j], p0 = corner[i] ? p1 : r[(i - 1 + n) % n], p3 = corner[j] ? p2 : r[(j + 1) % n], len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const j = (i + 1) % n, p1 = r[i], p2 = r[j], len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    // Сосед дальше длины самого отрезка подтягивается на эту длину: иначе после длинной прямой короткий отрезок дуги
+    // получает огромную касательную и кривая выбрасывается вперёд на метры (так было на углу Козлова: шип 6 м)
+    const near = (a: V2, b: V2): V2 => { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); return d > len && d > 0 ? [b[0] + ((a[0] - b[0]) * len) / d, b[1] + ((a[1] - b[1]) * len) / d] : a; };
+    const p0 = corner[i] ? p1 : near(r[(i - 1 + n) % n], p1), p3 = corner[j] ? p2 : near(r[(j + 1) % n], p2);
     const bend = Math.max(corner[i] ? 0 : ang[i], corner[j] ? 0 : ang[j]), pieces = Math.max(1, Math.min(Math.ceil(len / 0.8), Math.ceil(bend / 0.07)));
     out.push(p1);
     for (let k = 1; k < pieces; k++) { const t = k / pieces, f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]); }
