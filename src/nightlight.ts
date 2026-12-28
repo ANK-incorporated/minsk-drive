@@ -4,7 +4,8 @@ import type { V2 } from './types';
 
 // Ночная подсветка без настоящих источников света: их были бы сотни, и каждый замедлял бы весь город.
 // Материал сам считает, как его осветил бы ряд прожекторов у подножия стены или ближайший фонарь.
-const dark = { value: 0 };
+/** Насколько темно, 0…1: общая переменная всех ночных шейдеров. */
+export const dark = { value: 0 };
 export const setNightlight = (k: number) => { dark.value = k; };
 export const LAMPLIGHT = 0xffc98a;
 /** Фонари города: точка на земле и высота плафона. Заполняют река и улицы, читают деревья. */
@@ -50,6 +51,16 @@ export function lampLit(g: THREE.BufferGeometry, m: THREE.MeshStandardMaterial, 
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; uniform float uDark; uniform vec3 uTint;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uTint * uDark * vGlow;');
   };
   m.customProgramCacheKey = () => `lamps-${name}`;
+}
+
+/** Мелкие предметы под фонарями: доля света приходит с каждым экземпляром (атрибут lampGlow), сами предметы ночью не чёрные. */
+export function lampTouched(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uDark = dark; s.uniforms.uTint = { value: new THREE.Color(LAMPLIGHT) };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float lampGlow; varying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = lampGlow;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; uniform float uDark; uniform vec3 uTint;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uTint * uDark * vGlow * (0.55 + 0.45 * (normalize(vNormal) * mat3(viewMatrix)).y);');
+  };
+  m.customProgramCacheKey = () => 'lamp-touched';
 }
 
 /** Пятна света, уложенные точно по земле: у реки ровная плоскость висела бы над водой. */

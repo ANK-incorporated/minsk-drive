@@ -1,16 +1,21 @@
 import * as THREE from 'three';
-import { Edge, quad } from './facade';
-import { Mesher, hash, offsetRing } from './geom';
-import { flood } from './nightlight';
-import { block, figure, lathe } from './ornament';
-import { granite, weathered } from './passportLook';
+import { Mesher, hash, inRing, offsetRing } from './geom';
+import { dark } from './nightlight';
+import { lampSpots, loadSquare, look, scatter } from './squareKit';
 import type { Plant } from './street';
-import type { CityMap, V2 } from './types';
+import { groundAt } from './terrain';
+import type { Building, CityMap, V2 } from './types';
 
-// Площадь Победы. Местные оси: x — поперёк проспекта, z — от обелиска вперёд, к вечному огню (на юго-запад).
-type P3 = [number, number, number];
-const ANGLE = -0.877, SIN = Math.sin(ANGLE), COS = Math.cos(ANGLE);
-const world = (map: CityMap, x: number, z: number): V2 => [map.victory[0] + COS * x + SIN * z, map.victory[1] - SIN * x + COS * z];
+// Площадь Победы. План островка снят со спутникового снимка (12 см на точку), вид предметов — с панорам и фотографий.
+// Местные оси: ноль — центр обелиска, x — поперёк проспекта, z — вперёд, к вечному огню (на юго-запад).
+export { loadSquare };
+const ANGLE = -0.877, SIN = Math.sin(ANGLE), COS = Math.cos(ANGLE), CENTRE: V2 = [429.7, -295.5];
+const world = (x: number, z: number): V2 => [CENTRE[0] + COS * x + SIN * z, CENTRE[1] - SIN * x + COS * z];
+const local = ([x, z]: V2): V2 => [COS * (x - CENTRE[0]) - SIN * (z - CENTRE[1]), SIN * (x - CENTRE[0]) + COS * (z - CENTRE[1])];
+/** Ось симметрии островка чуть правее обелиска. */
+const AXIS = 0.4;
+/** Край островка в местных осях. */
+let shore: V2[] = [];
 
 /** Запасной край островка — по осям кольцевой дороги, если контура проезжей части нет. */
 function islandByRoads(map: CityMap): V2[] {
@@ -22,7 +27,8 @@ function islandByRoads(map: CityMap): V2[] {
   return area(a) < area(b) ? a : b;
 }
 /** Край островка — внутренний край настоящего контура проезжей части. В OSM кольцо разрезано на две половины: их внутренние дуги сходятся в двух общих точках. */
-export function victoryIsland(map: CityMap): V2[] {
+export function victoryIsland(map: CityMap): V2[] { const r = findIsland(map); shore = r.map(local); return r; }
+function findIsland(map: CityMap): V2[] {
   const far = (p: V2) => Math.hypot(p[0] - map.victory[0], p[1] - map.victory[1]), same = (a: V2, b: V2) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05, long = (r: V2[]) => r.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - r[i - 1][0], p[1] - r[i - 1][1]) : 0), 0);
   const [a, b] = map.surfaces.map((s) => s.outer).filter((r) => r.some((p) => far(p) < 35)); if (!a || !b) return islandByRoads(map);
   const seam = a.filter((p) => b.some((q) => same(p, q))).sort((p, q) => far(p) - far(q)), from = seam[0], to = seam.find((p) => (p[0] - map.victory[0]) * (from[0] - map.victory[0]) + (p[1] - map.victory[1]) * (from[1] - map.victory[1]) < 0); if (!from || !to) return islandByRoads(map);
@@ -30,99 +36,200 @@ export function victoryIsland(map: CityMap): V2[] {
   const arc = (r: V2[], p: V2, q: V2) => { const i = r.findIndex((v) => same(v, p)), turn = [...r.slice(i), ...r.slice(0, i)], k = turn.findIndex((v) => same(v, q)), one = turn.slice(0, k + 1), two = [turn[0], ...turn.slice(k).reverse()]; return long(one) < long(two) ? one : two; };
   return [...arc(a, from, to).slice(0, -1), ...arc(b, to, from).slice(0, -1)];
 }
-/** Газоны и цветники островка. */
-export function victoryBeds(map: CityMap): { pts: V2[]; color: string }[] {
-  const bed = (k: number, l: V2[], color: string) => ({ pts: l.map(([x, z]) => world(map, x * k, z)), color }), out = [];
-  for (const k of [-1, 1]) out.push(bed(k, [[16.5, 14], [21.4, 14], [21.4, 46], [16.5, 46]], '#a9cf6e'), bed(k, [[15.6, 14], [16.5, 14], [16.5, 46], [15.6, 46]], '#d8332c'), bed(k, [[14.9, 14], [15.6, 14], [15.6, 46], [14.9, 46]], '#f0cf35'));
+
+// ---------- План островка ----------
+/** Обрезает многоугольник полуплоскостями a·x + b·z ≤ c. */
+function clip(r: V2[], planes: [number, number, number][]) {
+  for (const [a, b, c] of planes) { const out: V2[] = []; r.forEach((p, i) => { const q = r[(i + 1) % r.length], d = a * p[0] + b * p[1] - c, e = a * q[0] + b * q[1] - c; if (d <= 0) out.push(p); if (d <= 0 !== e <= 0) { const t = d / (d - e); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } }); r = out; if (!r.length) break; }
+  return r;
+}
+/** Газоны: полуплоскости по обе стороны оси, k = ±1. Счёт x — от оси симметрии наружу. */
+const LAWNS: [number, number, number][][] = [
+  [[0, 1, -20.4], [-1, 0, -2.4]], [[-1, 1, -27.6], [0, 1, -3.4], [-1, 0, -2.4]], [[-1, 0, -19.4], [0, 1, -3.4]], // дуга за обелиском, разрезанная проходами
+  [[0, -1, -2.7], [0, 1, 20.3], [-1, -0.4, -20.4], [-1, 0, -16.1]], // цветник с косыми рядами
+  [[0, -1, -20.3], [0, 1, 38.3], [-1, 0, -15]], // ели за гранитной стенкой
+  [[0, -1, -42.8], [0, 1, 67.5], [-1, 0, -14.6]], // газон вокруг выхода метро
+];
+/** Края островка внутрь на d. */
+const inset = (d: number) => { const a = offsetRing(shore, d), b = offsetRing(shore, -d), far = (r: V2[]) => r.reduce((s, p) => s + Math.hypot(p[0], p[1] - 23), 0); return far(a) < far(b) ? a : b; };
+const lawns = (gap: number) => { const r = inset(gap); return [-1, 1].flatMap((k) => LAWNS.map((l) => clip(r, l.map(([a, b, c]) => [a * k, b, c + a * k * AXIS] as [number, number, number])))).filter((q) => q.length > 2); };
+/** Слои земли: гранитные плиты со всем рисунком одной картинкой, поверх — трава. */
+export function islandGround(island: V2[]) {
+  const plaza = new Mesher(), grass = new Mesher(), white = new THREE.Color('#ffffff'), turf = new THREE.Color('#a4c565');
+  plaza.flat(island, [], 0, white); for (const l of lawns(0.55)) grass.flat(l.map((p) => world(...p)), [], 0, turf); return { plaza, grass, map: paving() };
+}
+/** Швы между плитами 1,2 × 0,6 м и зерно гранита: вблизи картинки на весь островок не хватает. */
+export function slabDetail(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (s) => { s.uniforms.uDark = dark; s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.72, 0.42) * uDark * 0.17;').replace('#include <common>', '#include <common>\nuniform float uDark; float gr(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }').replace('#include <map_fragment>', `#include <map_fragment>
+    { vec2 q = vec2(vMapUv.x * 56.0, vMapUv.y * 106.0); float row = floor(q.y / 0.6), w = max(fwidth(q.x), fwidth(q.y)), pink = step(79.5, q.y) * step(abs(q.x - 27.4), 13.0);
+      vec2 e = vec2(mod(q.x + mod(row, 2.0) * 0.6, 1.2), q.y - row * 0.6); vec2 d = min(e, vec2(1.2, 0.6) - e);
+      float joint = 1.0 - smoothstep(0.006, 0.006 + max(w, 0.006), min(d.x, d.y)), near = clamp(1.0 - w * 9.0, 0.0, 1.0);
+      diffuseColor.rgb *= 1.0 - joint * near * (1.0 - pink) * 0.38; float g = gr(floor(q * 90.0)) - 0.5, g2 = gr(floor(q * 31.0) + 7.0) - 0.5; diffuseColor.rgb *= 1.0 + (g * 0.26 + g2 * 0.12) * clamp(1.0 - w * 60.0, 0.0, 1.0); }`); };
+  m.customProgramCacheKey = () => 'square-slabs';
+}
+/** Плиты островка. Картинка накрывает прямоугольник местных осей X0…X1 на Z0…Z1. */
+function paving() {
+  const X0 = -27, X1 = 29, Z0 = -29, Z1 = 77, W = 1024, H = 2048, el = document.createElement('canvas'); el.width = W; el.height = H; const c = el.getContext('2d')!, sx = W / (X1 - X0), sz = H / (Z1 - Z0);
+  c.setTransform(sx, 0, 0, sz, -X0 * sx, -Z0 * sz); c.fillStyle = '#a3a5a0'; c.fillRect(X0, Z0, X1 - X0, Z1 - Z0);
+  const slab = (x: number, z: number, w: number, h: number, [r, g, b]: number[], n: number) => { const v = (hash(n) - 0.5) * 17; c.fillStyle = `rgb(${r + v},${g + v},${b + v})`; c.fillRect(x + 0.012, z + 0.012, w - 0.024, h - 0.024); };
+  for (let j = 0, z = Z0; z < Z1; z += 0.6, j++) for (let x = X0 - (j % 2) * 0.6, i = 0; x < X1; x += 1.2, i++) slab(x, z, 1.2, 0.6, [163, 165, 160], i * 7.3 + j * 131);
+  // Восьмиугольная площадка под ступенями светлее и теплее
+  const oct = (R: number) => { c.beginPath(); for (let k = 0; k < 8; k++) { const a = ((k + 0.5) * Math.PI) / 4, q = R / Math.cos(Math.PI / 8); c.lineTo(Math.cos(a) * q, Math.sin(a) * q); } c.closePath(); };
+  c.save(); oct(19.6); c.clip(); for (let j = 0, z = -20; z < 20; z += 0.6, j++) for (let x = -20.4 - (j % 2) * 0.6, i = 0; x < 20; x += 1.2, i++) slab(x, z, 1.2, 0.6, [176, 173, 160], i * 5.1 + j * 97); c.restore();
+  c.lineWidth = 0.3; c.strokeStyle = '#8f9089'; oct(19.6); c.stroke(); oct(17.6); c.stroke();
+  // Юго-западный край: прямоугольники розового гранита в серой сетке и узкая розовая полоса вдоль площади
+  for (let i = -5; i < 6; i++) for (let j = 0; j < 7; j++) { const x = AXIS + i * 2.6 + 0.15, z = 50.5 + j * 3.6; if (Math.abs(x + 1 - AXIS) > 12 || (Math.abs(i + 0.4) > 3.4 && j < 1)) continue; for (let a = 0; a < 2; a++) for (let b = 0; b < 5; b++) slab(x + a * 1.05, z + b * 0.6, 1.05, 0.6, [168, 124, 110], i * 31 + j * 17 + a * 3 + b); }
+  for (const x of [-12.2, 12.2]) for (let z = 41; z < 74; z += 1.2) slab(AXIS + x, z, 0.5, 1.2, [170, 122, 106], z * 3.3 + x);
+  // Каменная кромка газонов и следы времени
+  c.lineWidth = 0.44; c.strokeStyle = '#8d8e88'; for (const l of lawns(0.3)) { c.beginPath(); for (const p of l) c.lineTo(...p); c.closePath(); c.stroke(); }
+  for (let i = 0; i < 260; i++) { const x = X0 + hash(i) * (X1 - X0), z = Z0 + hash(i + 500) * (Z1 - Z0), r = 0.8 + hash(i + 900) * 3.4, g = c.createRadialGradient(x, z, 0, x, z, r); g.addColorStop(0, hash(i + 70) < 0.6 ? 'rgba(60,62,58,0.09)' : 'rgba(235,235,225,0.1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x - r, z - r, r * 2, r * 2); }
+  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false;
+  // Развёртка земли — метры карты: переводим их в местные оси, а те — в доли картинки
+  const kx = 1 / (X1 - X0), kz = 1 / (Z1 - Z0); t.matrixAutoUpdate = false;
+  t.matrix.set(COS * kx, -SIN * kx, (-COS * CENTRE[0] + SIN * CENTRE[1] - X0) * kx, SIN * kz, COS * kz, (-SIN * CENTRE[0] - COS * CENTRE[1] - Z0) * kz, 0, 0, 1); return t;
+}
+
+// ---------- Что где стоит ----------
+/** Основания фонарей по снимку; star — на опоре звезда в кольце, talk — динамики, wire — праздничный каркас. Метры карты. */
+const LAMPS: { p: V2; star?: true; talk?: true; wire?: true }[] = [
+  { p: [369.9, -305.1], wire: true }, { p: [386.5, -320.5], wire: true }, { p: [353.3, -288.5], wire: true }, { p: [345.7, -260.9], wire: true }, { p: [444.2, -246.5], wire: true }, { p: [425.8, -232.3], wire: true }, { p: [478, -312.1], star: true }, { p: [480.1, -299.5], wire: true }, { p: [478.6, -282.3], wire: true },
+  { p: [473.9, -254.3] }, { p: [398.9, -346.6], wire: true }, { p: [421.2, -345.1], wire: true }, { p: [446.5, -344.3], star: true }, { p: [381.6, -344.1] }, { p: [431, -319.2] }, { p: [453, -294.4] }, { p: [406.3, -244.5], star: true, talk: true }, { p: [376.5, -281.2], star: true, talk: true },
+];
+lampSpots.push(...LAMPS.map((l) => l.p));
+/** Вазоны с цветами вдоль бордюров, по снимку. */
+const VASES: V2[] = [[372.6, -307.8], [375.5, -310.2], [378.2, -312.4], [381, -315.1], [383.7, -317.7], [429.3, -235], [432.1, -237.3], [434.9, -239.6], [437.7, -241.9], [440.1, -244.2], [480.1, -296.1], [480.1, -293.2], [479.8, -289.7], [479.2, -286.5], [427.4, -346.3], [431.5, -346.5], [435.2, -346.5], [439.1, -346.1], [442.6, -346.6]];
+/** Отодвигает предмет от асфальта на gap метров: контур дороги местами расходится со снимком до метра. */
+function clear(p: V2, wet: (x: number, z: number) => boolean, gap: number): V2 {
+  let [x, z] = p; for (let k = 0; k < 24; k++) { let dx = 0, dz = 0; for (let i = 0; i < 16; i++) { const a = (i * Math.PI) / 8; for (const r of [gap, gap / 2]) if (wet(x + Math.cos(a) * r, z + Math.sin(a) * r)) { dx -= Math.cos(a); dz -= Math.sin(a); } } const l = Math.hypot(dx, dz); if (!l) break; x += (dx / l) * 0.2; z += (dz / l) * 0.2; }
+  return [x, z];
+}
+export interface SquareLamp { p: V2; /** куда смотрит каркас: направление к дороге */ a: number; star?: true; talk?: true; wire?: true }
+export function squareLamps(wet: (x: number, z: number) => boolean): SquareLamp[] {
+  return LAMPS.map((l) => { const p = clear(l.p, wet, 1.1), [x, z] = local(p), inner = inRing(p[0], p[1], shore.map((q) => world(...q))), q: V2 = inner ? world(AXIS, z) : world(Math.max(-20, Math.min(20, x)), Math.max(0, Math.min(50, z))); return { ...l, p, a: Math.atan2(-(q[1] - p[1]), q[0] - p[0]) }; });
+}
+/** Снято ли это место со снимка: здесь фонари не расставляются по правилу. */
+export const surveyed = (x: number, z: number) => x > 338 && x < 492 && z > -350 && z < -222;
+export const squareVases = (wet: (x: number, z: number) => boolean) => VASES.map((p) => clear(p, wet, 1));
+
+/** Ели в ряд за гранитной стенкой: по пять с каждой стороны. */
+export const victoryPlants = (): Plant[] => [-1, 1].flatMap((k) => [23.6, 26.5, 29.4, 32.3, 35.2].map((z, i): Plant => ({ p: world(AXIS + k * 19.8, z), kind: 'spruce', scale: 0.42 + hash(i * 3.7 + k) * 0.06 })));
+/** Саженцы в клумбах вдоль дома 37 на улице Киселёва. */
+export const streetSaplings = (wet: (x: number, z: number) => boolean): Plant[] => [8, 15, 22].map((t) => ({ p: clear([409.7 - 0.64 * t - 0.768 * 5.5, -362.8 - 0.768 * t + 0.64 * 5.5], wet, 1.6), kind: 'sapling', bed: Math.atan2(0.768, -0.64) }));
+/** Выход метро на островке: 5,9 на 3,7 м в каждую сторону от середины, срезанные углы — к дороге. */
+const EXIT = { x: 17.2, z: 50, a: 5.9, b: 3.7, c: 1.5 };
+const exitRing = (k: number, pad = 0, cut = 0): V2[] => { const { x, z, a, b, c } = EXIT, A = a + pad, B = b + pad; return ([[-A, -b + cut], [-A, B - c], [-A + c, B], [A - c, B], [A, B - c], [A, -b + cut]] as V2[]).map(([u, v]) => world(AXIS + k * (x + v), z + u)); };
+/** Проёмы в земле под выходами. */
+export const exitHoles = () => [-1, 1].map((k) => exitRing(k, -0.2));
+export const inExit = (x: number, z: number, pad: number) => [-1, 1].some((k) => inRing(x, z, exitRing(k, pad, -pad)));
+/** Гранитная стенка вокруг елей: вдоль дороги и с торцов. Линии по середине верха. */
+const curbs = (k: number): V2[] => { const x = (z: number) => { const r = inset(1.5); let best = k * 20; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; if (p[1] > z !== q[1] > z && Math.sign(p[0]) === k) best = p[0] + ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]); }); return best; }; return [[AXIS + k * 15.3, 20.7], [x(20.7), 20.7], [x(29), 29], [x(37.9), 37.9], [AXIS + k * 15.3, 37.9]]; };
+const box = (x0: number, x1: number, z0: number, z1: number): V2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => world(x, z));
+/** Во что упирается машина. */
+export function victoryWalls(): V2[][] {
+  const out: V2[][] = [Array.from({ length: 16 }, (_, k) => { const i = k >> 1, a = (i * Math.PI) / 4, R = i % 2 ? 17.2 : 15, w = i % 2 ? 2.3 : 6, s = k % 2 ? 1 : -1; return world(Math.cos(a) * R - Math.sin(a) * w * s, Math.sin(a) * R + Math.cos(a) * w * s); }), box(-3.3, 3.3, 20, 26.6)];
+  out.push(cafe(-0.1).outline);
+  for (const k of [-1, 1]) { const c = curbs(k), z = [22.4, 37.8], x = AXIS + k * 14.2; out.push(c.map((p) => world(...p)), exitRing(k), box(x - 0.9, x + 0.9, z[0], z[1])); }
   return out;
 }
-export const victoryPlants = (map: CityMap): Plant[] => ([[-19, 20], [-21.5, 24], [-19, 28], [-21, 32.5], [-19, 37], [20, 22], [21, 40]] as V2[]).map(([x, z], i) => ({ p: world(map, x, z), kind: 'spruce', scale: 0.36 + hash(i + 3) * 0.12 }));
-/** Во что упирается машина: ступени обелиска и гранитные стенки. */
-export const victoryWalls = (map: CityMap): V2[][] => [[-9.2, 9.2, -9.2, 9.2], [-19.5, -10.6, -2, 0.4], [10.6, 19.5, -2, 0.4], [-13.5, -9.5, 24.5, 32], [9.5, 13.5, 24.5, 32]].map(([a, b, c, d]) => [[a, c], [b, c], [b, d], [a, d]].map(([x, z]) => world(map, x, z)));
+/** Добавляет препятствия: нормаль [dz, −dx] каждого ребра должна смотреть наружу. */
+export function blockSquare(add: (a: V2, b: V2, o: Building) => void) {
+  for (const r of victoryWalls()) { const area = r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0), o: Building = { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; if (area > 0) add(p, q, o); else add(q, p, o); }); }
+}
 
-/** Собирает монумент; возвращает переключатель подсветки и движение огня. */
-export function buildVictory(map: CityMap, scene: THREE.Scene) {
-  const g = new THREE.Group(); g.position.set(map.victory[0], 0, map.victory[1]); g.rotation.y = ANGLE;
-  const st = new Mesher(), br = new Mesher(), gold = new Mesher(), red = new Mesher(), C = (c: string) => new THREE.Color(c);
-  const grey = C('#8d8b84'), mid = C('#75736d'), dark = C('#4a4642'), rose = C('#7d4a40'), bronze = C('#4c463c'), leaf = C('#5a5a42');
-  const tier = (m: Mesher, a: number, b: number, y0: number, y1: number, c: THREE.Color) => { // квадратный ярус, грани могут быть наклонными
-    const q = (h: number, i: number): V2 => [[h, h], [-h, h], [-h, -h], [h, -h]][i % 4] as V2;
-    for (let i = 0; i < 4; i++) m.wall(q(a, i), q(a, i + 1), y0, q(b, i), q(b, i + 1), y1, c, [0, (2 * a) / 3], [y0 / 3, y1 / 3]);
-  };
-  const lid = (m: Mesher, h: number, y: number, c: THREE.Color) => quad(m, [[-h, y, -h], [h, y, -h], [h, y, h], [-h, y, h]], [0, 1, 0], c, [[0, 0], [h * 0.67, 0], [h * 0.67, h * 0.67], [0, h * 0.67]]);
-  const face = (i: number, h: number) => { const a = (i * Math.PI) / 2, n: V2 = [Math.sin(a), Math.cos(a)], u: V2 = [-n[1], n[0]]; return new Edge([n[0] * h - u[0] * h, n[1] * h - u[1] * h], [n[0] * h + u[0] * h, n[1] * h + u[1] * h]); }; // i = 0 — к вечному огню
-
-  // Ступени и ступенчатое основание
-  for (let k = 0; k < 7; k++) { const h = 9 - k * 0.36; tier(st, h, h, k ? k * 0.17 : -2.5, (k + 1) * 0.17, k % 2 ? grey : mid); lid(st, h, (k + 1) * 0.17, grey); }
-  tier(st, 6.6, 4.5, 1.19, 3.2, grey); lid(st, 4.5, 3.2, grey); tier(st, 3.95, 3.8, 3.2, 3.5, mid); tier(st, 3.8, 3.35, 3.5, 4.6, grey); tier(st, 3.35, 3.3, 4.6, 5.1, mid); lid(st, 3.3, 5.1, grey);
-  tier(st, 2.9, 2.9, 5.1, 8.7, mid); tier(st, 3.3, 3.45, 8.7, 8.95, grey); tier(st, 3.45, 3.45, 8.95, 9.2, grey); quad(st, [[-3.3, 8.7, -3.3], [3.3, 8.7, -3.3], [3.3, 8.7, 3.3], [-3.3, 8.7, 3.3]], [0, -1, 0], mid, [[0, 0], [1, 0], [1, 1], [0, 1]]); lid(st, 3.45, 9.2, grey);
-  tier(st, 2.75, 2.7, 9.2, 9.8, mid); lid(st, 2.7, 9.8, grey); tier(st, 2.4, 2.35, 9.8, 10.4, grey); lid(st, 2.35, 10.4, grey); tier(st, 2.1, 1.88, 10.4, 10.8, mid);
-  // Ствол с узорными поясами и вершина
-  const Y0 = 10.8, Y1 = 33.2, r = (y: number) => 1.84 - ((y - Y0) / (Y1 - Y0)) * 0.36; tier(st, r(Y0), r(Y1), Y0, Y1, grey);
-  for (const [y, h] of [[15.4, 0.5], [18.7, 0.4], [21.9, 0.4], [24.6, 0.4], [27.2, 0.4], [30.1, 1.5]]) {
-    tier(st, r(y) + 0.035, r(y + h) + 0.035, y, y + h, mid);
-    for (let i = 0; i < 4; i++) { const e = face(i, r(y + h / 2)), n = Math.max(6, Math.round(e.len / 0.42)), rows = Math.round(h / 0.42) || 1; for (let j = 0; j < n; j++) for (let k = 0; k < rows; k++) { const s = ((j + 0.5) * e.len) / n, v = y + ((k + 0.5) * h) / rows, w = 0.15; quad(st, [e.pt(s, v - w, 0.06), e.pt(s + w, v, 0.06), e.pt(s, v + w, 0.06), e.pt(s - w, v, 0.06)], [e.n[0], 0, e.n[1]], (j + k) % 2 ? dark : grey, [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]]); } }
+// ---------- Кафе ----------
+/** Терраса кафе «Берёзка» вдоль вогнутого фасада дома 40: точки у стены и внешний край, шаг около 2,6 м. */
+function cafe(pad = 0) {
+  const wall: V2[] = [[499.5, -303.4], [499.5, -297.5], [498.5, -290.2], [497.2, -283.6], [495.4, -278.1]], st: { p: V2; q: V2 }[] = [];
+  wall.forEach((a, i) => { const b = wall[i + 1]; if (!b) return; const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(l / 2.6), at = (t: number): V2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; for (let k = 0; k < n + (i === wall.length - 2 ? 1 : 0); k++) st.push({ p: at(k / n), q: at(k / n) }); });
+  st.forEach((s, i) => { const a = st[Math.max(0, i - 1)].p, b = st[Math.min(st.length - 1, i + 1)].p, l = Math.hypot(b[0] - a[0], b[1] - a[1]), n: V2 = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; s.q = [s.p[0] + n[0] * (4.4 + pad), s.p[1] + n[1] * (4.4 + pad)]; });
+  return { st, outline: [...st.map((s) => s.p), ...st.map((s) => s.q).reverse()] };
+}
+/** Зал за стеклом: тёмные стены, полки, тёплые лампы, столы и люди в глубине. */
+function interior() {
+  const W = 1024, H = 256, el = document.createElement('canvas'); el.width = W; el.height = H; const c = el.getContext('2d')!, g = c.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#6e4c2c'); g.addColorStop(0.35, '#4a3320'); g.addColorStop(0.75, '#241a13'); g.addColorStop(1, '#120e0b'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9; i++) { const x = i * 114 + hash(i) * 30; c.fillStyle = i % 3 ? '#33251a' : '#7d5a35'; c.fillRect(x, 60, 58 + hash(i + 9) * 24, 92); c.fillStyle = 'rgba(255,205,140,0.25)'; for (let k = 0; k < 4; k++) c.fillRect(x + 6 + k * 13, 74 + (k % 2) * 34, 8, 20); }
+  for (let i = 0; i < 16; i++) { const x = (i + 0.5) * 64, y = 40 + hash(i * 3) * 22, r = c.createRadialGradient(x, y, 1, x, y, 44); r.addColorStop(0, 'rgba(255,226,170,1)'); r.addColorStop(0.16, 'rgba(255,196,120,0.75)'); r.addColorStop(1, 'rgba(255,170,90,0)'); c.fillStyle = r; c.fillRect(x - 46, y - 46, 92, 92); }
+  for (let i = 0; i < 14; i++) { const x = i * 73 + hash(i + 40) * 30; c.fillStyle = '#17110d'; c.fillRect(x, 188, 46, 7); c.fillRect(x + 20, 194, 6, 60); if (hash(i + 77) < 0.6) { c.beginPath(); c.arc(x - 6, 150, 9, 0, 7); c.fill(); c.fillRect(x - 18, 160, 24, 60); } }
+  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
+}
+const UMBRELLAS: V2[] = [[441, -360.4], [446.6, -359.6], [452.4, -358], [459.6, -361.4]];
+/** Стеклянная терраса с маркизой и ящиками цветов, летние зонты у дома 37. Возвращает ночной свет. */
+function buildCafe(scene: THREE.Scene, wet: (x: number, z: number) => boolean) {
+  const { st } = cafe(), frame = new Mesher(), cloth = new Mesher(), glass = new Mesher(), warm = new Mesher(), C = (c: string) => new THREE.Color(c), dark = C('#25272a'), wood = C('#6b625a'), white = C('#e6e4dd'), flowers: THREE.Matrix4[] = [];
+  const both = (m: Mesher, a: V2, b: V2, y0: number, y1: number, c: THREE.Color) => { m.wall(a, b, y0, a, b, y1, c); m.wall(b, a, y0, b, a, y1, c); };
+  const post = (m: Mesher, [x, z]: V2, w: number, y0: number, y1: number, c: THREE.Color) => { const r: V2[] = [[x - w, z - w], [x + w, z - w], [x + w, z + w], [x - w, z + w]]; r.forEach((a, i) => both(m, a, r[(i + 1) % 4], y0, y1, c)); m.flat(r, [], y1, c); };
+  const mix = (a: V2, b: V2, t: number): V2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  st.forEach(({ p, q }, i) => {
+    post(frame, q, 0.05, 0, 2.95, dark); const s = st[i + 1]; if (!s) return; const e = mix(p, q, 1.09), f = mix(s.p, s.q, 1.09);
+    for (const [a, b] of [[p, s.p], [s.p, p]] as const) cloth.wall(a, b, 3.5, a === p ? e : f, b === p ? e : f, 3, white, [0, 1], [0, 1]);
+    both(cloth, e, f, 2.72, 3, C('#d9d6cd')); both(frame, q, s.q, 2.78, 2.9, dark); both(frame, q, s.q, 0, 0.12, dark); both(glass, q, s.q, 0.12, 2.78, C('#ffffff')); const h = mix(q, s.q, 0.5); post(frame, h, 0.025, 0, 2.8, dark);
+    warm.wall(mix(p, q, 0.05), mix(s.p, s.q, 0.05), 0.1, mix(p, q, 0.05), mix(s.p, s.q, 0.05), 3.2, C('#ffffff'), [i / 4, (i + 1) / 4], [0, 1]); frame.flat([p, s.p, s.q, q], [], 0.06, C('#4a4038'));
+    for (const t of [0.27, 0.73]) { const c = mix(mix(q, s.q, t), mix(p, s.p, t), -0.14), d: V2 = [(s.q[0] - q[0]) / 2.6, (s.q[1] - q[1]) / 2.6], n: V2 = [-d[1], d[0]], k = (u: number, v: number): V2 => [c[0] + d[0] * u + n[0] * v, c[1] + d[1] * u + n[1] * v], r = [k(-0.55, -0.2), k(0.55, -0.2), k(0.55, 0.2), k(-0.55, 0.2)]; r.forEach((a, j) => both(frame, a, r[(j + 1) % 4], 0, 0.62, wood)); for (const u of [-0.36, 0, 0.36]) { const o = k(u, 0); flowers.push(new THREE.Matrix4().makeRotationY(o[0] * 5).scale(new THREE.Vector3(0.7, 0.8, 0.7)).setPosition(o[0], 0.56, o[1])); } }
+    // Столики внутри
+    const t = mix(mix(p, s.p, 0.5), mix(q, s.q, 0.5), 0.55); post(frame, t, 0.04, 0, 0.72, dark); post(frame, t, 0.38, 0.72, 0.76, C('#8d7458'));
+  });
+  st.forEach((s, i) => { if (i === 0) both(glass, s.p, s.q, 0.1, 2.9, C('#ffffff')); if (i === st.length - 1) both(frame, s.p, s.q, 0, 3, C('#1d1f21')); }); // дальний от площади торец глухой
+  // Буквы над террасой
+  const el = document.createElement('canvas'); el.width = 512; el.height = 64; const x = el.getContext('2d')!; x.font = '600 50px Georgia, serif'; x.textBaseline = 'middle'; x.fillStyle = '#efe9da'; [...'БЕРЁЗКА'].forEach((c, i) => { x.textAlign = 'center'; x.fillText(c, 40 + i * 72, 36); });
+  const map = new THREE.CanvasTexture(el); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const [a, b] = [st[2].p, st[4].p], sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.575), new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.35, roughness: 0.4, metalness: 0.3, emissive: 0xfff0d0, emissiveMap: map, emissiveIntensity: 0 }));
+  const nx = -(b[1] - a[1]), nz = b[0] - a[0], nl = Math.hypot(nx, nz); sign.rotation.y = Math.atan2(nx, nz); const sg = new THREE.Group(); sg.add(sign); sg.position.set((a[0] + b[0]) / 2 + (nx / nl) * 0.35, 0, (a[1] + b[1]) / 2 + (nz / nl) * 0.35); sign.position.y = 4.8; scene.add(sg);
+  for (const u of UMBRELLAS) { // зонт на стойке, помост, цветочные ящики
+    const c = clear(u, wet, 3.4), a = 0.72, k = (x: number, z: number): V2 => [c[0] + Math.cos(a) * x - Math.sin(a) * z, c[1] + Math.sin(a) * x + Math.cos(a) * z], sq = (r: number) => [k(-r, -r), k(r, -r), k(r, r), k(-r, r)], big = sq(2.35), top = sq(0.12), deck = sq(2.2);
+    big.forEach((e, i) => { const j = (i + 1) % 4; cloth.wall(e, big[j], 2.45, top[i], top[j], 3.35, white); cloth.wall(big[j], e, 2.45, top[j], top[i], 3.35, white); both(cloth, e, big[j], 2.25, 2.45, C('#dedbd2')); both(frame, deck[i], deck[j], 0, 0.14, wood); });
+    post(frame, c, 0.04, 0, 3.3, dark); frame.flat(deck, [], 0.14, C('#7b6a58')); for (const [x, z] of [[-1.1, -1], [1.1, -1], [-1.1, 1], [1.1, 1]]) { post(frame, k(x, z), 0.04, 0.14, 0.86, dark); post(frame, k(x, z), 0.36, 0.86, 0.9, C('#8d7458')); for (const s of [-1, 1]) post(frame, k(x, z + s * 0.62), 0.2, 0.55, 0.6, dark); }
+    for (const x of [-1.5, -0.5, 0.5, 1.5]) { const o = k(x, 2.1); post(frame, o, 0.24, 0.14, 0.6, wood); flowers.push(new THREE.Matrix4().makeRotationY(x).scale(new THREE.Vector3(0.7, 0.8, 0.7)).setPosition(o[0], 0.54, o[1])); }
   }
-  quad(st, [[-1.58, Y1, -1.58], [1.58, Y1, -1.58], [1.58, Y1, 1.58], [-1.58, Y1, 1.58]], [0, -1, 0], mid, [[0, 0], [1, 0], [1, 1], [0, 1]]); tier(st, 1.58, 1.58, Y1, Y1 + 0.18, mid); lid(st, 1.58, Y1 + 0.18, mid); tier(st, 1.46, 0.42, Y1 + 0.18, 36, grey); lid(st, 0.42, 36, grey);
+  const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, ...o }), room = interior(), lit = std({ map: room, emissive: 0xffffff, emissiveMap: room, emissiveIntensity: 0, side: THREE.DoubleSide });
+  for (const [m, mat] of [[frame, std({})], [cloth, std({ side: THREE.DoubleSide })], [warm, lit], [glass, std({ transparent: true, opacity: 0.62, color: 0x39434a, roughness: 0.06, metalness: 0.75, envMapIntensity: 1.1, depthWrite: false })]] as const) { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = m !== glass; o.receiveShadow = true; scene.add(o); }
+  scatter(scene, 'Clump', flowers, { shadow: false }); return (k: number) => { lit.emissiveIntensity = k * 1.6; sign.material.emissiveIntensity = k * 0.9; };
+}
 
-  for (let i = 0; i < 4; i++) {
-    const e = face(i, 2.9), L = e.len, n: P3 = [e.n[0], 0, e.n[1]];
-    // Горельеф: два ряда фигур, знамёна и оружие, рама
-    e.front(br, 0.15, L - 0.15, 5.25, 8.55, 0.03, C('#38342e'));
-    for (const [a, b, c, d] of [[0, L, 5.1, 5.3], [0, L, 8.5, 8.7], [0, 0.2, 5.1, 8.7], [L - 0.2, L, 5.1, 8.7]]) block(e, br, a, b, c, d, 0, 0.3, bronze);
-    block(e, br, -0.3, 0, 5.1, 8.7, 0, 0.3, bronze);
-    for (let k = 0; k < 8; k++) figure(e, 0.65 + (k * (L - 1.3)) / 7, 0.08, 5.3 + hash(i * 9 + k) * 0.25, 2.75 + hash(i * 5 + k) * 0.25, bronze, (hash(k + i * 3) - 0.5) * 1.4, br);
-    for (let k = 0; k < 6; k++) figure(e, 0.95 + (k * (L - 1.9)) / 5 + (hash(i + k * 4) - 0.5) * 0.3, 0.27, 5.3, 1.9 + hash(i * 7 + k) * 0.45, C('#5b5347'), (hash(k * 3 + i) - 0.5) * 1.6, br);
-    for (let k = 0; k < 7; k++) { const s = 0.7 + hash(i * 11 + k) * (L - 1.4), t = (hash(i * 13 + k) - 0.5) * 1.6, y = 6.4 + hash(k + i) * 0.7; quad(br, [e.pt(s, y, 0.42), e.pt(s + 0.09, y, 0.42), e.pt(s + t + 0.09, y + 1.35, 0.42), e.pt(s + t, y + 1.35, 0.42)], n, C('#6a6050'), [[0, 0], [1, 0], [1, 1], [0, 1]]); }
-    // Герб в венке из колосьев внизу ствола
-    const f = face(i, r(12.9)), M = f.len / 2, D = (a: number, q: number, o: number): P3 => f.pt(M + Math.cos(a) * q * 0.92, 12.9 + Math.sin(a) * q * 1.12, o), fn: P3 = [f.n[0], 0, f.n[1]], uv: V2[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
-    for (let k = 0; k < 24; k++) { const a = (k / 24) * 6.2832, b = ((k + 1) / 24) * 6.2832; quad(br, [D(a, 0, 0.1), D(b, 0, 0.1), D(b, 0.95, 0.1), D(a, 0.95, 0.1)], fn, bronze, uv); quad(br, [D(a, 0.9, 0.12), D((a + b) / 2, 1.35, 0.26), D(b, 0.95, 0.24), D((a + b) / 2, 0.8, 0.2)], fn, k % 2 ? leaf : bronze, uv); }
-    for (let k = 0; k < 5; k++) { const a = Math.PI / 2 + (k * 6.2832) / 5; quad(br, [D(a, 0.55, 0.2), D(a + 0.63, 0.22, 0.17), D(0, 0, 0.24), D(a - 0.63, 0.22, 0.17)], fn, C('#77694c'), uv); }
-  }
-  // Меч и венок на склоне основания, к вечному огню
-  const slope = (x: number, t: number): P3 => [x, 1.19 + t * 2.01 + 0.07, 6.6 - t * 2.1 + 0.07], sw = (a: number, b: number, t0: number, t1: number, c: THREE.Color) => quad(br, [slope(a, t0), slope(b, t0), slope(b, t1), slope(a, t1)], [0, 0.72, 0.69], c, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-  sw(-2.1, 1.5, 0.62, 0.7, C('#6a6455')); sw(1.5, 1.65, 0.5, 0.82, bronze); sw(1.65, 2.2, 0.63, 0.69, bronze);
-  for (let k = 0; k < 22; k++) { const a = (k / 22) * 6.2832; sw(Math.cos(a) * 0.55 - 0.09, Math.cos(a) * 0.55 + 0.09, 0.32 + Math.sin(a) * 0.17, 0.4 + Math.sin(a) * 0.17, k % 2 ? leaf : C('#7a7350')); }
-
-  // Орден «Победа» на вершине: золотые лучи, серебряная звезда с красными гранями, медальон
-  lathe(gold, [0, 0, 0], 36, [[0.34, 0], [0.12, 0.2], [0.12, 0.55], [0.3, 0.62], [0.12, 0.75]], 10, C('#d9a93a'));
-  const YS = 38.05, S = (a: number, q: number, o: number): P3 => [Math.sin(a) * q, YS + Math.cos(a) * q, o], uv: V2[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
-  for (const d of [1, -1]) {
-    const nn: P3 = [0, 0, d];
-    for (let k = 0; k < 30; k++) { const a = (k / 30) * 6.2832, long = 0.95 + 0.38 * Math.abs(Math.cos(a * 2.5 + Math.PI / 2)); quad(gold, [S(a - 0.1, 0.3, 0.06 * d), S(a - 0.05, long, 0.03 * d), S(a + 0.05, long, 0.03 * d), S(a + 0.1, 0.3, 0.06 * d)], nn, C(k % 2 ? '#e2b445' : '#c9952c'), uv); }
-    for (let k = 0; k < 5; k++) { const a = (k * 6.2832) / 5; for (const s of [-1, 1]) { quad(gold, [S(a, 1.36, 0.1 * d), S(a + s * 0.628, 0.56, 0.1 * d), S(0, 0, 0.26 * d), S(a, 0.7, 0.24 * d)], [s * 0.3 * Math.cos(a), 0, d], C('#e9e4d4'), uv); quad(red, [S(a, 1.12, 0.17 * d), S(a + s * 0.5, 0.52, 0.17 * d), S(0, 0, 0.29 * d), S(a, 0.65, 0.27 * d)], nn, C('#b5162a'), uv); } }
-    for (let k = 0; k < 18; k++) { const a = (k / 18) * 6.2832, b = ((k + 1) / 18) * 6.2832; quad(gold, [S(a, 0, 0.33 * d), S(b, 0, 0.33 * d), S(b, 0.36, 0.33 * d), S(a, 0.36, 0.33 * d)], nn, C('#5f8f95'), uv); quad(gold, [S(a, 0.36, 0.35 * d), S(b, 0.36, 0.35 * d), S(b, 0.46, 0.3 * d), S(a, 0.46, 0.3 * d)], nn, C('#e2b445'), uv); }
-  }
-
-  // Вечный огонь: плита из красного гранита, бронзовая звезда-чаша
-  const F = new Edge([4, 17], [-4, 17]), low = -1.2; // спереди — к площади
-  block(F, st, 0, 8, low, 0.16, -7, 0.5, rose); block(F, st, 0.7, 7.3, 0.16, 0.34, -6.3, -0.2, dark);
-  const cx = 0, cz = 13.7, R = (a: number, q: number, y: number): P3 => [cx + Math.sin(a) * q, y, cz + Math.cos(a) * q];
-  for (let k = 0; k < 5; k++) { const a = (k * 6.2832) / 5; for (const s of [-1, 1]) quad(gold, [R(a, 1.9, 0.38), R(a + s * 0.628, 0.8, 0.38), R(0, 0, 0.62), R(a, 0.9, 0.6)], [s * Math.cos(a) * 0.4, 1, -s * Math.sin(a) * 0.4], C('#a8843c'), uv); }
-  lathe(br, [cx, 0, cz], 0.38, [[0.5, 0], [0.46, 0.3], [0.3, 0.32], [0.28, 0.2]], 14, bronze);
-  // Стенки лестницы и плиты с бронзовыми венками
+// ---------- Сборка ----------
+const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
+/** Матрица предмета: местное место, поворот от оси z и размер. */
+const put = (x: number, z: number, turn = 0, y = 0, k = 1) => { const [a, b] = world(x, z); return new THREE.Matrix4().compose(new THREE.Vector3(a, y, b), new THREE.Quaternion().setFromAxisAngle(UP, ANGLE + turn), k === 1 ? ONE : ONE.clone().multiplyScalar(k)); };
+/** Предмет, наклонённый вместе с землёй: X — вдоль проспекта, Z — к дороге. */
+function tilted(x: number, z: number, side: number) {
+  const o = world(x, z), u = world(x, z + side), v = world(x + side, z), ex: V2 = [u[0] - o[0], u[1] - o[1]], ez: V2 = [v[0] - o[0], v[1] - o[1]], y = (a: number, b: number) => groundAt(o[0] + ex[0] * a + ez[0] * b, o[1] + ex[1] * a + ez[1] * b);
+  const w = -ex[1] * ez[0] + ex[0] * ez[1] > 0 ? 1 : -1; // X × Y = Z: иначе модель вывернется
+  return new THREE.Matrix4().set(ex[0] * w, 0, ez[0], o[0], ((y(5, 0) - y(-5, 0)) / 10) * w, 1, (y(0, 3) - y(0, -3)) / 6, (y(5, 0) + y(-5, 0) + y(0, 3) + y(0, -3)) / 4, ex[1] * w, 0, ez[1], o[1], 0, 0, 0, 1);
+}
+/** Собирает площадь; возвращает переключатель подсветки и движение огня. */
+export function buildVictory(scene: THREE.Scene, wet: (x: number, z: number) => boolean, note: (kind: string, x: number, z: number) => void) {
+  const evening = buildCafe(scene, wet);
+  const base = groundAt(...CENTRE) + 0.98; // верх ступеней: спереди видно семь, сзади, выше по склону, — пять
+  scatter(scene, 'Monument', [put(0, 0, 0, base)], { level: true });
+  scatter(scene, 'Wreath', [0, 1, 2, 3].map((i) => { const a = Math.PI / 4 + (i * Math.PI) / 2; return put(Math.sin(a) * 14.95, Math.cos(a) * 14.95, a, base); }), { level: true });
+  scatter(scene, 'Flame', [put(0.2, 23.3)]); scatter(scene, 'Exit', [-1, 1].map((k) => tilted(AXIS + k * EXIT.x, EXIT.z, k)), { level: true });
+  // Камни двенадцати городов-героев лицом к площади, между ними низкие светильники
+  const stones = [-1, 1].flatMap((k) => Array.from({ length: 6 }, (_, i) => put(AXIS + k * 14.3, 23.4 + i * 2.75, (-k * Math.PI) / 2))); scatter(scene, 'City', stones);
+  scatter(scene, 'Bollard', [-1, 1].flatMap((k) => Array.from({ length: 5 }, (_, i) => put(AXIS + k * 14.75, 24.78 + i * 2.75, (-k * Math.PI) / 2))));
+  // Стланик в ящиках: у проходов и вдоль газона за выходом
+  const pots = [-1, 1].flatMap((k) => [[k * 20.6, -5.2, 1], [k * 18.7, -12, 0.6], [k * 4.2, -22.4, 0], [k * 6.6, -22.2, 0], [k * 15.4, 58.2, 1.5], [k * 15.4, 60.8, 1.6], [k * 15.4, 63.4, 1.5]] as [number, number, number][]).map(([x, z, a], i) => put(AXIS + x, z, a, 0, 0.85 + hash(i) * 0.25)); scatter(scene, 'Juniper', pots);
+  // Цветы: косые ряды, лента вдоль бордюра у выходов и на задней дуге
+  const red: THREE.Matrix4[][] = [[], [], [], []], yellow: THREE.Matrix4[] = [], r = inset(1.5), clump = (l: THREE.Matrix4[], x: number, z: number) => { const h = hash(x * 3.1 + z * 7.7); l.push(put(x + (h - 0.5) * 0.16, z + (hash(h * 91) - 0.5) * 0.16, h * 6.28, 0, 0.85 + h * 0.4)); };
   for (const k of [-1, 1]) {
-    const e = new Edge([k * 15 + 4.4, 0.4], [k * 15 - 4.4, 0.4]); block(e, st, 0, 8.8, low, 1.35, -2.4, 0, dark); block(e, st, -0.1, 8.9, 1.35, 1.5, -2.5, 0.1, mid);
-    for (let j = 0; j < 26; j++) lathe(br, e.pt(0.5 + (j % 13) * 0.65, 0, j < 13 ? -0.7 : -1.7), 1.45, [[0.36, 0], [0.42, 0.18], [0.25, 0.42], [0.02, 0.5]], 6, C(j % 3 ? '#4f7a35' : '#c23a34'));
-    const w = new Edge([k * 11.5 + 2, 32], [k * 11.5 - 2, 32]), P = (s: number, y: number, o: number) => w.pt(s, y, o); // наклонная плита, верх дальше от площади
-    for (const [s, d] of [[0, -1], [4, 1]]) for (const [a, ya, b, yb] of [[0, 0.3, -5.5, 1.7], [-5.5, 1.7, -7.5, 1.7]]) quad(st, [P(s, low, a), P(s, low, b), P(s, yb, b), P(s, ya, a)], [w.u[0] * d, 0, w.u[1] * d], dark, [[-a / 3, low / 3], [-b / 3, low / 3], [-b / 3, yb / 3], [-a / 3, ya / 3]]);
-    quad(st, [P(0, 0.3, 0), P(4, 0.3, 0), P(4, 1.7, -5.5), P(0, 1.7, -5.5)], [0, 0.97, 0.25], dark, [[0, 0], [1.3, 0], [1.3, 1.9], [0, 1.9]]); quad(st, [P(0, 1.7, -5.5), P(4, 1.7, -5.5), P(4, 1.7, -7.5), P(0, 1.7, -7.5)], [0, 1, 0], dark, [[0, 0], [1.3, 0], [1.3, 0.6], [0, 0.6]]);
-    w.front(st, 0, 4, low, 0.3, 0, dark); quad(st, [P(0, low, -7.5), P(4, low, -7.5), P(4, 1.7, -7.5), P(0, 1.7, -7.5)], [0, 0, -1], dark, uv);
-    for (let j = 0; j < 40; j++) { const a = (j / 20) * 6.2832, q = j < 20 ? 0.95 : 1.2, s = 2 + Math.cos(a) * q, o = -2.9 + Math.sin(a) * q * 1.25; lathe(br, P(s, 0, o), 0.3 + (-o / 5.5) * 1.4, [[0.2, -0.05], [0.24, 0.1], [0.02, 0.24]], 5, j % 2 ? leaf : bronze, 1); }
+    const bed = clip(inset(1.3), LAWNS[3].map(([a, b, c]) => [a * k, b, c + a * k * AXIS - 0.5] as [number, number, number]));
+    for (let row = 0; row < 4; row++) for (let w = 0; w < 3; w++) for (let t = -14; t < 14; t += 0.38) { const o = (row - 1.5) * 3.5 + (w - 1) * 0.36, x = AXIS + k * (20 + (t * 0.64 + o * 0.77)), z = 11.5 - t * 0.77 + o * 0.64; if (inRing(x, z, bed)) clump(red[k < 0 ? 0 : 1], x, z); }
   }
+  r.forEach((p, i) => { const q = r[(i + 1) % r.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n: V2 = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l], s = n[0] * (AXIS - p[0]) + n[1] * (23 - p[1]) > 0 ? 1 : -1;
+    for (let t = 0.2; t < l; t += 0.38) for (let w = 0; w < 3; w++) { const x = p[0] + ((q[0] - p[0]) * t) / l + n[0] * s * w * 0.36, z = p[1] + ((q[1] - p[1]) * t) / l + n[1] * s * w * 0.36, side = Math.abs(x - AXIS); if (z > 43.4 && side > 15.4) clump(red[x < 0 ? 2 : 3], x, z); else if (z < -4.2 && side > 3 && w < 2) clump(yellow, x, z); } });
+  for (const l of red) scatter(scene, 'Clump', l, { shadow: false }); scatter(scene, 'Clump', yellow, { shadow: false, petals: 0xe6b422 });
+  for (const m of [...stones, ...pots]) note('monument', m.elements[12], m.elements[14]);
+  // Стенка вокруг елей: полированный гранит, верх светлее
+  const wall = new Mesher(), dark = new THREE.Color('#3a3f42'), pale = new THREE.Color('#8e9392');
+  for (const k of [-1, 1]) { const c = curbs(k); c.forEach((p, i) => { const q = c[i + 1]; if (!q) return; const l = Math.hypot(q[0] - p[0], q[1] - p[1]), d: V2 = [((q[0] - p[0]) / l) * 0.24, ((q[1] - p[1]) / l) * 0.24], e = (v: V2, s: number, t: number): V2 => world(v[0] + d[0] * t - d[1] * s, v[1] + d[1] * t + d[0] * s), a = e(p, 1, -1), b = e(q, 1, 1), f = e(p, -1, -1), g = e(q, -1, 1);
+    const side = (u: V2, v: V2) => { for (const [m, n] of [[u, v], [v, u]]) wall.wall(m, n, -0.3, m, n, 0.46, dark, [0, l / 3], [0, 0.25]); }; side(a, b); side(f, g); side(a, f); side(b, g); wall.flat([a, b, g, f], [], 0.46, pale); }); }
+  const w = new THREE.Mesh(wall.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.1 })); w.castShadow = w.receiveShadow = true; scene.add(w);
 
-  const add = (m: Mesher, mat: THREE.Material) => { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = o.receiveShadow = true; g.add(o); return o; }, std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
-  const slabs = granite(), stone = flood(weathered(std({ map: slabs, roughness: 0.5 }), 0.2), { name: 'victory-stone', power: 2.2, color: 0xffd9ae, reach: 34, step: 0, local: true }), relief = std({ side: THREE.DoubleSide, roughness: 0.5, metalness: 0.45, emissive: 0xb87a3c, emissiveIntensity: 0 });
-  add(st, stone); add(br, relief);
-  relief.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb * (2.0 + 6.0 * max(0.0, -normal.y + 0.2));'); }; relief.customProgramCacheKey = () => 'victory-relief'; // свет снизу лепит фигуры
-  const shine = std({ roughness: 0.28, metalness: 0.75, emissive: 0x6b4a10, emissiveIntensity: 0.25 }), ruby = std({ roughness: 0.25, emissive: 0x9c0a18, emissiveIntensity: 0.35, side: THREE.DoubleSide }); shine.side = THREE.DoubleSide; add(gold, shine); add(red, ruby);
   // Пламя: несколько языков с прозрачностью к краям
   const el = document.createElement('canvas'); el.width = 64; el.height = 128; const c = el.getContext('2d')!;
   for (const [col, k] of [['#ff5a0a', 1], ['#ffa726', 0.72], ['#fff2b0', 0.4]] as const) { c.filter = 'blur(3px)'; c.fillStyle = col; c.beginPath(); c.moveTo(32, 128 - 118 * k); c.bezierCurveTo(32 + 14 * k, 128 - 70 * k, 32 + 30 * k, 128 - 40 * k, 32 + 12 * k, 126); c.lineTo(32 - 12 * k, 126); c.bezierCurveTo(32 - 30 * k, 128 - 40 * k, 32 - 8 * k, 128 - 60 * k, 32, 128 - 118 * k); c.fill(); }
   const fire = new THREE.CanvasTexture(el); fire.colorSpace = THREE.SRGBColorSpace; const fm = new THREE.MeshBasicMaterial({ map: fire, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-  const tongues: THREE.Mesh[] = []; for (let k = 0; k < 3; k++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.6 + k * 0.12).translate(0, 0.75, 0), fm); o.position.set(cx, 0.55, cz); o.rotation.y = (k * Math.PI) / 3; g.add(o); tongues.push(o); }
-  scene.add(g);
-  // Ночью монумент освещён снизу: камень и бронза слегка светятся тёплым
+  const g = new THREE.Group(), [fx, fz] = world(0.2, 23.3); g.position.set(fx, 0, fz); g.rotation.y = ANGLE; scene.add(g);
+  const tongues: THREE.Mesh[] = []; for (let k = 0; k < 3; k++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.5 + k * 0.12).translate(0, 0.72, 0), fm); o.position.set(0, 0.16, 0); o.rotation.y = (k * Math.PI) / 3; g.add(o); tongues.push(o); }
   const tick = (t: number) => tongues.forEach((o, k) => { const a = Math.sin(t * 9 + k * 2.1) * 0.5 + Math.sin(t * 17.3 + k) * 0.3; o.scale.set(1 - a * 0.12, 1 + a * 0.2, 1); o.rotation.z = Math.sin(t * 5.3 + k * 1.7) * 0.09; o.rotation.y = (k * Math.PI) / 3 + t * 0.4; });
-  return { tick, night: (k: number) => { relief.emissiveIntensity = k * 0.9; ruby.emissiveIntensity = 0.35 + k * 1.5; shine.emissiveIntensity = 0.25 + k; } };
+  // Ночью монумент освещён снизу: камень и бронза слегка светятся тёплым
+  const m = look(); return { tick, night: (k: number) => { evening(k); m.bronze.emissiveIntensity = k * 0.55; m.ruby.emissiveIntensity = 0.3 + k * 1.5; m.star.emissiveIntensity = k * 0.9; m.gold.emissiveIntensity = 0.25 + k; m.bulb.emissiveIntensity = 0.7 + k * 0.6; } };
 }

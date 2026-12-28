@@ -1,46 +1,54 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { inRing, type SegGrid } from './geom';
 import { TREE_LAMP } from './nightlight';
 import { granite } from './passportLook';
 import { groundAt } from './terrain';
 import type { Building, V2 } from './types';
 
-// Входы в метро: открытые лестницы в подземные переходы. Модель — tools/blender/make-metro.py, образец для глаз — вход 2-3 «Октябрьской».
-// Места — из OSM: railway=subway_entrance (верх лестницы) и highway=steps (куда она спускается). Числа — метры карты.
-// Входы 1-1, 1-2, 2-1, 2-2 «Октябрьской» находятся внутри домов, поэтому лестниц на улице у них нет.
-const SITES: { n: string; p: V2; q: V2 }[] = [
-  { n: 'Площадь Победы: Киселёва, запад', p: [377.6, -328.9], q: [386.2, -335.8] }, { n: 'Площадь Победы: Киселёва, сквер', p: [390.3, -360.6], q: [397.3, -352.7] },
-  { n: 'Площадь Победы: Киселёва, восток', p: [417.8, -346.6], q: [405.2, -346.5] }, { n: 'Площадь Победы: Захарова, юг', p: [452.4, -234.2], q: [460.6, -241.6] },
-  { n: 'Площадь Победы: Захарова, восток', p: [485.7, -243.2], q: [478.2, -251.9] }, { n: 'Площадь Победы: Захарова, север', p: [478.2, -272], q: [474.1, -260.5] },
-  { n: 'Площадь Победы: монумент, юг', p: [405.4, -250.7], q: [393.4, -264.6] }, { n: 'Площадь Победы: монумент, запад', p: [381.1, -278.9], q: [393.4, -264.6] },
-  { n: 'Площадь Победы 3-1', p: [535.2, -443.6], q: [540.9, -450.6] }, { n: 'Площадь Победы 4-1', p: [554.7, -467.5], q: [547.5, -458.7] },
-  { n: 'Площадь Победы 3-2', p: [561.2, -426.3], q: [565.6, -431.8] }, { n: 'Площадь Победы 4-2', p: [579.4, -448.7], q: [573.1, -441] },
-  { n: 'Октябрьская 2-3', p: [-513.6, 462.2], q: [-506.9, 470.9] }, { n: 'Октябрьская 3-1', p: [-330, 391.2], q: [-322.6, 399.7] },
-  { n: 'Октябрьская 4-1', p: [-378.5, 345.6], q: [-371.6, 354.5] }, { n: 'Октябрьская 4-2', p: [-336.6, 335.9], q: [-351.3, 348.6] },
+// Входы в метро: открытые лестницы в подземные переходы. Модель — tools/blender/make-metro.py; под каждый вход она гнётся и растягивается.
+// Площадь Победы: c — середина лестницы от открытого конца к глухому, w — ширина снаружи, снято со спутникового снимка; два входа идут дугой.
+// Остальные — из OSM: railway=subway_entrance (верх лестницы) и highway=steps (куда она спускается). Числа — метры карты.
+// Два выхода на островок у монумента другого вида: src/victory.ts. Входы 1-1, 1-2, 2-1, 2-2 «Октябрьской» находятся внутри домов.
+const SITES: { n: string; c: V2[]; w?: number }[] = [
+  { n: 'Площадь Победы: Киселёва, запад', c: [[373, -325.6], [383.1, -334.2]], w: 7 }, { n: 'Площадь Победы: Киселёва, восток', c: [[417.8, -346.3], [414.1, -345.4], [410.5, -344.6], [406.8, -345.1], [403.4, -346.1]], w: 4.5 },
+  { n: 'Площадь Победы: Захарова, юг', c: [[449.6, -234.5], [459.3, -242.6]], w: 6.4 }, { n: 'Площадь Победы: Захарова, восток', c: [[485.1, -243.9], [477, -253.4]], w: 4.5 },
+  { n: 'Площадь Победы: Захарова, север', c: [[476.8, -273.8], [474.8, -271], [473.5, -268.1], [473, -264.4], [472.9, -261.1]], w: 4.4 }, { n: 'Площадь Победы: Киселёва, сквер', c: [[390.3, -360.6], [397.3, -352.7]] },
+  { n: 'Площадь Победы 3-1', c: [[535.2, -443.6], [540.9, -450.6]] }, { n: 'Площадь Победы 4-1', c: [[554.7, -467.5], [547.5, -458.7]] },
+  { n: 'Площадь Победы 3-2', c: [[561.2, -426.3], [565.6, -431.8]] }, { n: 'Площадь Победы 4-2', c: [[579.4, -448.7], [573.1, -441]] },
+  { n: 'Октябрьская 2-3', c: [[-513.6, 462.2], [-506.9, 470.9]] }, { n: 'Октябрьская 3-1', c: [[-330, 391.2], [-322.6, 399.7]] },
+  { n: 'Октябрьская 4-1', c: [[-378.5, 345.6], [-371.6, 354.5]] }, { n: 'Октябрьская 4-2', c: [[-336.6, 335.9], [-351.3, 348.6]] },
 ];
-/** Размеры модели: половина ширины внутри и снаружи парапета, длина проёма, высота парапета с камнем. */
-const A = 1.85, B = 2.25, OPEN = 8.8, TOP = 0.85;
-/** p — середина верхней ступени, u — куда спускается; road — с какой стороны проезжая часть. */
-export interface Metro { n: string; p: V2; u: V2; road: 1 | -1 }
-const at = (m: Metro, s: number, o: number): V2 => [m.p[0] + m.u[0] * s - m.u[1] * o, m.p[1] + m.u[1] * s + m.u[0] * o];
-const box = (m: Metro, s0: number, s1: number, o: number) => [at(m, s0, -o), at(m, s1, -o), at(m, s1, o), at(m, s0, o)];
+/** Размеры модели: половина ширины снаружи парапета и сам парапет, где он начинается и кончается по длине, высота с камнем. */
+const B = 2.25, WALL = 0.5, HEAD = -0.95, TAIL = 9.24, TOP = 0.85;
+/** road — с какой стороны проезжая часть; h — половина ширины снаружи, L — длина парапета. */
+export interface Metro { n: string; c: V2[]; h: number; L: number; road: 1 | -1 }
+/** Точка на s метров от открытого конца и o метров вбок. За концами линия продолжается прямо. */
+function along(m: Metro, s: number, o: number): { p: V2; u: V2 } {
+  let i = 1, d = 0; for (; ; i++) { const l = Math.hypot(m.c[i][0] - m.c[i - 1][0], m.c[i][1] - m.c[i - 1][1]); if (s <= d + l || i === m.c.length - 1) { const a = m.c[i - 1], b = m.c[i], u: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], t = s - d; return { p: [a[0] + u[0] * t - u[1] * o, a[1] + u[1] * t + u[0] * o], u }; } d += l; }
+}
+const at = (m: Metro, s: number, o: number) => along(m, s, o).p;
+/** Контур вдоль лестницы от s0 до s1, полуширина o. */
+const ring = (m: Metro, s0: number, s1: number, o: number) => { const n = m.c.length > 2 ? 12 : 1, side = (k: number) => Array.from({ length: n + 1 }, (_, i) => at(m, s0 + ((s1 - s0) * i) / n, k * o)); return [...side(-1), ...side(1).reverse()]; };
 let places: Metro[] = [];
-/** Ставит входы. Если модель шире тротуара в игре, она отодвигается вбок от асфальта. */
+/** Ставит входы. Если модель задевает асфальт, она отодвигается вбок. */
 export function placeMetro(asphalt: (x: number, z: number) => boolean) {
-  places = SITES.map(({ n, p, q }) => {
-    const L = Math.hypot(q[0] - p[0], q[1] - p[1]), u: V2 = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], m: Metro = { n, p, u, road: 1 };
-    const wet = (o: number, side: number) => { let k = 0; for (let s = -1; s <= OPEN + 0.5; s += 0.5) for (const w of [B * 0.3, B * 0.7, B + 0.2, B + 0.7]) { const c = at(m, s, o + side * w); if (asphalt(c[0], c[1])) k++; } return k; };
-    const shift = [0, ...Array.from({ length: 24 }, (_, i) => (Math.floor(i / 2) + 1) * 0.4 * (i % 2 ? 1 : -1))].map((o) => ({ o, k: wet(o, 1) + wet(o, -1) })).sort((a, b) => a.k - b.k || Math.abs(a.o) - Math.abs(b.o))[0];
-    m.p = at(m, 0, shift.o); if (shift.k) console.warn(`Вход в метро задевает асфальт: ${n}, точек ${shift.k}`);
-    const gap = (side: number) => { for (let w = B; w < 30; w += 0.5) { const c = at(m, 1, side * w); if (asphalt(c[0], c[1])) return w; } return 30; }; m.road = gap(1) <= gap(-1) ? 1 : -1; return m;
+  places = SITES.map(({ n, c, w }) => {
+    const v = (p: V2) => new THREE.Vector3(p[0], 0, p[1]), curve = new THREE.CatmullRomCurve3(c.map(v)), smooth: V2[] = c.length > 2 ? curve.getSpacedPoints(24).map((p) => [p.x, p.z]) : c, m: Metro = { n, c: smooth, h: (w ?? 2 * B) / 2, L: 0, road: 1 };
+    if (!w) { const l = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), u: V2 = [(c[1][0] - c[0][0]) / l, (c[1][1] - c[0][1]) / l]; m.c = [HEAD, TAIL].map((t): V2 => [c[0][0] + u[0] * t, c[0][1] + u[1] * t]); }
+    m.L = m.c.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - m.c[i - 1][0], p[1] - m.c[i - 1][1]) : 0), 0);
+    const wet = (o: number) => { let k = 0; for (let s = 0; s <= m.L; s += 0.5) for (const e of [m.h * 0.3, m.h * 0.7, m.h + 0.2, m.h + 0.7]) for (const q of [-1, 1]) { const p = at(m, s, o + q * e); if (asphalt(p[0], p[1])) k++; } return k; };
+    const shift = [0, ...Array.from({ length: 24 }, (_, i) => (Math.floor(i / 2) + 1) * 0.4 * (i % 2 ? 1 : -1))].map((o) => ({ o, k: wet(o) })).sort((a, b) => a.k - b.k || Math.abs(a.o) - Math.abs(b.o))[0], { u } = along(m, m.L / 2, 0);
+    m.c = m.c.map((p) => [p[0] - u[1] * shift.o, p[1] + u[0] * shift.o]); if (shift.k) console.warn(`Вход в метро задевает асфальт: ${n}, точек ${shift.k}`);
+    const gap = (side: number) => { for (let e = m.h; e < 30; e += 0.5) { const p = at(m, 2, side * e); if (asphalt(p[0], p[1])) return e; } return 30; }; m.road = gap(1) <= gap(-1) ? 1 : -1; return m;
   });
   return places;
 }
 /** Проёмы в земле. */
-export const metroHoles = () => places.map((m) => box(m, 0, OPEN + 0.2, A + 0.2));
+export const metroHoles = () => places.map((m) => ring(m, 0.9, m.L - 0.2, m.h - 0.2));
 /** Занято ли место входом: деревья, фонари и скамейки туда не ставятся. */
-export const inMetro = (x: number, z: number, pad: number) => places.some((m) => inRing(x, z, box(m, -2.5 - pad, OPEN + 0.5 + pad, B + pad)));
+export const inMetro = (x: number, z: number, pad: number) => places.some((m) => inRing(x, z, ring(m, -1.5 - pad, m.L + pad, m.h + pad)));
 
 let model: THREE.Group;
 export async function loadMetro() { model = (await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/metro.glb`)).scene; }
@@ -56,29 +64,36 @@ function signMap() {
 export function buildMetro(scene: THREE.Scene, walls: SegGrid<Building>) {
   const tile = granite(), face = signMap(), std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   // В глубине горят лампы перехода: чем ниже, тем светлее камень, ночью заметнее
-  const lit = (m: THREE.MeshStandardMaterial) => {
+  const lit = (m: THREE.MeshStandardMaterial) => { // высота в самой модели лежит в атрибуте deep: сетка уже поднята на рельеф
     m.onBeforeCompile = (s) => {
-      s.uniforms.uDark = TREE_LAMP.dark; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vDeep;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeep = smoothstep(-1.0, -4.2, position.y);');
+      s.uniforms.uDark = TREE_LAMP.dark; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float deep; varying float vDeep;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeep = smoothstep(-1.0, -4.2, deep);');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDeep; uniform float uDark;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb / max(vColor.r, 0.1) * vec3(1.0, 0.8, 0.55) * vDeep * (0.22 + 0.5 * uDark);');
     }; m.customProgramCacheKey = () => 'metro'; return m;
   };
   const glow = std({ color: 0xffe2b4, emissive: 0xffc98a, emissiveIntensity: 0.9 }), sign = std({ map: face, emissiveMap: face, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.35 });
   const look: Record<string, THREE.Material> = {
-    granite: lit(std({ map: tile, color: 0x949a8f, roughness: 0.5 })), cap: lit(std({ color: 0x747a72, roughness: 0.4 })), step: lit(std({ map: tile, color: 0xa9aaa3, roughness: 0.7 })), ceiling: lit(std({ color: 0xb9b7ae, roughness: 0.9 })),
+    granite: lit(std({ map: tile, color: 0x757b77, roughness: 0.42 })), cap: lit(std({ color: 0x9a9f9b, roughness: 0.3 })), step: lit(std({ map: tile, color: 0xa9aaa3, roughness: 0.7 })), ceiling: lit(std({ color: 0xb9b7ae, roughness: 0.9 })),
     yellow: std({ color: 0xe0a21c, roughness: 0.8 }), steel: std({ color: 0xc4c8cb, roughness: 0.28, metalness: 0.85 }), glow, sign,
   };
-  const y = (c: V2) => groundAt(c[0], c[1]), mats = places.map((m) => { // модель наклоняется вместе с тротуаром
-    const g = y(m.p), along = (y(at(m, OPEN, 0)) - g) / OPEN, across = (y(at(m, 2, 3)) - y(at(m, 2, -3))) / 6;
-    return new THREE.Matrix4().set(-m.u[1], 0, -m.u[0], m.p[0], across, 1, -along, g - 0.03, m.u[0], 0, -m.u[1], m.p[1], 0, 0, 0, 1);
-  });
-  const poles = places.map((m, i) => { const v = new THREE.Vector3(m.road * (B - 0.2), TOP, 0.6).applyMatrix4(mats[i]); return new THREE.Matrix4().makeRotationY(Math.atan2(-m.u[0], -m.u[1])).setPosition(v); });
-  model.updateMatrixWorld(true);
+  // Столб с коробом стоит на парапете со стороны дороги
+  const poles = places.map((m) => { const { p, u } = along(m, 1.6, m.road * (m.h - 0.2)); return new THREE.Matrix4().makeRotationY(Math.atan2(-u[0], -u[1])).setPosition(p[0], groundAt(p[0], p[1]) + TOP - 0.03, p[1]); });
+  model.updateMatrixWorld(true); const bent = new Map<string, THREE.BufferGeometry[]>();
   model.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return; const name = (o.material as THREE.Material).name, top = name === 'sign' || !!o.parent?.name.startsWith('Sign') || o.name.startsWith('Sign'), list = top ? poles : mats;
-    const mesh = new THREE.InstancedMesh(o.geometry, look[name], list.length); list.forEach((k, i) => mesh.setMatrixAt(i, k)); mesh.castShadow = name !== 'glow'; mesh.receiveShadow = true; mesh.userData.level = true; mesh.computeBoundingSphere(); scene.add(mesh);
+    if (!(o instanceof THREE.Mesh)) return; const name = (o.material as THREE.Material).name;
+    if (name === 'sign' || o.parent?.name.startsWith('Sign') || o.name.startsWith('Sign')) { const mesh = new THREE.InstancedMesh(o.geometry, look[name], poles.length); poles.forEach((k, i) => mesh.setMatrixAt(i, k)); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.level = true; mesh.computeBoundingSphere(); scene.add(mesh); return; }
+    // Сетка каждого входа своя: вдоль растянута по длине, поперёк раздвинута до своей ширины, парапет прежней толщины
+    for (const m of places) {
+      const g = o.geometry.clone(), p = g.attributes.position, n = g.attributes.normal, deep = new Float32Array(p.count), k = m.L / (TAIL - HEAD), q = B - WALL;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), t = -p.getZ(i), s = t > TAIL ? m.L + t - TAIL : (t - HEAD) * k, w = Math.abs(x), e = Math.sign(x) * (w <= q ? (w * (m.h - WALL)) / q : m.h - B + w), { p: c, u } = along(m, s, e), nx = n.getX(i), nz = n.getZ(i);
+        const h = at(m, Math.min(s, m.L), e); deep[i] = y; p.setXYZ(i, c[0], y + groundAt(h[0], h[1]) - 0.03, c[1]); n.setXYZ(i, -u[1] * nx - u[0] * nz, n.getY(i), u[0] * nx - u[1] * nz);
+      }
+      g.setAttribute('deep', new THREE.BufferAttribute(deep, 1)); bent.set(name, [...(bent.get(name) ?? []), g]);
+    }
   });
+  for (const [name, list] of bent) { const o = new THREE.Mesh(mergeGeometries(list), look[name]); o.castShadow = name !== 'glow'; o.receiveShadow = true; o.userData.level = true; scene.add(o); }
   for (const m of places) { // парапет и верх лестницы держат машину снаружи: нормаль [dz, −dx] смотрит наружу
-    const r = box(m, -0.4, OPEN + 0.45, B); r.forEach((p, i) => { const q = r[(i + 1) % 4], n: V2 = [q[1] - p[1], p[0] - q[0]], c = at(m, OPEN / 2, 0), out = (p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1] > 0; walls.add(out ? p : q, out ? q : p, { id: 0, kind: 'metro', h: 1, min: 0, outer: r, holes: [] }, 3); });
+    const r = ring(m, 0, m.L, m.h), area = r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0); r.forEach((p, i) => { const q = r[(i + 1) % r.length]; walls.add(area > 0 ? p : q, area > 0 ? q : p, { id: 0, kind: 'metro', h: 1, min: 0, outer: r, holes: [] }, 3); });
   }
   return (k: number) => { sign.emissiveIntensity = 0.12 + k * 0.95; glow.emissiveIntensity = 0.9 + k * 0.6; };
 }

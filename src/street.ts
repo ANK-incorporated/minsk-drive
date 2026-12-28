@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash } from './geom';
+import { painted } from './squareKit';
 import * as tex from './textures';
 import type { Tree } from './trees';
 import type { CityMap, V2 } from './types';
@@ -26,28 +27,16 @@ function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => voi
 }
 
 // ---------- Фонари ----------
-/** Старый фонарь проспекта: чугунная тумба, стройная опора и четыре рожка с колоколами. */
-function oldLamp() {
-  const post: G[] = [box(0.86, 0.22, 0.86, 0, 0.11, 0), box(0.74, 0.16, 0.74, 0, 0.3, 0)], bulb: G[] = [];
-  post.push(new THREE.CylinderGeometry(0.36, 0.47, 1.35, 4).rotateY(Math.PI / 4).translate(0, 1.05, 0), box(0.62, 0.12, 0.62, 0, 1.78, 0));
-  for (let i = 0; i < 4; i++) post.push(box(0.34, 0.85, 0.05, 0, 1.02, 0.31).rotateX(-0.06).rotateY((i * Math.PI) / 2)); // филёнки тумбы
-  post.push(lathe([[0.27, 1.84], [0.3, 1.95], [0.2, 2.08], [0.17, 2.3], [0.22, 2.42], [0.15, 2.55], [0.125, 4], [0.095, 9.7], [0.15, 9.78], [0.16, 9.95], [0.1, 10.05], [0.09, 10.5], [0.17, 10.62], [0.13, 10.78], [0.05, 10.95], [0.07, 11.05], [0.001, 11.2]], 10));
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2 + Math.PI / 4, put = (g: G) => g.rotateY(a);
-    post.push(put(tube([v3(0.08, 10.1, 0), v3(0.32, 10.55, 0), v3(0.72, 10.78, 0), v3(1.08, 10.6, 0), v3(1.14, 10.28, 0)], 0.035)), put(tube([v3(0.1, 10.55, 0), v3(0.36, 10.32, 0), v3(0.55, 10.5, 0), v3(0.42, 10.62, 0)], 0.022, 5, 4)));
-    post.push(put(lathe([[0.04, 10.3], [0.07, 10.24], [0.16, 10.17], [0.25, 10.02], [0.27, 9.95], [0.24, 9.95]], 10).translate(1.14, 0, 0)));
-    bulb.push(put(new THREE.SphereGeometry(0.215, 9, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(1.14, 9.96, 0)));
-  }
-  return { post: join(post), bulb: join(bulb) };
-}
+/** Старый фонарь проспекта: белая литая тумба с орнаментом, стальная опора, четыре рога с шарами. Модель из Blender. */
+const oldLamp = () => ({ post: painted('LampFar'), bulb: painted('LampFarBulb'), near: { post: painted('Lamp'), bulb: painted('LampBulb') } });
 /** Обычный уличный фонарь: опора плавно загнута к дороге, ниже — шар над тротуаром. Местная ось z смотрит на дорогу. */
 function newLamp() {
   const post = [new THREE.CylinderGeometry(0.12, 0.15, 1.1, 10).translate(0, 0.55, 0), tube([v3(0, 1, 0), v3(0, 4, 0), v3(0, 7.2, 0), v3(0, 8.4, 0.35), v3(0, 9.1, 1.25), v3(0, 9.35, 2.1)], 0.075, 14, 7),
     new THREE.SphereGeometry(0.2, 12, 8).scale(0.85, 0.42, 2.1).translate(0, 9.38, 2.4), tube([v3(0, 3.7, 0), v3(0, 4.35, -0.12), v3(0, 4.55, -0.55), v3(0, 4.4, -0.85)], 0.035, 12), new THREE.CylinderGeometry(0.06, 0.15, 0.16, 10).translate(0, 4.33, -0.85)];
   return { post: join(post), bulb: join([new THREE.SphereGeometry(0.17, 10, 6).scale(0.8, 0.2, 2).translate(0, 9.3, 2.4), new THREE.SphereGeometry(0.17, 12, 9).translate(0, 4.12, -0.85)]) };
 }
-export const lampKinds = () => ({ old: oldLamp(), new: newLamp() });
-export const lampPaint = () => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xc4c9ca, roughness: 0.5, metalness: 0.15 });
+export const lampKinds = (): Record<'old' | 'new', { post: G; bulb: G; near?: { post: G; bulb: G } }> => ({ old: oldLamp(), new: newLamp() });
+export const lampPaint = (old: boolean) => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: old, color: old ? 0xffffff : 0xc4c9ca, roughness: 0.5, metalness: 0.15 });
 
 // ---------- Скамейки, урны, остановки ----------
 export class StreetKit {
