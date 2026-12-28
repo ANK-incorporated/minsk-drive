@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { arrow } from './roadMarks';
+import type { Move } from './survey';
 
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat = true, srgb = true) {
   const el = document.createElement('canvas'); el.width = w; el.height = h; draw(el.getContext('2d')!);
@@ -116,14 +118,28 @@ export const busStopSign = () => canvas(128, 128, (c) => {
   c.fillStyle = '#111'; c.fillRect(30, 44, 68, 36); c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) c.fillRect(35 + i * 15, 49, 11, 12);
   c.fillStyle = '#111'; for (const x of [44, 84]) { c.beginPath(); c.arc(x, 82, 7, 0, 7); c.fill(); }
 }, false);
-export const lanesSign = (n: number) => canvas(128, 128, (c) => {
+export const lanesSign = (moves: Move[]) => canvas(128, 128, (c) => {
   c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#1556a8'; c.fillRect(4, 4, 120, 120); c.fillStyle = '#fff';
-  const w = 112 / n;
-  for (let i = 0; i < n; i++) {
-    const x = 8 + w * (i + 0.5), k = Math.min(1, w / 30);
-    c.beginPath(); c.moveTo(x, 18); c.lineTo(x + 12 * k, 44); c.lineTo(x + 4 * k, 44); c.lineTo(x + 4 * k, 110); c.lineTo(x - 4 * k, 110); c.lineTo(x - 4 * k, 44); c.lineTo(x - 12 * k, 44); c.fill();
+  const n = moves.length, w = 112 / n, across = Math.min(20, w / 2.3); // пикселей на метр поперёк: стрелка шириной до 2 м
+  moves.forEach((m, i) => {
+    const x = 8 + w * (i + 0.5);
+    for (const pts of arrow(m)) { c.beginPath(); pts.forEach(([s, o], k) => (k ? c.lineTo : c.moveTo).call(c, x + o * across, 64 - s * 18)); c.fill(); }
     if (i) c.fillRect(8 + w * i - 1, 14, 2, 100);
-  }
+  });
+}, false);
+export const stopSign = () => canvas(128, 128, (c) => {
+  const oct = (r: number, fill: string) => { c.fillStyle = fill; c.beginPath(); for (let i = 0; i < 8; i++) { const a = ((i + 0.5) * Math.PI) / 4; c.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } c.fill(); };
+  c.clearRect(0, 0, 128, 128); oct(66, '#fff'); oct(61, '#d3202a'); c.fillStyle = '#fff'; c.font = 'bold 40px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('STOP', 64, 67);
+}, false);
+export const noTurnSign = (left: boolean) => canvas(128, 128, (c) => {
+  round(c, '#fff', '#d3202a'); c.save(); if (left) { c.translate(128, 0); c.scale(-1, 1); }
+  c.strokeStyle = c.fillStyle = '#111'; c.lineWidth = 10; c.beginPath(); c.moveTo(50, 98); c.lineTo(50, 60); c.lineTo(78, 60); c.stroke(); c.beginPath(); c.moveTo(98, 60); c.lineTo(76, 45); c.lineTo(76, 75); c.fill(); c.restore();
+  c.strokeStyle = '#d3202a'; c.lineWidth = 12; c.beginPath(); const k = left ? 1 : -1; c.moveTo(64 - k * 36, 28); c.lineTo(64 + k * 36, 100); c.stroke();
+}, false);
+/** «Движение прямо или направо». */
+export const aheadRightSign = () => canvas(128, 128, (c) => {
+  round(c, '#1556a8'); c.fillStyle = '#fff'; c.fillRect(48, 44, 10, 62); c.fillRect(48, 66, 32, 10);
+  c.beginPath(); c.moveTo(53, 18); c.lineTo(70, 46); c.lineTo(36, 46); c.fill(); c.beginPath(); c.moveTo(106, 71); c.lineTo(78, 54); c.lineTo(78, 88); c.fill();
 }, false);
 /** Обратная сторона знака: оцинкованный лист той же формы с рёбрами жёсткости и хомутами крепления. */
 export const signBack = (front: THREE.Texture) => canvas(128, 128, (c) => {

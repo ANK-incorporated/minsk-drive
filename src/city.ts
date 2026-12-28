@@ -12,6 +12,8 @@ import { buildVictory, victoryBeds, victoryIsland, victoryPlants, victoryWalls }
 import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type Plant } from './street';
 import * as tex from './textures';
 import { chooseTree, loadTrees, plantForest } from './trees';
+import { approachRoad, ownLanes, surveyMarks } from './roadMarks';
+import { BUS_LANE, leftLanes, movesAt, noStopping, settleSignals, signsAt } from './survey';
 import type { Area, Building, CityMap, Road, V2 } from './types';
 
 const C = (c: string | number) => new THREE.Color(c as THREE.ColorRepresentation);
@@ -31,6 +33,7 @@ const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
 export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: string) => Promise<void> = async () => {}): Promise<City> {
+  settleSignals(map.signals, map.roads);
   for (const r of map.roads) { const fix = LANES[r.id]; if (fix) Object.assign(r, fix); } // ручные поправки полос — до всего, что зависит от ширины
   const roads = new SegGrid<Road>(), walls = new SegGrid<Building>(10);
   for (const r of map.roads) for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1], r.pts[i], r, r.width / 2 + 12);
@@ -130,28 +133,33 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     const t0 = -bend(at(i - 2), a), t1 = bend(b, at(i + 1)), pt = (s: number, o: number): V2 => { const k = s === 0 ? o * t0 : s === n ? -o * t1 : 0, v = (s * len) / n + k; return [a[0] + d[0] * v - d[1] * o, a[1] + d[1] * v + d[0] * o]; };
     for (let s = 0; s < n; s++) { const v = ((s + 0.5) * len) / n, m: V2 = [a[0] + d[0] * v, a[1] + d[1] * v]; f([pt(s, o0), pt(s + 1, o0), pt(s, o1), pt(s + 1, o1)], m[0] - d[1] * mid, m[1] + d[0] * mid, m); }
   };
-  const line = ([a, b, c, f]: [V2, V2, V2, V2]) => { const v = (p: V2): [number, number, number] => [p[0], 0, p[1]], up: [number, number, number] = [0, 1, 0]; mark.tri(v(a), v(c), v(b), up, white); mark.tri(v(b), v(c), v(f), up, white); }; // o1 > o0, иначе грань смотрит вниз
+  const line = ([a, b, c, f]: [V2, V2, V2, V2], paint = white) => { const v = (p: V2): [number, number, number] => [p[0], 0, p[1]], up: [number, number, number] = [0, 1, 0]; mark.tri(v(a), v(c), v(b), up, paint); mark.tri(v(b), v(c), v(f), up, paint); }; // o1 > o0, иначе грань смотрит вниз
   /** Кромка островка площади — одно замкнутое кольцо, поэтому со стороны островка дороги кольца свою кромку не рисуют. */
   const atIsland = (r: Road, x: number, z: number, m: V2) => island.length > 0 && r.round && r.pts.every((p) => Math.hypot(p[0] - map.victory[0], p[1] - map.victory[1]) < 90) && Math.hypot(x - map.victory[0], z - map.victory[1]) < Math.hypot(m[0] - map.victory[0], m[1] - map.victory[1]);
   const roundabouts = map.roads.filter((r) => r.round);
   const nearStop = (x: number, z: number, d: V2) => map.signals.some((s) => { if (s.d[0] * d[0] + s.d[1] * d[1] < 0.9) return false; const ax = (s.p[0] - x) * s.d[0] + (s.p[1] - z) * s.d[1], lat = Math.abs((s.p[0] - x) * s.d[1] - (s.p[1] - z) * s.d[0]); return ax > 3 && ax < 26 && lat < s.w / 2 + 1; });
+  /** Последние 60 м перед светофором: здесь в автобусную полосу можно заехать для поворота направо, линия прерывистая. */
+  const nearTurn = (x: number, z: number, d: V2) => map.signals.some((s) => { const ax = (s.p[0] - x) * s.d[0] + (s.p[1] - z) * s.d[1]; return s.d[0] * d[0] + s.d[1] * d[1] > 0.9 && ax > 0 && ax < 60 && Math.abs((s.p[0] - x) * s.d[1] - (s.p[1] - z) * s.d[0]) < s.w / 2 + 1 && movesAt(s).some((m) => m.includes('R')); });
   for (const r of map.roads) {
     if (r.cls < 2 || r.lanes < 2) continue;
-    const lane = (r.width - 0.6) / r.lanes, half = Math.floor(r.lanes / 2);
+    const lane = (r.width - 0.6) / r.lanes, half = leftLanes(r);
     const L = r.pts.reduce((t, p, i) => (i ? t + Math.hypot(p[0] - r.pts[i - 1][0], p[1] - r.pts[i - 1][1]) : 0), 0), end = r.pts[r.pts.length - 1], entersRing = !r.round && roundabouts.some((o) => o.pts.some((p) => Math.hypot(p[0] - end[0], p[1] - end[1]) < 0.6));
     let s0 = 0;
     for (let i = 1; i < r.pts.length; i++) {
       const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.1) continue;
       const d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       // Сплошная линия края проезжей части
-      if (r.cls >= 3) for (const e of [-1, 1]) strip(r.pts, i, false, e * (r.width / 2 - 0.25) - 0.075, e * (r.width / 2 - 0.25) + 0.075, (q, x, z, m) => {
-        if (!(e < 0 && paired(r, m[0], m[1], d)) && !covered(x, z, r) && !atIsland(r, x, z, m)) line(q);
+      // Где остановка запрещена (src/survey.ts), она жёлтая
+      const edge = noStopping(r) && !r.round ? C('#e8b400') : white;
+      if (r.cls >= 3 || edge !== white) for (const e of [-1, 1]) strip(r.pts, i, false, e * (r.width / 2 - 0.25) - 0.075, e * (r.width / 2 - 0.25) + 0.075, (q, x, z, m) => {
+        if (!(e < 0 && paired(r, m[0], m[1], d)) && !covered(x, z, r) && !atIsland(r, x, z, m)) line(q, e > 0 || !r.oneway ? edge : white);
       });
       for (let s = 0.5; s < len; s += 1) for (let k = 1; k < r.lanes; k++) {
         const centre = !r.oneway && k === half, solid = centre && r.lanes >= 4;
         // Перед стоп-линией и перед въездом на кольцо линии полос сплошные: перестраиваться там уже нельзя
         const firm = (entersRing && L - (s0 + s) < 22) || nearStop(a[0] + d[0] * s, a[1] + d[1] * s, d);
-        if (!solid && !firm && (s0 + s) % 8 > 3) continue;
+        const bus = r.oneway && !r.round && k === r.lanes - 1 && r.lanes >= 4 && BUS_LANE.test(r.name) && !nearTurn(a[0] + d[0] * s, a[1] + d[1] * s, d); // полоса для автобусов отделена сплошной
+        if (!solid && !firm && !bus && (s0 + s) % 8 > 3) continue;
         const off = (k - r.lanes / 2) * lane, x = a[0] + d[0] * s - d[1] * off, z = a[1] + d[1] * s + d[0] * off;
         // На кольце полосы идут непрерывно мимо всех примыканий; прерываются только на переходах и островках
         if (r.round ? onCrossing(x, z) || inIsland(x, z) : covered(x, z, r)) continue;
@@ -161,9 +169,13 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       s0 += len;
     }
   }
-  for (const c of map.crossings) for (let o = -c.w / 2 + 0.5; o < c.w / 2 - 0.2; o += 1) mark.quad(c.p[0] - c.d[1] * o, c.p[1] + c.d[0] * o, c.d, 4, 0.5, 0, white);
+  for (const c of map.crossings) {
+    const put = (s: number, o: number, along: number, across: number) => mark.quad(c.p[0] + c.d[0] * s - c.d[1] * o, c.p[1] + c.d[1] * s + c.d[0] * o, c.d, along, across, 0, white);
+    if (c.lit) for (let o = -c.w / 2 + 0.4; o < c.w / 2 - 0.2; o += 0.8) for (const s of [-2.6, 2.6]) put(s, o, 0.2, 0.4); // со светофором — две пунктирные линии, «зебры» нет
+    else for (let o = -c.w / 2 + 0.5; o < c.w / 2 - 0.2; o += 1) put(0, o, 4, 0.5);
+  }
   for (const s of map.signals) { // стоп-линия: вся односторонняя проезжая часть или правая половина
-    const w = s.oneway ? s.w - 0.5 : s.w / 2 - 0.4, o = s.oneway ? 0 : s.w / 4;
+    const e = approachRoad(roads, s, 3), [o0, o1] = e ? ownLanes(e.o, e.d[0] * s.d[0] + e.d[1] * s.d[1] > 0) : s.oneway ? [0.3 - s.w / 2, s.w / 2 - 0.3] : [0.2, s.w / 2 - 0.3], w = o1 - o0, o = (o0 + o1) / 2;
     mark.quad(s.p[0] - s.d[1] * o - s.d[0] * 3, s.p[1] + s.d[0] * o - s.d[1] * 3, s.d, 0.4, w, 0, white);
   }
   for (const p of ISLANDS) border(p, (x, z, d, len, k) => { if (k % 2 === 0) mark.quad(x, z, d, len, 0.5, 0, white); }); // белые отрезки каймы островков
@@ -177,16 +189,12 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   }
   if (island.length) {
     const sign = Math.sign(island.reduce((s, p, i) => { const q = island[(i + 1) % island.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)); // смещение strip: внутрь островка при положительном обходе
-    for (let i = 0; i < island.length; i++) { strip(island, i, true, 0, -sign * 0.28, edging); strip(island, i, true, -sign * 0.55 - 0.075, -sign * 0.55 + 0.075, line); }
+    for (let i = 0; i < island.length; i++) { strip(island, i, true, 0, -sign * 0.28, edging); strip(island, i, true, -sign * 0.55 - 0.075, -sign * 0.55 + 0.075, (q) => line(q)); }
   }
   const kerbMesh = new THREE.Mesh(kerb.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })); kerbMesh.receiveShadow = true; scene.add(kerbMesh);
-  // Стрелки по полосам перед стоп-линиями и треугольники «Уступите дорогу»
+  // Стрелки по полосам, буквы «А», зигзаги остановок (src/roadMarks.ts) и треугольники «Уступите дорогу»
   const shape = (p: V2, d: V2, pts: V2[]) => mark.flat(pts.map(([s, c]) => [p[0] + d[0] * s - d[1] * c, p[1] + d[1] * s + d[0] * c] as V2), [], 0, white);
-  const ARROW: V2[] = [[-2.4, -0.08], [-2.4, 0.08], [0.6, 0.08], [0.6, 0.36], [2.4, 0], [0.6, -0.36], [0.6, -0.08]];
-  for (const s of map.signals) {
-    const n = Math.max(1, Math.round((s.w - 0.6) / 3.4)), lane = (s.w - 0.6) / n, mine = s.oneway ? n : Math.max(1, Math.floor(n / 2));
-    for (let k = 0; k < mine; k++) { const o = s.oneway ? (k + 0.5 - n / 2) * lane : (k + 0.5) * (s.w / 2 - 0.3) / mine; shape([s.p[0] - s.d[0] * 13 - s.d[1] * o, s.p[1] - s.d[1] * 13 + s.d[0] * o], s.d, ARROW); }
-  }
+  surveyMarks(map, roads, mark, (x, z, r) => !covered(x, z, r));
   // Линия «Уступите дорогу» из треугольников на каждом въезде на кольцо
   const rings = map.roads.filter((r) => r.round);
   for (const r of map.roads) {
@@ -391,9 +399,10 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   };
   for (const x of map.crossings) { sign('cross', tex.crossingSign, x.p, x.d, x.w); sign('cross', tex.crossingSign, x.p, [-x.d[0], -x.d[1]], x.w); }
   for (const x of map.giveWay) sign('give', tex.giveWaySign, x.p, x.d, x.w);
-  for (const s of map.signals) if (s.w > 9) { // «Направления движения по полосам» перед большими перекрёстками
-    const n = Math.max(1, Math.round((s.w - 0.6) / 3.4)), mine = s.oneway ? n : Math.max(1, Math.floor(n / 2));
-    sign('lanes' + mine, () => tex.lanesSign(mine), [s.p[0] - s.d[0] * 45, s.p[1] - s.d[1] * 45], s.d, s.w, 30);
+  const POST = { main: tex.mainRoadSign, give: tex.giveWaySign, stop: tex.stopSign, ahead: tex.aheadRightSign, noLeft: () => tex.noTurnSign(true), noRight: () => tex.noTurnSign(false) };
+  for (const s of map.signals) for (const k of signsAt(s)) sign(k, POST[k], [s.p[0] - s.d[0] * 1.5, s.p[1] - s.d[1] * 1.5], s.d, s.w + 2.2, 12); // на столбе у светофора
+  for (const s of map.signals) if (s.w > 7) { // «Направления движения по полосам» перед большими перекрёстками
+    const moves = movesAt(s); if (moves.length > 1) sign('lanes' + moves.join('-'), () => tex.lanesSign(moves), [s.p[0] - s.d[0] * 45, s.p[1] - s.d[1] * 45], s.d, s.w, 30);
   }
   // Остановки: павильон со скамейкой стоит лицом к дороге, рядом знак
   for (const st of map.stops) {

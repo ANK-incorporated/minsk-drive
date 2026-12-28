@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rightSection } from './survey';
 import type { Signal, V2 } from './types';
 
 export type Light = 'red' | 'redYellow' | 'green' | 'blink' | 'yellow';
@@ -9,10 +10,10 @@ const ROWS = [0.42, 0, -0.42];
 
 export class Signals {
   time = 0;
-  private lens: THREE.InstancedMesh; private heads: Signal[] = [];
+  private lens: THREE.InstancedMesh; private heads: Signal[] = []; private arrows: THREE.InstancedMesh | null = null; private turning: Signal[] = [];
   /** onAsphalt сообщает, лежит ли точка на проезжей части: туда столбы не ставятся. */
   constructor(public list: Signal[], scene: THREE.Scene, onAsphalt: (x: number, z: number) => boolean = () => false) {
-    const dark: THREE.BufferGeometry[] = [], steel: THREE.BufferGeometry[] = [], white: THREE.BufferGeometry[] = [], lensAt: THREE.Matrix4[] = [];
+    const dark: THREE.BufferGeometry[] = [], steel: THREE.BufferGeometry[] = [], white: THREE.BufferGeometry[] = [], lensAt: THREE.Matrix4[] = [], arrowAt: THREE.Matrix4[] = [];
     const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
     // Светофор спереди: корпус, экран и козырьки над каждой линзой. Сзади: три отдельные секции с крышками и петлями
     const head = mergeGeometries([box(0.44, 1.32, 0.26, 0, 0, 0.02), box(0.82, 1.72, 0.03, 0, 0, -0.1), ...ROWS.flatMap((y) => [
@@ -42,13 +43,23 @@ export class Signals {
           dark.push(head.clone().translate(x, y, z).applyMatrix4(m)); white.push(border.clone().translate(x, y, z).applyMatrix4(m));
           for (const dy of ROWS) lensAt.push(new THREE.Matrix4().makeTranslation(x, y + dy, z + 0.16).premultiply(m));
           this.heads.push(s);
+          if (rightSection(s)) { // дополнительная секция «направо» рядом с зелёным
+            dark.push(box(0.42, 0.44, 0.26, x + 0.62, y - 0.42, z + 0.02).applyMatrix4(m), box(0.4, 0.04, 0.3, x + 0.62, y - 0.23, z + 0.28).applyMatrix4(m));
+            arrowAt.push(new THREE.Matrix4().makeTranslation(x + 0.62, y - 0.42, z + 0.16).premultiply(m)); this.turning.push(s);
+          }
         }
       }
     }
     const add = (g: THREE.BufferGeometry[], mat: THREE.Material) => { const mesh = new THREE.Mesh(mergeGeometries(g), mat); mesh.castShadow = true; scene.add(mesh); };
     add(dark, new THREE.MeshStandardMaterial({ color: 0x15181b, roughness: 0.55 })); add(steel, new THREE.MeshStandardMaterial({ color: 0x8d9498, roughness: 0.45, metalness: 0.5 })); add(white, new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.6 }));
     this.lens = new THREE.InstancedMesh(new THREE.CircleGeometry(0.16, 20), new THREE.MeshBasicMaterial({ toneMapped: false }), lensAt.length);
-    lensAt.forEach((m, i) => this.lens.setMatrixAt(i, m)); scene.add(this.lens); this.update(0);
+    lensAt.forEach((m, i) => this.lens.setMatrixAt(i, m)); scene.add(this.lens);
+    if (arrowAt.length) {
+      const shape = new THREE.Shape([[-0.14, -0.03], [0.02, -0.03], [0.02, -0.11], [0.15, 0], [0.02, 0.11], [0.02, 0.03], [-0.14, 0.03]].map(([x, y]) => new THREE.Vector2(x, y)));
+      this.arrows = new THREE.InstancedMesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ toneMapped: false }), arrowAt.length);
+      arrowAt.forEach((m, i) => this.arrows!.setMatrixAt(i, m)); scene.add(this.arrows);
+    }
+    this.update(0);
   }
   state(s: Signal): Light {
     const t = (this.time + s.g * 7.3 + (s.phase ? HALF : 0)) % CYCLE;
@@ -60,6 +71,8 @@ export class Signals {
       const l = this.state(s), on = [l === 'red' || l === 'redYellow', l === 'yellow' || l === 'redYellow', l === 'green' || (l === 'blink' && this.time % 1 < 0.5)];
       on.forEach((v, j) => this.lens.setColorAt(i * 3 + j, v ? ON[j] : OFF[j]));
     });
+    this.turning.forEach((s, i) => { const l = this.state(s); this.arrows!.setColorAt(i, l === 'green' || (l === 'blink' && this.time % 1 < 0.5) ? ON[2] : OFF[2]); });
+    if (this.arrows?.instanceColor) this.arrows.instanceColor.needsUpdate = true;
     if (this.lens.instanceColor) this.lens.instanceColor.needsUpdate = true;
   }
 }

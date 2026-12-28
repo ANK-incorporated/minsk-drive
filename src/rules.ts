@@ -1,6 +1,7 @@
 import type { City } from './city';
 import type { Car } from './car';
 import type { Signals } from './signals';
+import { midLine } from './survey';
 import type { CityMap, Road, Signal } from './types';
 
 export interface RoadInfo { road: Road | null; onRoad: boolean }
@@ -39,7 +40,7 @@ export class Rules {
     const wrong = (s: (typeof on)[0]) => {
       const c = s.d[0] * mx + s.d[1] * mz;
       if (s.o.oneway) return c < -0.6;
-      return s.o.lanes >= 4 && Math.abs(c) > 0.7 && s.side * Math.sign(c) < -0.9;
+      return s.o.lanes >= 4 && Math.abs(c) > 0.7 && (s.side - midLine(s.o)) * Math.sign(c) < -0.9;
     };
     this.lasting('wrong', car.v > 1.5 && !inJunction && lanes.length > 0 && lanes.every(wrong), 0.8, dt, 'Движение по встречной полосе');
 
