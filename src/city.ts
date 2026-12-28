@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
-import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES } from './markings';
+import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
 import { drawSections, inSection } from './roadModel';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape, smoothRing } from './geom';
@@ -36,17 +36,29 @@ const color = (s: string | undefined, fallback: THREE.Color) => {
 /** Точка лежит на проезжей части с настоящим контуром из OSM (площадь, мост), где ленты вокруг осей не покрывают асфальт целиком. */
 export const onSurface = (map: CityMap, x: number, z: number) => map.surfaces.some((s) => inRing(x, z, s.outer) && !s.holes.some((h) => inRing(x, z, h)));
 /** Режим «только дороги» (?roads в адресе): без зданий, деревьев, клумб, скамеек, метро, парка и монумента. Остаётся всё дорожное. */
-export const ROADS_ONLY = new URLSearchParams(location.search).has('roads');
+/**
+ * Уровень окружения: 1 — только дорожное (асфальт, бордюры, разметка, знаки, светофоры, фонари, остановки); 2 — ещё дома простыми коробками;
+ * 3 — ещё деревья, уличная мебель, метро, парк и монумент, дома по-прежнему коробками; 4 — всё, с подробными фасадами.
+ * Задаётся кнопкой «Окружение» (запоминается), адресом ?detail=1…4 или ?roads (то же, что 1). Меняется только с перезагрузкой страницы.
+ */
+export const DETAIL = (() => {
+  const q = new URLSearchParams(location.search); if (q.has('roads')) return 1;
+  let v = Number(q.get('detail')); if (!(v >= 1 && v <= 4)) { try { v = Number(localStorage.getItem('detail')); } catch { v = 0; } }
+  return v >= 1 && v <= 4 ? Math.round(v) : 4;
+})();
+/** Без окружения вокруг дороги (уровни 1 и 2): деревья, мебель, метро, парк и монумент не строятся. */
+export const ROADS_ONLY = DETAIL <= 2;
 /** Всё, что стоит у дороги или образует её край: проверяется, что ничего из этого не оказалось на проезжей части. */
 export const roadside: { kind: string; x: number; z: number }[] = [];
 /** Куски разметки, оказавшиеся вне асфальта (на тротуаре, под бордюром): depth — на сколько метров. */
 export const markOff: { kind: string; x: number; z: number; depth: number }[] = [];
 const note = (kind: string, x: number, z: number) => roadside.push({ kind, x, z });
-export interface City { /** находки проверки «ничего не стоит на проезжей части» */ audit(extra?: { kind: string; x: number; z: number }[]): { kind: string; x: number; z: number; depth: number }[]; roads: SegGrid<Road>; walls: SegGrid<Building>; /** асфальт вне лент дорог */ onSurface(x: number, z: number): boolean; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
+export interface City { /** точка на нарисованном асфальте: настоящий контур или лента дороги */ asphalt(x: number, z: number): boolean; /** находки проверки «ничего не стоит на проезжей части» */ audit(extra?: { kind: string; x: number; z: number }[]): { kind: string; x: number; z: number; depth: number }[]; roads: SegGrid<Road>; walls: SegGrid<Building>; /** асфальт вне лент дорог */ onSurface(x: number, z: number): boolean; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
 const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
 export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: string) => Promise<void> = async () => {}): Promise<City> {
+  map.surfaces = map.surfaces.filter((s) => !(s.id in SURFACE_SKIP)); // только контуры, сверенные со снимком
   // Ручные правки контура из OSM по снимку — до всего, что читает map.surfaces (в том числе островок монумента)
   for (const f of RING_FIXES) {
     const s = map.surfaces.find((q) => q.id === f.id); if (!s) continue;
@@ -63,7 +75,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   for (const r of map.roads) for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1], r.pts[i], r, r.width / 2 + 12);
   if (!ROADS_ONLY) placeMetro((x, z) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1])));
   carveRiver(map); await stage('Дороги и разметка'); buildGround(map, scene, roads);
-  await stage('Здания'); if (!ROADS_ONLY) buildBuildings(map, scene, walls);
+  await stage('Здания'); if (DETAIL === 4) buildBuildings(map, scene, walls); else if (DETAIL >= 2) buildBoxes(map, scene, walls);
   await stage('Деревья, знаки, фонари'); await Promise.all(ROADS_ONLY ? [loadSquare(false)] : [loadSquare(true), loadTrees(), loadMetro()]); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
   const victory = ROADS_ONLY ? { tick: () => {}, night: () => {} } : buildVictory(scene, (x, z) => onSurface(map, x, z), note); nightHooks.push(victory.night, flow.night); if (!ROADS_ONLY) nightHooks.push(buildPark(map, scene, walls), buildMetro(scene, walls));
   if (!ROADS_ONLY) blockSquare((a, b, o) => walls.add(a, b, o, 3));
@@ -79,7 +91,8 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   };
   const audit: City['audit'] = (extra = []) => [...roadside, ...extra, ...walls.items.filter((w) => w.o.kind === 'tree' || w.o.kind === 'metro').map((w) => ({ kind: w.o.kind, x: (w.a[0] + w.b[0]) / 2, z: (w.a[1] + w.b[1]) / 2 }))]
     .map((o) => ({ ...o, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, depth: Math.round(depthOn(o.x, o.z) * 10) / 10 })).filter((o) => o.depth > (o.kind === 'kerb' ? 0.8 : 0.3)).concat(markOff);
-  return { audit, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
+  const asphalt = (x: number, z: number) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.o.cls >= 1 && s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1]));
+  return { asphalt, audit, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
 }
 
 // ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
@@ -318,6 +331,21 @@ function buildMast(b: Building, m: Mesher, walls: SegGrid<Building>) {
   };
   for (let k = 0; k < N; k++) for (let c = 0; c < 4; c++) { bar(at(k, c), at(k + 1, c), 0.3); bar(at(k + 1, c), at(k + 1, c + 1), 0.14); bar(at(k, c), at(k + 1, c + 1), 0.13); bar(at(k, c + 1), at(k + 1, c), 0.13); }
   b.outer.forEach((p, i) => walls.add(p, b.outer[(i + 1) % n], b, 3));
+}
+
+/** Дома простыми коробками (уровни окружения 2 и 3): стены и плоская крыша по контуру, без окон и деталей. Дают ориентиры и закрывают обзор на перекрёстках, как в жизни. */
+function buildBoxes(map: CityMap, scene: THREE.Scene, walls: SegGrid<Building>) {
+  const m = new Mesher(), levels = buildingLevels(map, new Map()), lift = lifter([m]), roof = C('#8a8782'), grey = C('#c9c4b8');
+  for (const b of map.buildings) {
+    if (!ROADS_ONLY && parkParts(b.id)) continue; // вход в парк на уровне 3 строит свой модуль
+    const level = levels.get(b)!, rings = [b.outer, ...b.holes], body = color(b.color, WARM[Math.floor(hash(b.id % 99991) * WARM.length)]).clone().lerp(grey, 0.35); lift(level);
+    const low = b.min < 0.5 ? Math.min(...b.outer.map((p) => groundAt(p[0], p[1]))) - level - 0.6 : b.min; // у дома на склоне стены идут до земли
+    for (const r of rings) r.forEach((p, i) => { const q = r[(i + 1) % r.length]; m.wall(p, q, low, p, q, b.h, body); });
+    m.flat(b.outer, b.holes, b.h, roof); if (b.min > 0.5) m.flat(b.outer, b.holes, b.min, body, false);
+    if (b.min < 2.5 && b.kind !== 'roof' && b.h - b.min > 0.6) for (const r of rings) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], b, 3));
+  }
+  lift(0);
+  const mesh = new THREE.Mesh(m.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.level = true; scene.add(mesh);
 }
 
 // ---------- Здания ----------

@@ -62,10 +62,14 @@ export const snapLane = (x: number, z: number): V2 => laneAt(x, z)?.centre ?? [x
 
 /** Куда поставить машину: середина крайней правой полосы общего пользования с той стороны осевой, где точка. Вне модели — null. */
 export function spawnLane(x: number, z: number): V2 | null {
-  const at = laneAt(x, z); if (!at) return null;
-  const lanes = at.section[at.side as 'right' | 'left'], k = lanes.map((l) => l.kind).lastIndexOf('drive'); if (k < 0) return null;
-  const sign = at.side === 'right' ? 1 : -1, mid = (lanes.slice(0, k).reduce((t, l) => t + l.w, 0) + lanes[k].w / 2) * sign - at.o, h = project(at.section, x, z)!;
-  return [x - h.d[1] * mid, z + h.d[0] * mid];
+  for (const sec of SECTIONS) {
+    // Точка может стоять и за краем крайней полосы (на бордюре, на тротуаре): сторону определяем по знаку смещения, с запасом 6 м
+    const h = project(sec, x, z); if (!h || h.s <= 0 || h.s >= h.len || h.o > sum(sec.right) + 6 || h.o < -sum(sec.left) - 6) continue;
+    const sign = h.o >= 0 ? 1 : -1, lanes = sign > 0 ? sec.right : sec.left, k = lanes.map((l) => l.kind).lastIndexOf('drive'); if (k < 0) continue;
+    const mid = (sum(lanes, k) + lanes[k].w / 2) * sign - h.o;
+    return [x - h.d[1] * mid, z + h.d[0] * mid];
+  }
+  return null;
 }
 
 /** Рисует разметку участков модели: двойную осевую, прерывистые между полосами, сплошную у автобусной. skip — здесь линий нет (переход). */

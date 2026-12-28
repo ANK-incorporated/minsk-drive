@@ -9,7 +9,7 @@ import { weather } from './asphalt';
 import { spawnLane } from './roadModel';
 import { mirrors } from './mirrors';
 import { Car } from './car';
-import { buildCity, type City } from './city';
+import { DETAIL, buildCity, type City } from './city';
 import { Rules } from './rules';
 import { Signals } from './signals';
 import { drape, groundAt, loadTerrain } from './terrain';
@@ -80,7 +80,7 @@ function setQuality(name: Quality) {
 const next = <T extends string>(all: Record<T, unknown>, now: T) => { const k = Object.keys(all) as T[]; return k[(k.indexOf(now) + 1) % k.length]; };
 
 const keys = new Set<string>();
-addEventListener('keydown', (e) => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') setOverview(!overview); if (e.code === 'KeyT') setTime(next(TIMES, time)); if (e.code === 'KeyP') setWet(!weather.wet.value); if (e.code === 'KeyG') setQuality(next(QUALITY, quality)); if (e.code === 'KeyC') view = (view + 1) % 3; if (e.code === 'KeyR' && !overview) respawn(); } keys.add(e.code); });
+addEventListener('keydown', (e) => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') setOverview(!overview); if (e.code === 'KeyT') setTime(next(TIMES, time)); if (e.code === 'KeyO') nextDetail(); if (e.code === 'KeyP') setWet(!weather.wet.value); if (e.code === 'KeyG') setQuality(next(QUALITY, quality)); if (e.code === 'KeyC') view = (view + 1) % 3; if (e.code === 'KeyR' && !overview) respawn(); } keys.add(e.code); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 const down = (...k: string[]) => (k.some((x) => keys.has(x)) ? 1 : 0);
 
@@ -104,7 +104,12 @@ function respawn() {
     const o = r.lanes > 1 ? r.width / 2 - 2 : 0; best = { p: [q[0] - d[1] * o, q[1] + d[0] * o], d, l };
   }
   // На участках единой модели машина встаёт точно в середину полосы
-  if (best) { best.p = spawnLane(best.p[0], best.p[1]) ?? best.p; car.place(best.p, best.d); rules.reset(); snapCamera(); }
+  if (best) {
+    const lane = spawnLane(best.p[0], best.p[1]), n: V2 = [-best.d[1], best.d[0]];
+    if (lane) best.p = lane;
+    // Вне модели полоса считается от оси из карты и может попасть на бордюр: сдвигаем к оси, пока по 1,4 м с обеих сторон машины не будет асфальт
+    else for (let k = 0; k < 16 && !(city.asphalt(best.p[0] + n[0] * 1.4, best.p[1] + n[1] * 1.4) && city.asphalt(best.p[0] - n[0] * 1.4, best.p[1] - n[1] * 1.4)); k++) best.p = [best.p[0] - n[0] * 0.5, best.p[1] - n[1] * 0.5];
+    car.place(best.p, best.d); rules.reset(); snapCamera(); }
 }
 function collide() {
   if (city.roads.near(car.x, car.z).some((s) => s.o.passage && s.dist < 4)) return; // арки во дворы
@@ -185,6 +190,16 @@ for (const name of Object.keys(PLACES)) { const b = document.createElement('butt
 $('#mode').onclick = () => setOverview(!overview);
 $('#weather').onclick = () => { setWet(!weather.wet.value); $('#weather').blur(); };
 $('#time').onclick = () => { setTime(next(TIMES, time)); $('#time').blur(); };
+// Окружение: что построено вокруг дороги. Здания и деревья при выключенных уровнях не строятся вовсе, поэтому смена — с перезагрузкой
+const DETAILS = ['', 'только дорога', 'дома-коробки', 'без фасадов', 'полное'];
+function nextDetail() {
+  const q = new URLSearchParams(location.search); q.delete('roads'); q.delete('detail');
+  try { localStorage.setItem('detail', String((DETAIL % 4) + 1)); } catch { q.set('detail', String((DETAIL % 4) + 1)); }
+  // После перезагрузки остаёмся там же: за рулём — на том же месте дороги
+  if (!overview) { q.set('drive', ''); q.set('x', car.x.toFixed(1)); q.set('z', car.z.toFixed(1)); q.set('h', car.heading.toFixed(2)); q.set('view', String(view)); }
+  location.search = q.toString().replace(/=(&|$)/g, '$1');
+}
+$('#detail').textContent = `Окружение: ${DETAILS[DETAIL]} (O)`; $('#detail').onclick = nextDetail;
 $('#quality').onclick = () => { setQuality(next(QUALITY, quality)); $('#quality').blur(); };
 
 function hud() {
