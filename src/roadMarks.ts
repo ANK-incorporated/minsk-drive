@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Mesher, SegGrid } from './geom';
+import { laneAt } from './roadModel';
 import { busLane, midLine, movesAt, type Move } from './survey';
 import type { CityMap, Road, Signal, V2 } from './types';
 
@@ -17,6 +18,17 @@ export function arrow(move: Move): V2[][] {
   }
   return out;
 }
+/** Стрелка перед кругом: петля обходит островок справа, острия — направо, прямо, налево. Образец — въезды на площадь Победы. */
+export function ringArrow(move: Move): V2[][] {
+  const out: V2[][] = [[[-2.4, -0.1], [-2.4, 0.1], [-0.72, 0.1], [-0.72, -0.1]]], S = move.includes('S'), L = move.includes('L'), R = move.includes('R');
+  // Дуга от стебля вправо и вперёд: до правого острия, до верха петли или дальше к левому
+  const end = L ? 1.25 : S ? 1 : 0.5, n = 12, at = (t: number, k: number): V2 => [-Math.cos(t * Math.PI) * (0.8 + k), Math.sin(t * Math.PI) * (0.56 + k)];
+  for (let i = 0; i < n; i++) { const a = (i / n) * end, b = ((i + 1) / n) * end; out.push([at(a, -0.09), at(b, -0.09), at(b, 0.09), at(a, 0.09)]); }
+  if (S) out.push([[0.72, -0.1], [0.72, 0.1], [1.0, 0.1], [1.0, -0.1]], [[1.0, -0.4], [1.0, 0.4], [2.6, 0]]);
+  if (R) out.push([[-0.62, 0.52], [0.62, 0.52], [0.1, 1.35]]);
+  if (L) out.push([[-0.05, -0.3], [1.15, -0.3], [0.3, -1.25]]);
+  return out;
+}
 /** Буква «А» автобусной полосы. */
 export const LETTER: V2[][] = [[[-1.6, -0.62], [-1.6, -0.4], [1.6, 0.1], [1.6, -0.12]], [[-1.6, 0.4], [-1.6, 0.62], [1.6, 0.12], [1.6, -0.1]], [[-0.65, -0.42], [-0.65, 0.42], [-0.3, 0.38], [-0.3, -0.38]]];
 
@@ -30,6 +42,14 @@ export const approachRoad = (roads: SegGrid<Road>, s: Signal, back: number) => {
   const x = s.p[0] - s.d[0] * back, z = s.p[1] - s.d[1] * back;
   return roads.near(x, z).filter((e) => e.o.cls >= 2 && e.o.oneway === s.oneway && Math.abs(e.o.width - s.w) < 2 && e.t >= 0 && e.t <= e.len && e.dist < 4 && Math.abs(e.d[0] * s.d[0] + e.d[1] * s.d[1]) > 0.85 && (!s.oneway || e.d[0] * s.d[0] + e.d[1] * s.d[1] > 0)).sort((a, b) => a.dist - b.dist)[0];
 };
+
+/** Середина полосы k (от осевой, −1 — крайняя у бордюра) по единой модели дороги рядом с точкой p; d — направление движения. null — модели здесь нет. */
+function modelLane(p: V2, d: V2, k: number): V2 | null {
+  const at = laneAt(p[0], p[1]); if (!at) return null;
+  const lanes = at.section[at.side === 'right' ? 'right' : 'left'], i = k < 0 ? lanes.length + k : k; if (!lanes[i]) return null;
+  const o = lanes.slice(0, i).reduce((t, l) => t + l.w, 0) + lanes[i].w / 2 - Math.abs(at.o);
+  return [p[0] - d[1] * o, p[1] + d[0] * o];
+}
 
 /** Стрелки, буквы «А» и жёлтые зигзаги остановок. free — точка свободна от перекрёстков и переходов. */
 export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, free: (x: number, z: number, r: Road) => boolean) {
@@ -46,7 +66,7 @@ export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, fr
       const [o0, o1] = ownLanes(near.o, k > 0);
       moves.forEach((m, i) => {
         const o = o0 + ((i + 0.5) * (o1 - o0)) / n;
-        draw([near.q[0] - d[1] * o, near.q[1] + d[0] * o], d, arrow(m));
+        draw(modelLane(near.q, d, i) ?? [near.q[0] - d[1] * o, near.q[1] + d[0] * o], d, arrow(m));
       });
     }
   }
@@ -62,7 +82,7 @@ export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, fr
       const d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       for (; next < L + len; next += r.round ? 22 : 60) {
         if (next > stop) break;
-        const p: V2 = [a[0] + d[0] * (next - L) - d[1] * o, a[1] + d[1] * (next - L) + d[0] * o];
+        const axis: V2 = [a[0] + d[0] * (next - L), a[1] + d[1] * (next - L)], p: V2 = modelLane(axis, d, -1) ?? [axis[0] - d[1] * o, axis[1] + d[0] * o];
         if (free(p[0], p[1], r) && (r.round || !map.stops.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 22)) && !map.signals.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 45 && s.d[0] * d[0] + s.d[1] * d[1] > 0.8)) draw(p, d, LETTER);
       }
       L += len;
