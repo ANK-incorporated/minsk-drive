@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Mesher, SegGrid } from './geom';
 import { inSection, laneAt } from './roadModel';
-import { busLane, midLine, movesAt, type Move } from './survey';
+import { busLane, midLine, movesAt, rowsAt, type Move } from './survey';
+import { lettered } from './victoryMarks';
 import type { CityMap, Road, Signal, V2 } from './types';
 
 /** Стрелка полосы многоугольниками: [вперёд, вправо] в метрах, длина около 5 м. Годится и для асфальта, и для знака. */
@@ -61,7 +62,7 @@ export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, fr
   // Два ряда стрелок перед стоп-линией; место берётся по самой улице, чтобы на изгибе они не съезжали с полос
   for (const s of map.signals) {
     const moves = movesAt(s), n = moves.length; if (!n) continue;
-    for (const back of [17, 37]) {
+    for (const back of rowsAt(s)) {
       const near = approachRoad(roads, s, back);
       if (!near) continue;
       const k = near.d[0] * s.d[0] + near.d[1] * s.d[1] < 0 ? -1 : 1, d: V2 = [near.d[0] * k, near.d[1] * k];
@@ -86,7 +87,7 @@ export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, fr
       for (; next < L + len; next += r.round ? 22 : 60) {
         if (next > stop) break;
         const axis: V2 = [a[0] + d[0] * (next - L), a[1] + d[1] * (next - L)], p: V2 = modelLane(axis, d, -1) ?? [axis[0] - d[1] * o, axis[1] + d[0] * o];
-        if (!surveyed(p[0], p[1]) && free(p[0], p[1], r) && (r.round || !map.stops.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 22)) && !map.signals.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 45 && s.d[0] * d[0] + s.d[1] * d[1] > 0.8)) draw(p, d, LETTER);
+        if (!surveyed(p[0], p[1]) && !lettered(p[0], p[1]) && free(p[0], p[1], r) && (r.round || !map.stops.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 22)) && !map.signals.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 45 && s.d[0] * d[0] + s.d[1] * d[1] > 0.8)) draw(p, d, LETTER);
       }
       L += len;
     }

@@ -17,12 +17,13 @@ interface Approach {
   signs?: PostSign[];
   /** дополнительная секция «направо» */ right?: true;
   /** на сколько метров стоп-линия дальше от перекрёстка, чем точка светофора в OSM (обычно 3) */ stop?: number;
+  /** за сколько метров до точки светофора стоят середины рядов стрелок, если измерено (обычно 17 и 37) */ rows?: number[];
   /** ширина проезжей части, если поправлена */ w?: number;
   /** место стоп-линии на участке сети: участок, метр пути, сторона дороги; тогда stop не нужен */ on?: [id: string, s: number, side: 'left' | 'right'];
 }
 const APPROACHES: Approach[] = [
   // Проспект Независимости
-  { at: [595, -483], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'] }, { at: [619, -539], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'] }, // улица Козлова — проспект Машерова
+  { at: [595, -483], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'] }, { at: [619, -539], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'], rows: [19.1, 40.7] }, // улица Козлова — проспект Машерова
   { at: [269.4, -151.1], stop: -0.2 }, { at: [274.6, -171.1], stop: -0.2 }, // переход между мостом и площадью Победы: стоп-линии по снимку
   { at: [-156, 219], moves: ['L', 'S', 'S', 'SR'], signs: ['main'] }, { at: [-123, 174], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'] }, // у цирка
   { at: [-484, 481], moves: ['S', 'S', 'S', 'SR'] }, { at: [-509, 519], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'], right: true }, // улица Энгельса
@@ -73,6 +74,8 @@ const spread = (r: Road, n: number, roads: Road[]) => {
     const [c, d] = ends(q); if (same(b, c) || same(a, d)) spread(q, n, roads); else if (same(b, d) || same(a, c)) spread(q, r.lanes - n, roads);
   }
 };
+/** За сколько метров до точки светофора стоят середины рядов стрелок. */
+export const rowsAt = (s: Signal): number[] => known.get(s)?.rows ?? [17, 37];
 export const movesAt = (s: Signal): Move[] => known.get(s)?.moves ?? [];
 export const signsAt = (s: Signal): PostSign[] => known.get(s)?.signs ?? [];
 export const rightSection = (s: Signal) => !!known.get(s)?.right;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Mesher } from './geom';
 import { arrow, ringArrow } from './roadMarks';
+import { locate, placeAt } from './roadModel';
 import type { V2 } from './types';
 
 /**
@@ -15,7 +16,12 @@ interface Post { p: V2; own?: true; faces: Face[] }
 
 const IN = 49, OUT = 229; // проспект: к площади и от площади
 const pl = (k: Kind, y: number, out = 0): Plate => ({ k, y, out });
+/** Фонари справа за перекрёстком с Козлова: по теням на снимке и двум панорамам, точность 1–2 м. */
+const KOZLOVA = [placeAt('prospekt-kozlova-sv', 4, 'right', 1.65).p, placeAt('prospekt-kozlova-sv', 38.6, 'right', 1.55).p, placeAt('prospekt-kozlova-sv', 67.5, 'right', 1.75).p];
 const POSTS: Post[] = [
+  // Проспект за перекрёстком с Козлова: полоса для маршрутных ТС и остановка «Козлова»
+  { p: KOZLOVA[0], faces: [{ to: 31, plates: [pl('busLane', 3.1)] }] },
+  { p: KOZLOVA[1], faces: [{ to: 31, plates: [pl('stop', 5.35), pl('arrows', 4.6), pl('bus', 3.6)] }] },
   // У западного конца моста: начало и конец пешеходно-велосипедной дорожки
   { p: [112.3, -40.6], own: true, faces: [{ to: OUT, plates: [pl('footRev', 2.6)] }, { to: IN, plates: [pl('footEndRev', 2.6)] }] }, // красную черту на обороте с места не разобрать
   { p: [129.2, -16.9], own: true, faces: [{ to: IN, plates: [pl('footEnd', 2.6)] }, { to: OUT, plates: [pl('foot', 2.6)] }] },
@@ -61,15 +67,18 @@ const POSTS: Post[] = [
   { p: [345, -265.8], own: true, faces: [{ to: 205, plates: [pl('left', 3)] }] },
 ];
 /** Фонари проспекта у перехода и остановок, найденные вместе со знаками (вне площади, где их места уже есть). */
-const AVENUE_LAMPS: V2[] = [[52.7, 11.4], [84.2, -15.7], [106.8, -35], [70.6, 32.4], [101, 5.9], [124, -13.7], [129.7, -53.8], [146.7, -33.5], [259.5, -166.4], [286.3, -189.9], [317.1, -215.5], [336, -232.1], [278.1, -146.9], [304.2, -169.7], [334.9, -195.8], [354.6, -212.4], [375.5, -218.1], [406, -219.2], [468.6, -362.1], [479.4, -374.5], [486.6, -341.3]];
+const AVENUE_LAMPS: V2[] = [...KOZLOVA, [52.7, 11.4], [84.2, -15.7], [106.8, -35], [70.6, 32.4], [101, 5.9], [124, -13.7], [129.7, -53.8], [146.7, -33.5], [259.5, -166.4], [286.3, -189.9], [317.1, -215.5], [336, -232.1], [278.1, -146.9], [304.2, -169.7], [334.9, -195.8], [354.6, -212.4], [375.5, -218.1], [406, -219.2], [468.6, -362.1], [479.4, -374.5], [486.6, -341.3]];
 
 /** Те же фонари с поворотом каркаса к дороге. */
-export const avenueLamps = () => AVENUE_LAMPS.map((p) => { const k = (p[0] - 144) * 0.6531 + (p[1] + 48.9) * 0.7573 > 0 ? 1 : -1; return { p, a: Math.atan2(-0.6531 * k, -0.7573 * k) }; });
+export const avenueLamps = () => AVENUE_LAMPS.map((p) => {
+  if (KOZLOVA.includes(p)) return { p, a: Math.atan2(0.8604, 0.5096) }; // там проспект идёт под другим углом
+  const k = (p[0] - 144) * 0.6531 + (p[1] + 48.9) * 0.7573 > 0 ? 1 : -1; return { p, a: Math.atan2(-0.6531 * k, -0.7573 * k) }; });
 
 /** Место обследовано: знак вида k, поставленный по правилам, здесь не нужен. */
 export function signsKnown(k: string, x: number, z: number) {
   const s = (x - 144) * 0.7573 - (z + 48.9) * 0.6531, o = (x - 144) * 0.6531 + (z + 48.9) * 0.7573; // вдоль проспекта от моста и вправо
   if (s > -116 && s < 275 && Math.abs(o) < 22) return true;
+  const at = locate(x, z); if (at?.id === 'prospekt-kozlova-sv' && at.offset < 9) return true;
   return (x > 325 && x < 505 && z > -385 && z < -205) || (k === 'cross' && Math.hypot(x - 363.4, z + 380.8) < 16);
 }
 
