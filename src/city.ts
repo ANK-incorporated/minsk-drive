@@ -539,7 +539,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   // Фонари вдоль главных улиц
   // У площади Победы они стоят по спутниковому снимку, дальше — по правилу
   const square = island.length ? squareLamps((x, z) => onSurface(map, x, z)).filter((l) => ROADS_ONLY || !inMetro(l.p[0], l.p[1], 0.3)) : [];
-  const lamps: { p: V2; a: number; y?: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...(island.length ? avenueLamps() : []), ...map.lamps.filter((p) => !onRoad(p[0], p[1], 0)).map((p) => ({ p, a: 0 }))];
+  const lamps: { p: V2; a: number; y?: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...(island.length ? avenueLamps() : []), ...map.lamps.filter((p) => !onRoad(p[0], p[1], 0) && !(island.length && avenueLamps().some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 6))).map((p) => ({ p, a: 0 }))];
   for (const r of map.roads) {
     if (r.cls < 4) continue; let next = 12;
     for (let i = 1, s = 0; i < r.pts.length; i++) {

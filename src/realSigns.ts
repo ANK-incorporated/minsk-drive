@@ -4,11 +4,11 @@ import { arrow, ringArrow } from './roadMarks';
 import type { V2 } from './types';
 
 /**
- * Дорожные знаки проспекта от моста до площади Победы и самой площади: что висит на месте, а не что следует из правил.
+ * Дорожные знаки проспекта от цирка до площади Победы и самой площади: что висит на месте, а не что следует из правил.
  * Прочитаны глазами по панорамам (декабрь 2026); столб найден пересечением взглядов с двух-пяти точек и поправлен
  * по основанию и тени фонаря на спутниковом снимке. Почти все знаки висят на фонарях.
  */
-type Kind = 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footEnd' | 'crossYellow' | 'narrow';
+type Kind = 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'narrow';
 interface Plate { k: Kind; /** середина щитка над землёй, м */ y: number; /** вынос на кронштейне влево, к дороге, м */ out?: number }
 interface Face { /** курс водителя, который читает знак: 0 — север, по часовой */ to: number; plates: Plate[] }
 interface Post { p: V2; own?: true; faces: Face[] }
@@ -16,6 +16,9 @@ interface Post { p: V2; own?: true; faces: Face[] }
 const IN = 49, OUT = 229; // проспект: к площади и от площади
 const pl = (k: Kind, y: number, out = 0): Plate => ({ k, y, out });
 const POSTS: Post[] = [
+  // У западного конца моста: начало и конец пешеходно-велосипедной дорожки
+  { p: [112.3, -40.6], own: true, faces: [{ to: OUT, plates: [pl('footRev', 2.6)] }, { to: IN, plates: [pl('footEndRev', 2.6)] }] }, // красную черту на обороте с места не разобрать
+  { p: [129.2, -16.9], own: true, faces: [{ to: IN, plates: [pl('footEnd', 2.6)] }, { to: OUT, plates: [pl('foot', 2.6)] }] },
   // Регулируемый переход между мостом и площадью
   { p: [278.1, -146.9], faces: [{ to: IN, plates: [pl('cross', 3.7, -0.5)] }, { to: OUT, plates: [pl('cross', 3.7, 0.5)] }] },
   { p: [268, -172.9], own: true, faces: [{ to: OUT, plates: [pl('cross', 3.4, -0.5)] }, { to: IN, plates: [pl('cross', 3.4, 0.5)] }] },
@@ -34,7 +37,7 @@ const POSTS: Post[] = [
   { p: [482, -311.8], own: true, faces: [{ to: 30, plates: [pl('left', 3)] }] },
   // Съезд на проспект в сторону Якуба Коласа и въезд с него
   { p: [486.6, -341.3], faces: [{ to: 30, plates: [pl('stop', 5.1), pl('busLane', 4.3)] }] },
-  { p: [485.5, -339], own: true, faces: [{ to: 30, plates: [pl('foot', 3.4)] }, { to: 164, plates: [pl('footEnd', 3.4)] }] },
+  { p: [485.5, -339], own: true, faces: [{ to: 30, plates: [pl('footRev', 3.4)] }, { to: 164, plates: [pl('footEndRev', 3.4)] }] },
   { p: [445.3, -348.5], own: true, faces: [{ to: 285, plates: [pl('footEnd', 3)] }] }, // точность около 3 м
   // Северная дуга и юго-восточный спуск в переход
   { p: [423.8, -347.7], faces: [{ to: 255, plates: [pl('stop', 3.9), pl('arrows', 3.2)] }] },
@@ -59,7 +62,7 @@ const POSTS: Post[] = [
   { p: [345, -265.8], own: true, faces: [{ to: 205, plates: [pl('left', 3)] }] },
 ];
 /** Фонари проспекта у перехода и остановок, найденные вместе со знаками (вне площади, где их места уже есть). */
-const AVENUE_LAMPS: V2[] = [[259.5, -166.4], [286.3, -189.9], [317.1, -215.5], [336, -232.1], [278.1, -146.9], [304.2, -169.7], [334.7, -196.5], [354.6, -212.4], [375.5, -218.1], [406, -219.2], [468.6, -362.1], [479.4, -374.5], [486.6, -341.3]];
+const AVENUE_LAMPS: V2[] = [[52.7, 11.4], [84.2, -15.7], [106.8, -35], [70.6, 32.4], [101, 5.9], [124, -13.7], [129.7, -53.8], [146.7, -33.5], [259.5, -166.4], [286.3, -189.9], [317.1, -215.5], [336, -232.1], [278.1, -146.9], [304.2, -169.7], [334.7, -196.5], [354.6, -212.4], [375.5, -218.1], [406, -219.2], [468.6, -362.1], [479.4, -374.5], [486.6, -341.3]];
 
 /** Те же фонари с поворотом каркаса к дороге. */
 export const avenueLamps = () => AVENUE_LAMPS.map((p) => { const k = (p[0] - 144) * 0.6531 + (p[1] + 48.9) * 0.7573 > 0 ? 1 : -1; return { p, a: Math.atan2(-0.6531 * k, -0.7573 * k) }; });
@@ -67,7 +70,7 @@ export const avenueLamps = () => AVENUE_LAMPS.map((p) => { const k = (p[0] - 144
 /** Место обследовано: знак вида k, поставленный по правилам, здесь не нужен. */
 export function signsKnown(k: string, x: number, z: number) {
   const s = (x - 144) * 0.7573 - (z + 48.9) * 0.6531, o = (x - 144) * 0.6531 + (z + 48.9) * 0.7573; // вдоль проспекта от моста и вправо
-  if (s > 0 && s < 275 && Math.abs(o) < 22) return true;
+  if (s > -116 && s < 275 && Math.abs(o) < 22) return true;
   return (x > 325 && x < 505 && z > -385 && z < -205) || (k === 'cross' && Math.hypot(x - 363.4, z + 380.8) < 16);
 }
 
@@ -84,6 +87,9 @@ const busBody = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h
 const walker = (c: CanvasRenderingContext2D) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; poly(c, [[64, 14], [114, 106], [14, 106]]); c.strokeStyle = c.fillStyle = INK; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.arc(66, 42, 7, 0, 7); c.fill(); c.beginPath(); for (const l of [[64, 54, 62, 74, 74, 95], [62, 74, 48, 95], [50, 70, 64, 57, 78, 70]]) { c.moveTo(l[0], l[1]); for (let i = 2; i < l.length; i += 2) c.lineTo(l[i], l[i + 1]); } c.stroke(); };
 /** Пешеходная и велосипедная дорожка с разделением. */
 const path = (c: CanvasRenderingContext2D) => { disc(c, '#fff'); c.fillStyle = BLUE; c.beginPath(); c.arc(64, 64, 57, 0, 7); c.fill(); c.fillStyle = c.strokeStyle = '#fff'; c.fillRect(61, 14, 6, 100); c.lineWidth = 6; c.beginPath(); c.arc(38, 40, 6, 0, 7); c.fill(); c.beginPath(); c.moveTo(38, 48); c.lineTo(38, 66); c.lineTo(30, 86); c.moveTo(38, 66); c.lineTo(47, 86); c.stroke(); c.lineWidth = 4; for (const y of [48, 80]) { c.beginPath(); c.arc(88, y, 9, 0, 7); c.stroke(); } c.beginPath(); c.moveTo(88, 48); c.lineTo(88, 80); c.stroke(); };
+/** Та же дорожка с другой стороны: велосипед слева, пешеход справа. */
+const mirrored = (c: CanvasRenderingContext2D) => { c.save(); c.translate(128, 0); c.scale(-1, 1); path(c); c.restore(); };
+const slash = (c: CanvasRenderingContext2D) => { c.strokeStyle = RED; c.lineWidth = 12; c.beginPath(); c.moveTo(24, 104); c.lineTo(104, 24); c.stroke(); };
 const DRAW: Record<Kind, (c: CanvasRenderingContext2D) => void> = {
   give: (c) => triangle(c, 1, true),
   giveYellow: (c) => { board(c, '#f2c230', '#f2c230'); triangle(c, 0.78, true); },
@@ -111,7 +117,9 @@ const DRAW: Record<Kind, (c: CanvasRenderingContext2D) => void> = {
   v40: (c) => { disc(c, '#fff', RED); c.fillStyle = INK; c.font = 'bold 56px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('40', 64, 68); },
   under: (c) => { board(c, BLUE, '#fff'); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 7; c.beginPath(); for (const [i, p] of [[112, 52], [92, 52], [92, 70], [72, 70], [72, 88], [52, 88], [52, 106], [18, 106]].entries()) i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); c.stroke(); c.beginPath(); c.arc(62, 24, 7, 0, 7); c.fill(); c.beginPath(); c.moveTo(62, 34); c.lineTo(64, 54); c.lineTo(50, 66); c.lineTo(48, 82); c.moveTo(64, 54); c.lineTo(74, 66); c.moveTo(44, 50); c.lineTo(62, 38); c.lineTo(78, 48); c.stroke(); },
   foot: path,
-  footEnd: (c) => { c.save(); c.translate(128, 0); c.scale(-1, 1); path(c); c.restore(); c.strokeStyle = RED; c.lineWidth = 12; c.beginPath(); c.moveTo(24, 104); c.lineTo(104, 24); c.stroke(); },
+  footRev: mirrored,
+  footEnd: (c) => { mirrored(c); slash(c); },
+  footEndRev: (c) => { path(c); slash(c); },
 };
 const KINDS = Object.keys(DRAW) as Kind[], COLS = 8, ROWS = Math.ceil(KINDS.length / COLS);
 /** Все щитки на одном листе: весь участок — одна отрисовка лицевых сторон и одна обратных. */
