@@ -21,6 +21,7 @@ interface Approach {
 const APPROACHES: Approach[] = [
   // Проспект Независимости
   { at: [595, -483], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'] }, { at: [619, -539], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'] }, // улица Козлова — проспект Машерова
+  { at: [269.4, -151.1], stop: -0.2 }, { at: [274.6, -171.1], stop: -0.2 }, // переход между мостом и площадью Победы: стоп-линии по снимку
   { at: [-156, 219], moves: ['L', 'S', 'S', 'SR'], signs: ['main'] }, { at: [-123, 174], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'] }, // у цирка
   { at: [-484, 481], moves: ['S', 'S', 'S', 'SR'] }, { at: [-509, 519], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'], right: true }, // улица Энгельса
   { at: [-613, 589], moves: ['S', 'S', 'S', 'SR'] }, { at: [-640, 583], moves: ['L', 'LS', 'SR'], signs: ['stop'], right: true, w: 10.8 }, // улица Ленина

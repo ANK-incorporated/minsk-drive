@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Mesher, SegGrid } from './geom';
-import { laneAt } from './roadModel';
+import { inSection, laneAt } from './roadModel';
 import { busLane, midLine, movesAt, type Move } from './survey';
 import type { CityMap, Road, Signal, V2 } from './types';
 
@@ -51,6 +51,9 @@ function modelLane(p: V2, d: V2, k: number): V2 | null {
   return [p[0] - d[1] * o, p[1] + d[0] * o];
 }
 
+/** Проспект от моста до площади Победы: буквы «А» и зигзаги там сняты со снимка (src/victoryMarks.ts), по правилам не ставятся. */
+const surveyed = (x: number, z: number) => x > 140 && x < 345 && inSection(x, z, 6);
+
 /** Стрелки, буквы «А» и жёлтые зигзаги остановок. free — точка свободна от перекрёстков и переходов. */
 export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, free: (x: number, z: number, r: Road) => boolean) {
   const white = new THREE.Color('#fbfbf7'), yellow = new THREE.Color('#e8b400');
@@ -83,14 +86,14 @@ export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, fr
       for (; next < L + len; next += r.round ? 22 : 60) {
         if (next > stop) break;
         const axis: V2 = [a[0] + d[0] * (next - L), a[1] + d[1] * (next - L)], p: V2 = modelLane(axis, d, -1) ?? [axis[0] - d[1] * o, axis[1] + d[0] * o];
-        if (free(p[0], p[1], r) && (r.round || !map.stops.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 22)) && !map.signals.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 45 && s.d[0] * d[0] + s.d[1] * d[1] > 0.8)) draw(p, d, LETTER);
+        if (!surveyed(p[0], p[1]) && free(p[0], p[1], r) && (r.round || !map.stops.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 22)) && !map.signals.some((s) => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 45 && s.d[0] * d[0] + s.d[1] * d[1] > 0.8)) draw(p, d, LETTER);
       }
       L += len;
     }
   }
   // Зигзаг у остановок: 30 м вдоль бордюра
   for (const st of map.stops) {
-    const e = roads.near(st.p[0], st.p[1]).filter((q) => q.o.cls >= 2 && q.t > 0 && q.t < q.len).sort((a, b) => a.dist - b.dist)[0]; if (!e || e.dist > e.o.width / 2 + 12) continue;
+    const e = roads.near(st.p[0], st.p[1]).filter((q) => q.o.cls >= 2 && q.t > 0 && q.t < q.len).sort((a, b) => a.dist - b.dist)[0]; if (!e || e.dist > e.o.width / 2 + 12 || surveyed(e.q[0], e.q[1])) continue;
     const k = e.side > 0 ? 1 : -1, w = e.o.width / 2;
     const zigzag: (() => void)[] = [];
     for (let i = 0; i < 12; i++) {
