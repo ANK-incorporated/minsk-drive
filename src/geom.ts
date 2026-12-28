@@ -9,6 +9,23 @@ export const inRing = (x: number, z: number, r: V2[]) => {
 };
 export const hash = (n: number) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
 
+/**
+ * Скругляет замкнутый контур: там, где он плавно поворачивает, отрезки заменяются дугой сплайна (не длиннее 0,8 м и не круче 4° на кусок).
+ * Исходные вершины остаются на месте, прямые участки не дробятся, углы круче 34° считаются настоящими углами и не скругляются.
+ */
+export function smoothRing(r: V2[]): V2[] {
+  const n = r.length; if (n < 4) return r;
+  const turn = (i: number) => { const a = r[(i - 1 + n) % n], b = r[i], c = r[(i + 1) % n], l1 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, l2 = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1; return Math.acos(Math.max(-1, Math.min(1, ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])) / (l1 * l2)))); };
+  const ang = r.map((_, i) => turn(i)), corner = ang.map((a) => a > 0.6), out: V2[] = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, p1 = r[i], p2 = r[j], p0 = corner[i] ? p1 : r[(i - 1 + n) % n], p3 = corner[j] ? p2 : r[(j + 1) % n], len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const bend = Math.max(corner[i] ? 0 : ang[i], corner[j] ? 0 : ang[j]), pieces = Math.max(1, Math.min(Math.ceil(len / 0.8), Math.ceil(bend / 0.07)));
+    out.push(p1);
+    for (let k = 1; k < pieces; k++) { const t = k / pieces, f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]); }
+  }
+  return out;
+}
+
 /** Сдвигает кольцо по внешней нормали (отрицательное d — внутрь тела). */
 export function offsetRing(r: V2[], d: number): V2[] {
   const n = r.length;
