@@ -4,7 +4,7 @@ import { hash } from './geom';
 import { underLamp } from './nightlight';
 import { painted } from './squareKit';
 import * as tex from './textures';
-import { CROWN, type Tree } from './trees';
+import { CROWN, type Species, type Tree } from './trees';
 import type { CityMap, V2 } from './types';
 
 /** Уличные объекты по фотографиям проспекта: фонари, деревья, приствольные клумбы, скамейки, остановки. */
@@ -12,7 +12,7 @@ import type { CityMap, V2 } from './types';
 // Квартал вокруг дома 27: здесь вдоль проспекта стоят саженцы в клумбах
 const CENTRE: V2 = [-245, 250], RADIUS = 175;
 export const inQuarter = (p: V2) => Math.hypot(p[0] - CENTRE[0], p[1] - CENTRE[1]) < RADIUS;
-export type TreeKind = 'linden' | 'sapling' | 'spruce';
+export type TreeKind = Species;
 export interface Plant { p: V2; kind: TreeKind; /** угол улицы: дерево стоит в клумбе, вытянутой вдоль неё */ bed?: number; /** множитель размера */ scale?: number; /** до стены, м: крона сужается, чтобы не войти в неё */ room?: number; /** сизая ель; иначе решает случай */ blue?: boolean; /** во сколько раз крона шире обычной */ stout?: number }
 
 type G = THREE.BufferGeometry;

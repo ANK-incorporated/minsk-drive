@@ -11,6 +11,7 @@ import { buildingLevels, groundAt, lifter } from './terrain';
 import { buildPark, parkParts } from './park';
 import { buildPlates } from './plates';
 import { buildRiver, carveRiver, overWater, riverStencil } from './river';
+import { buildScreen, gardenPlants } from './southGarden';
 import { blockSquare, buildVictory, exitHoles, inExit, islandGround, loadSquare, slabDetail, squareLamps, squareVases, streetSaplings, surveyed, victoryIsland, victoryPlants } from './victory';
 import { BRIDGE_LAMPS, onAvenueBridge } from './avenueBridge';
 import { noFall } from './embankment';
@@ -127,7 +128,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   for (const [a, b] of barrierWalls) walls.add(a, b, { id: 0, kind: 'barrier', h: 0.7, min: 0, outer: [a, b], holes: [] }, 3);
   await stage('Здания'); if (DETAIL === 4) buildBuildings(map, scene, walls); else if (DETAIL >= 2) buildBoxes(map, scene, walls);
   await stage('Деревья, знаки, фонари'); await Promise.all(ROADS_ONLY ? [loadSquare(false)] : [loadSquare(true), loadTrees(), loadMetro()]); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
-  const victory = ROADS_ONLY ? { tick: () => {}, night: () => {} } : buildVictory(scene, (x, z) => onSurface(map, x, z), note); nightHooks.push(victory.night, flow.night); if (!ROADS_ONLY) nightHooks.push(buildPark(map, scene, walls), buildMetro(scene, walls));
+  const victory = ROADS_ONLY ? { tick: () => {}, night: () => {} } : buildVictory(scene, (x, z) => onSurface(map, x, z), note); nightHooks.push(victory.night, flow.night); if (!ROADS_ONLY) buildScreen(scene, note); if (!ROADS_ONLY) nightHooks.push(buildPark(map, scene, walls), buildMetro(scene, walls));
   if (!ROADS_ONLY) { blockSquare((a, b, o) => walls.add(a, b, o, 3)); promenadeWalls((a, b, o) => walls.add(a, b, o, 3)); tickHooks.push(buildPromenade(scene, note)); tramWalls((a, b, o) => walls.add(a, b, o, 3)); buildTram(scene, note); }
   // Глубина захода на проезжую часть, м: внутри настоящего контура — расстояние до его края, иначе — до края ленты дороги
   const depthOn = (x: number, z: number) => {
@@ -629,7 +630,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   }
   const free = (x: number, z: number) => !onRoad(x, z, 0.9) && !boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1);
   for (const l of lamps) note('lamp', l.p[0], l.p[1]);
-  if (!ROADS_ONLY) plants.push(...(island.length ? [...victoryPlants(), ...streetSaplings((x, z) => onSurface(map, x, z))] : []), ...promenadePlants(), ...avenuePlants(map, lamps.map((l) => l.p), free)); if (!ROADS_ONLY) plantBeds(scene, plants); lampPosts.push(...lamps.map((l) => ({ p: l.p, h: 7 }))); if (!ROADS_ONLY) tickHooks.push(plantForest(scene, [...trees, ...plants.map(treeOf)], walls));
+  if (!ROADS_ONLY) plants.push(...(island.length ? [...victoryPlants(), ...streetSaplings((x, z) => onSurface(map, x, z)), ...gardenPlants((x, z) => !onRoad(x, z, 0.9) && !map.buildings.some((b) => inRing(x, z, b.outer)), wallAt)] : []), ...promenadePlants(), ...avenuePlants(map, lamps.map((l) => l.p), free)); if (!ROADS_ONLY) plantBeds(scene, plants); lampPosts.push(...lamps.map((l) => ({ p: l.p, h: 7 }))); if (!ROADS_ONLY) tickHooks.push(plantForest(scene, [...trees, ...plants.map(treeOf)], walls));
   // Плафоны и пятна света под фонарями: включаются в сумерках. Пятно умножает цвет земли, а не прибавляется к нему: видно, где трава, а где асфальт; проёмы лестниц (трафарет 1) не закрывает
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xe4e4dc }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, premultipliedAlpha: true, opacity: 0, stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1 });
   for (const e of lampSets) { const o = placeLamps(e.g.bulb, bulbMat, e.list); if (e.g.near) tickHooks.push(detailNear(o, e.g.near.bulb)); }

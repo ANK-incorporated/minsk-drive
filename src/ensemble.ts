@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Edge, quad } from './facade';
-import { bar, block, column, figure, lathe, pinnacle } from './ornament';
+import { bar, block, column, lathe, pinnacle } from './ornament';
 import { pane, parts, shade } from './passportLook';
 import type { V2 } from './types';
 
@@ -89,7 +89,7 @@ export function corner(e: Edge, D: number, y: V2 | null, roofY: number, light: T
 export interface Colonnade { ring: V2[]; front: number }
 export function buildColonnade({ ring: r, front }: Colonnade, ground: Ground, light: THREE.Color, trim: THREE.Color, rail: (e: Edge, s0: number, s1: number, y: number, o: number) => void) {
   const e = new Edge(r[front], r[(front + 1) % 4]), L = e.len, D = new Edge(r[(front + 1) % 4], r[(front + 2) % 4]).len, m = parts.wall, G = parts.granite, stone = C('#6b6355');
-  const hs = r.map((p) => ground(...p)), lo = Math.min(...hs) - 0.6, base = Math.max(...hs) + 1.25, H = 4.1, y1 = base + H, mid = L / 2, gate = 1.5, wide = gate + 0.75;
+  const hs = r.map((p) => ground(...p)), lo = Math.min(...hs) - 0.6, base = Math.max(...hs) + 1.25, H = 4.95, y1 = base + H, mid = L / 2, gate = 1.5, wide = gate + 0.75;
   for (const [a, b] of [[0, mid - wide], [mid + wide, L]]) {
     for (const [o0, o1] of [[-0.95, 0], [-D, -D + 0.95]]) block(e, G, a, b, lo, base, o0, o1, stone); block(e, G, a, b, lo, base - 0.05, -D + 0.95, -0.95, stone); e.cap(m, a, b, base, -D, 0, 1, trim);
     const n = 4, st = (b - a - 1.3) / (n - 1), prof: V2[] = [[0.5, 0], [0.5, 0.16], [0.42, 0.2], [0.4, 0.3], [0.39, 1.4], [0.33, H - 0.42], [0.4, H - 0.38], [0.4, H - 0.3], [0.34, H - 0.28], [0.46, H - 0.12], [0.46, H]];
@@ -101,9 +101,18 @@ export function buildColonnade({ ring: r, front }: Colonnade, ground: Ground, li
     const cy = y1 - gate - 0.1, N = 10; for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI, b = ((i + 1) / N) * Math.PI, X = (t: number) => mid - Math.cos(t) * gate, Y = (t: number) => cy + Math.sin(t) * gate; for (const [q, d] of [[o[1], 1], [o[0], -1]]) quad(m, [e.pt(X(a), Y(a), q), e.pt(X(b), Y(b), q), e.pt(X(b), y1, q), e.pt(X(a), y1, q)], [e.n[0] * d, 0, e.n[1] * d], light, UNIT); const t = (a + b) / 2; quad(m, [e.pt(X(a), Y(a), o[0]), e.pt(X(b), Y(b), o[0]), e.pt(X(b), Y(b), o[1]), e.pt(X(a), Y(a), o[1])], [e.u[0] * Math.cos(t), -Math.sin(t), e.u[1] * Math.cos(t)], trim, UNIT); }
   }
   const slab = (y: number, h: number, k: number) => block(e, m, -k, L + k, y, y + h, -D - k, k, trim);
-  slab(y1, 0.42, 0.02); slab(y1 + 0.42, 0.5, -0.05); slab(y1 + 0.92, 0.18, 0.25); slab(y1 + 1.1, 0.16, 0.45); e.cap(m, 0, L, y1 - 0.01, -D, 0, -1, light);
-  for (let s = 0.7; s < L - 0.4; s += 1.15) for (const d of [-0.16, 0, 0.16]) e.box(m, s + d - 0.05, s + d + 0.05, y1 + 0.46, y1 + 0.88, -0.05, 0.02, trim); // триглифы
-  const y = y1 + 1.26; for (const [w, h0, h1] of [[1.9, 0, 0.5], [1.2, 0.5, 1], [0.6, 1, 1.35]]) block(e, m, mid - w, mid + w, y + h0, y + h1, -0.9, -0.1, trim);
-  lathe(m, e.pt(mid, 0, -0.5), y + 1.35, [[0.3, 0], [0.14, 0.15], [0.2, 0.3], [0.5, 0.75], [0.52, 1.05], [0.62, 1.2], [0.55, 1.25], [0.05, 1.15]], 14, trim); for (const k of [-1, 1]) figure(e, mid + k * 1.45, -0.5, y + 0.5, 0.9, trim);
+  // Высоты сняты с панорамы 2026 года (x+0366_z-0287, h137): колонны с цоколем 6,2 м, антаблемент 2,2 м вместе с жестяным скатом, украшение над аркой 3,7 м
+  slab(y1, 0.55, 0.02); slab(y1 + 0.55, 0.72, -0.05); slab(y1 + 1.27, 0.2, 0.28); slab(y1 + 1.47, 0.2, 0.5);
+  for (const [o, d] of [[0.5, 1], [-D - 0.5, -1]]) quad(m, [e.pt(-0.5, y1 + 1.67, o), e.pt(L + 0.5, y1 + 1.67, o), e.pt(L + 0.5, y1 + 2.15, -D / 2), e.pt(-0.5, y1 + 2.15, -D / 2)], [e.n[0] * 0.2 * d, 0.98, e.n[1] * 0.2 * d], GREY, UNIT);
+  e.cap(m, 0, L, y1 - 0.01, -D, 0, -1, light);
+  for (let s = 0.7; s < L - 0.4; s += 1.15) for (const d of [-0.16, 0, 0.16]) e.box(m, s + d - 0.05, s + d + 0.05, y1 + 0.6, y1 + 1.23, -0.05, 0.02, trim); // триглифы
+  // Над аркой — плита с волютами по бокам и высокая ваза: силуэт набран узкими брусками
+  const y = y1 + 1.67; block(e, m, mid - 2.35, mid + 2.35, y, y + 0.55, -1.1, 0.05, trim);
+  const top = (x: number) => 0.55 + (x < 0.8 ? 1.35 : 1.35 * Math.exp(-(((x - 0.8) / 0.62) ** 2))); for (let i = -24; i < 24; i++) { const q = (i + 0.5) * 0.09; block(e, m, mid + i * 0.09, mid + (i + 1) * 0.09, y + 0.5, y + top(Math.abs(q)), -0.8, -0.2, trim); }
+  for (const k of [-1, 1]) for (const [q, v, R] of [[1.62, 0.98, 0.44], [0.98, 1.66, 0.3]]) {
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.2832, b = ((i + 1) / 14) * 6.2832, P = (t: number, o: number) => e.pt(mid + k * q + Math.cos(t) * R, y + v + Math.sin(t) * R, o), t = (a + b) / 2; quad(m, [P(a, -0.95), P(b, -0.95), P(b, -0.05), P(a, -0.05)], [e.u[0] * Math.cos(t), Math.sin(t), e.u[1] * Math.cos(t)], trim, UNIT); }
+    ring(e, mid + k * q, y + v, 0, R, -0.05, trim); ring(e, mid + k * q, y + v, R * 0.42, R * 0.62, -0.03, trim.clone().multiplyScalar(0.72)); ring(e, mid + k * q, y + v, 0, R * 0.22, -0.02, trim.clone().multiplyScalar(0.8));
+  }
+  block(e, m, mid - 0.5, mid + 0.5, y + 1.9, y + 2.1, -0.95, -0.05, trim); lathe(m, e.pt(mid, 0, -0.5), y + 2.1, [[0.34, 0], [0.34, 0.08], [0.13, 0.18], [0.13, 0.34], [0.24, 0.46], [0.46, 0.66], [0.5, 0.8], [0.42, 1.2], [0.46, 1.42], [0.62, 1.58], [0.6, 1.64], [0.05, 1.5]], 18, trim);
   shade(e, 0, L, y1 - 0.6, y1 + 0.02, 0.03, 0.25);
 }
