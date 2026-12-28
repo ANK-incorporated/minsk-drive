@@ -12,8 +12,8 @@ const names = { node: 'конец участка не совпал с узлом
 for (const [kind, list] of Object.entries(by)) {
   list.sort((a, b) => b.depth - a.depth);
   console.log(['mark', 'cross', 'jog', 'yellow', 'node'].includes(kind) ? `${names[kind]}: ${list.length} мест` : `${names[kind] ?? kind}: ${list.length} на проезжей части`);
-  for (const f of list.slice(0, 12)) console.log(`    x ${f.x}  z ${f.z}  глубина ${f.depth} м`);
-  if (list.length > 12) console.log(`    … и ещё ${list.length - 12}`);
+  for (const f of list.slice(0, process.env.ALL ? 999 : 12)) console.log(`    x ${f.x}  z ${f.z}  глубина ${f.depth} м`);
+  if (list.length > 12 && !process.env.ALL) console.log(`    … и ещё ${list.length - 12}`);
 }
 console.log(found.length ? `\nВсего находок: ${found.length}` : 'На проезжей части ничего не стоит, вся разметка на асфальте');
 if (page.problems.length) console.log('Ошибки страницы: ' + page.problems.join(' | '));

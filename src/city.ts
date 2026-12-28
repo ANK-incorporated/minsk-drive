@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
-import { alignRoads, barrierAt, drawSections, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nodeFindings, openEdge, ownStops, sectionCuts, sectionLow, sectionSurfaces } from './roadModel';
+import { alignRoads, barrierAt, drawSections, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nodeFindings, openEdge, ownStops, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces } from './roadModel';
 import { settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, type FacadeMeshers } from './facade';
@@ -149,7 +149,8 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
       for (const s of g.near((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) {
         if (s.o <= i) continue; const [a, b] = kerbSegs[s.o];
         if ([a, b].some((e) => Math.hypot(e[0] - p[0], e[1] - p[1]) < 0.4 || Math.hypot(e[0] - q[0], e[1] - q[1]) < 0.4)) continue; // соседние куски
-        const sx = b[0] - a[0], sz = b[1] - a[1], den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) continue;
+        // Почти параллельные куски (угол меньше 10°) — нахлёст двух контуров на стыке сети, а не бордюр поперёк бордюра
+        const sx = b[0] - a[0], sz = b[1] - a[1], den = rx * sz - rz * sx; if (Math.abs(den) < 0.17 * Math.hypot(rx, rz) * Math.hypot(sx, sz) + 1e-9) continue;
         const t = ((a[0] - p[0]) * sz - (a[1] - p[1]) * sx) / den, u = ((a[0] - p[0]) * rz - (a[1] - p[1]) * rx) / den;
         if (t > 0.02 && t < 0.98 && u > 0.02 && u < 0.98) { const x = p[0] + rx * t, z = p[1] + rz * t; if (!out.some((o) => Math.hypot(o.x - x, o.z - z) < 3)) out.push({ kind: 'cross', x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, depth: 0 }); }
       }
@@ -344,7 +345,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   // У перекрёстка сети открытые края заданы явно (open) или лежат на асфальте соседнего участка: правило «торца» там не нужно и на скруглении угла съедало бордюр.
   // Половины площади Победы (instead) пока по-старому: их стыки проверены с этим правилом
   const ownOpen = new Set(JUNCTIONS.filter((j) => !j.instead).map(junctionSurfaceId));
-  for (const s of map.surfaces) for (const ring of [s.outer, ...s.holes]) {
+  for (const s of map.surfaces) { const ownRoad = sectionOsm(s.id); for (const ring of [s.outer, ...s.holes]) {
     const side = ring === s.outer ? 0.28 : -0.28; // наружу от асфальта: у выреза это внутрь островка
     ring.forEach((_, i) => {
       const j = (i + 1) % ring.length, l = Math.hypot(ring[j][0] - ring[i][0], ring[j][1] - ring[i][1]); if (l < 0.05) return;
@@ -359,7 +360,9 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       const edge = (t: number) => {
         const mx = ring[i][0] + (ring[j][0] - ring[i][0]) * t + nx, mz = ring[i][1] + (ring[j][1] - ring[i][1]) * t + nz, ex = mx + nx * 5, ez = mz + nz * 5; // ex — точка в полутора метрах снаружи
         if (openEdge(mx, mz)) return false; // открытый край перекрёстка сети: дорога продолжается
-        if (ring === s.outer && !ownOpen.has(s.id) && roads.near(mx, mz).some((e) => e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) return false; // у выреза (островка) торцов нет: его край поперёк дороги — тоже бордюр
+        if (sectionEndEdge(s.id, mx, mz)) return false; // торец асфальта участка сети: дорога продолжается
+        // Своя дорога участка (та, что он заменяет) торцом не считается: уступ края поперёк улицы (конец кармана стоянки, выступ тротуара) — настоящий бордюр
+        if (ring === s.outer && !ownOpen.has(s.id) && roads.near(mx, mz).some((e) => e.o.id !== ownRoad && e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) return false; // у выреза (островка) торцов нет: его край поперёк дороги — тоже бордюр
         if (onSurface(map, mx - nx * 0.9, mz - nz * 0.9)) return false; // сам отрезок лежит на асфальте другого контура: это шов, а не край
         return !(roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || onSurface(map, ex, ez) || onSurface(map, mx + (ex - mx) * 0.15, mz + (ez - mz) * 0.15) || inIsland(ex, ez));
       };
@@ -393,7 +396,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
         const h = lowKerb(mx, mz) ? 0.03 : 0.15; kerbSegs.push([p, q, 1]); note('kerb', mx, mz); kerb.wall(p, q, 0, p, q, h, stone); kerb.wall(c, f, 0, c, f, h, stone); kerb.wall(p, q, h, c, f, h, stone);
       }
     });
-  }
+  } }
   if (island.length) {
     const sign = Math.sign(island.reduce((s, p, i) => { const q = island[(i + 1) % island.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)); // смещение strip: внутрь островка при положительном обходе
     for (let i = 0; i < island.length; i++) { strip(island, i, true, 0, -sign * 0.28, edging); } // белой линии вдоль этого бордюра на месте нет (снимок 2025 года и панорамы)
