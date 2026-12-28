@@ -14,13 +14,13 @@ import { buildRoadPosts } from './roadPosts';
  * Прочитаны глазами по панорамам (декабрь 2026); столб найден пересечением взглядов с двух-пяти точек и поправлен
  * по основанию и тени фонаря на спутниковом снимке. Почти все знаки висят на фонарях.
  */
-type Kind = 'children' | 'bike' | 'zone400' | 'lanesLR' | 'walkRight' | 'walkLeft' | 'parkSK' | 'workHours' | 'lanesBoth' | 'lanesTwo' | 'narrowBoth' | 'closed' | 'deadEnd' | 'exceptDiplomats' | 'noRight' | 'keepLeft' | 'noPark' | 'up30' | 'tramStop' | 'keepRight' | 'keepRightYellow' | 'stripes' | 'uturn' | 'm150' | 'up20' | 'main' | 'ahead' | 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow' | 'noTruck' | 'across' | 'lanesKozlova' | 'halt' | 'oneWayEnd' | 'keepBoth' | 'lanesTurn' | 'tee' | 'parkPaid' | 'parkWay' | 'parkInfo' | 'park' | 'oneWay';
+type Kind = 'down' | 'noTruck15' | 'toLeft' | 'toRight' | 'deadEndRight' | 'parkStep' | 'v10' | 'lanesLS' | 'children' | 'bike' | 'zone400' | 'lanesLR' | 'walkRight' | 'walkLeft' | 'parkSK' | 'workHours' | 'lanesBoth' | 'lanesTwo' | 'narrowBoth' | 'closed' | 'deadEnd' | 'exceptDiplomats' | 'noRight' | 'keepLeft' | 'noPark' | 'up30' | 'tramStop' | 'keepRight' | 'keepRightYellow' | 'stripes' | 'uturn' | 'm150' | 'up20' | 'main' | 'ahead' | 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footRev' | 'footEnd' | 'footEndRev' | 'crossYellow' | 'crossLeft' | 'crossYellowLeft' | 'narrow' | 'noTruck' | 'across' | 'lanesKozlova' | 'halt' | 'oneWayEnd' | 'keepBoth' | 'lanesTurn' | 'tee' | 'parkPaid' | 'parkWay' | 'parkInfo' | 'park' | 'oneWay';
 /**
  * Номер по ПДД РБ (приложение 2, Указ № 551, редакция с 01.09.2025; сверено помощником pdd) и, у табличек, что на них написано.
  * «Остановка запрещена» здесь — stop, 3.27; у светофоров (src/survey.ts) stop — это 2.5. Стрелки 7.2.4 под 3.27 — повтор внутри зоны:
  * запрет действует и до столба, и после него, до таблички 7.2.3 или до ближайшего обозначенного перекрёстка (со знаком приоритета).
  */
-export const SIGNS: Record<Kind, { no: string; metres?: number; hours?: [number, number] }> = {
+export const SIGNS: Record<Kind, { no: string; metres?: number; /** масса на знаке, т */ tonnes?: number; hours?: [number, number] }> = {
   // stripes — не знак, а щиток с вертикальной разметкой 2.1.1 из приложения 3
   tramStop: { no: '5.13.1' }, keepRight: { no: '4.2.1' }, keepLeft: { no: '4.2.2' }, noPark: { no: '3.28' }, up30: { no: '7.2.2', metres: 30 }, keepRightYellow: { no: '4.2.1' }, stripes: { no: '2.1.1' }, uturn: { no: '5.11.1' }, m150: { no: '7.1.1', metres: 150 }, up20: { no: '7.2.2', metres: 20 },
   main: { no: '2.1' }, ahead: { no: '4.1.4' }, give: { no: '2.4' }, giveYellow: { no: '2.4' }, ring: { no: '7.13' }, round: { no: '4.3' }, cross: { no: '5.16.2' }, crossYellow: { no: '5.16.2' },
@@ -33,6 +33,8 @@ export const SIGNS: Record<Kind, { no: string; metres?: number; hours?: [number,
   parkPaid: { no: '5.15' }, parkWay: { no: '7.6.14' }, parkInfo: { no: '' }, park: { no: '5.15' }, oneWay: { no: '5.5' },
   // exceptDiplomats — табличка с надписью «кроме дипломатического автотранспорта» под 3.27: номера в ПДД нет, такие допускает п. 36 приложения 2 с разрешения ГАИ
   // Стоянка на Фрунзе: walkRight и walkLeft — поперёк дороги, целиком на тротуаре, капотом от дороги; workHours — по рабочим дням; parkSK — «для автотранспорта работников Следственного комитета», номера в ПДД нет
+  // noTruck15 — на рисунке грузовика написано «1,5 т»; toLeft, toRight — табличка с одной стрелкой: запрет действует на той улице; down — конец зоны; deadEndRight — тупик на ответвлении направо; parkStep — вдоль дороги, целиком на тротуаре справа
+  down: { no: '7.2.3' }, noTruck15: { no: '3.4', tonnes: 1.5 }, toLeft: { no: '7.3.2' }, toRight: { no: '7.3.1' }, deadEndRight: { no: '5.19.2' }, parkStep: { no: '7.6.3' }, v10: { no: '3.24.1' }, lanesLS: { no: '5.8.1' },
   children: { no: '1.21' }, bike: { no: '1.22' }, zone400: { no: '7.2.1', metres: 400 }, lanesLR: { no: '5.8.2' }, walkRight: { no: '7.6.9' }, walkLeft: { no: '7.6.18' }, parkSK: { no: '' }, workHours: { no: '7.5.6', hours: [7, 19] },
   lanesBoth: { no: '5.8.8' }, lanesTwo: { no: '5.8.1' }, narrowBoth: { no: '1.18.1' }, closed: { no: '3.2' }, deadEnd: { no: '5.19.1' }, exceptDiplomats: { no: '' },
   bump: { no: '1.16.1' }, narrow: { no: '1.18.2' }, noLeft: { no: '3.18.2' }, noRight: { no: '3.18.1' }, v40: { no: '3.24.1' }, under: { no: '5.17.2' },
@@ -40,7 +42,7 @@ export const SIGNS: Record<Kind, { no: string; metres?: number; hours?: [number,
 };
 interface Plate { k: Kind; /** середина щитка над землёй, м */ y: number; /** вынос на кронштейне влево, к дороге, м */ out?: number; /** к каким своим полосам относится, счёт от осевой с нуля; нет — ко всей проезжей части */ lanes?: number[] }
 interface Face { /** курс водителя, который читает знак: 0 — север, по часовой */ to: number; plates: Plate[] }
-interface Post { p: V2; own?: true; /** знак на жёлтой пластиковой тумбе, а не на столбе */ tub?: true; faces: Face[]; /** откуда взято: точка съёмки панорамы и курс, как в имени файла, и год */ src?: string }
+interface Post { p: V2; own?: true; /** знак на жёлтой пластиковой тумбе, а не на столбе */ tub?: true; /** висит на растяжке над дорогой, столба нет */ wire?: true; faces: Face[]; /** откуда взято: точка съёмки панорамы и курс, как в имени файла, и год */ src?: string }
 
 const IN = 49, OUT = 229; // проспект: к площади и от площади
 const pl = (k: Kind, y: number, out = 0): Plate => ({ k, y, out });
@@ -160,12 +162,36 @@ export const POSTS: Post[] = [
   { p: KO(66.5, -7.4), own: true, faces: [{ to: 136, plates: [pl('park', 3.4)] }], src: 'x+0080_z-0397 h150_plus3, 2026' }, // под ним таблички «зарядка» и «2 месца»
   { p: KO(63.8, -7.4), own: true, faces: [{ to: 136, plates: [pl('park', 3.7), pl('parkWay', 3.05), pl('parkInfo', 1.7)] }], src: 'x+0080_z-0397 h150_plus3, 2026' },
   { p: KO(26.1, 3.1), faces: [{ to: 136, plates: [pl('stop', 4.2)] }], src: 'x+0122_z-0352 h137_plus2, 2026' },
+  // Шлагбаум на петле вокруг газона у дома 8: стоп и одностороннее движение. Сняты с одной точки, около метра
+  { p: [131.4, -357.3], own: true, faces: [{ to: 75, plates: [pl('halt', 2.7), pl('oneWay', 1.9)] }], src: 'x+0126_z-0357 h090, 2026' },
   // Фрунзе до Первомайской: 147 — к Первомайской, 327 — к парку
   { p: FP(72.3, -4.9), own: true, faces: [{ to: 327, plates: [pl('stop', 3.8), pl('children', 2.95), pl('zone400', 2.36)] }], src: 'x+0550_z+0256 h341_plus2, 2026' },
   { p: FP(73.6, 6.2), own: true, faces: [{ to: 147, plates: [pl('main', 3)] }], src: 'x+0550_z+0256 h312_plus2, x+0532_z+0228 h147, 2026' },
   { p: FP(76.9, 5.9), own: true, faces: [{ to: 250, plates: [pl('noEntry', 2.75)] }], src: 'x+0550_z+0256 h327, 2026' }, // дорожка в парк напротив Броневого
-  { p: FP(91.8, -4.9), own: true, faces: [{ to: 147, plates: [pl('stop', 3.6), pl('crossLeft', 2.65)] }, { to: 327, plates: [pl('main', 3.6)] }], src: 'x+0550_z+0256 h147, x+0567_z+0281 h327, 2026' },
-  { p: FP(78.8, -12.8), own: true, faces: [{ to: 57, plates: [pl('stop', 3.9), pl('crossLeft', 3)] }], src: 'x+0550_z+0256 h057, 2026' },
+  { p: FP(91.8, -4.9), own: true, faces: [{ to: 147, plates: [pl('stop', 3.6), pl('crossLeft', 2.65)] }, { to: 327, plates: [pl('main', 3.6)] }, { to: 230, plates: [pl('crossLeft', 2.65)] }], src: 'x+0625_z+0189 h222_plus3, x+0550_z+0256 h147, x+0567_z+0281 h327, 2026' },
+  { p: [555.89, 244.1], own: true, faces: [{ to: 57, plates: [pl('stop', 3.9), pl('crossLeft', 3)] }, { to: 230, plates: [pl('give', 3.75), pl('cross', 2.8)] }], src: 'x+0550_z+0256 h057, x+0625_z+0189 h222_plus3, 2026' },
+  // Броневой: на фонаре у ворот двора запрет остановки в сторону Фрунзе и его конец в сторону реки, за воротами «10»
+  { p: [611.43, 209.69], own: true, faces: [{ to: 50, plates: [pl('stop', 3.9), pl('down', 3.2)] }, { to: 230, plates: [pl('stop', 4.65)] }], src: 'x+0625_z+0189 h222_plus3, x+0602_z+0208 h050, 2026' },
+  { p: [602, 231.9], own: true, faces: [{ to: 205, plates: [pl('v10', 2.1)] }], src: 'x+0625_z+0189 h222_plus3, 2026' },
+  // Первомайская и её перекрёсток с Фрунзе: 57 и 50 — к северо-востоку, 238 и 230 — к улице Пулихова. Столбы — пересечением взглядов, 0,3 м
+  { p: [643.08, 429.48], own: true, faces: [{ to: 57, plates: [pl('lanesLS', 5.2), pl('cross', 3.1, -0.55)] }, { to: 238, plates: [pl('crossLeft', 3.1, 0.55)] }], src: 'x+0634_z+0433 h074_t10_plus1, x+0611_z+0451 h057_t3_plus2, 2026' },
+  { p: [657.13, 395.19], own: true, faces: [{ to: 238, plates: [pl('ahead', 4.75), pl('cross', 3.15, -0.55)] }, { to: 57, plates: [pl('crossLeft', 2.95, 0.55)] }], src: 'x+0681_z+0386 h262_t3_plus2, x+0646_z+0408 h028_t3_plus1, 2026' },
+  { p: [635.71, 407.5], own: true, faces: [{ to: 238, plates: [pl('cross', 3.2, -0.5)] }, { to: 57, plates: [pl('crossLeft', 3.2, 0.5)] }], src: 'x+0646_z+0408 h260_t3_plus1, x+0611_z+0451 h057_t3_plus2, 2026' },
+  { p: [648.68, 398.88], own: true, faces: [{ to: 327, plates: [pl('cross', 3.05, -0.5)] }, { to: 147, plates: [pl('crossLeft', 3.05, 0.5)] }], src: 'x+0653_z+0420 h014_t5_plus1, x+0634_z+0384 h150_t3_plus2, 2026' },
+  { p: [662.21, 416.95], own: true, faces: [{ to: 57, plates: [pl('cross', 3.1, -0.5)] }, { to: 238, plates: [pl('crossLeft', 3.1, 0.5)] }], src: 'x+0681_z+0386 h233_t8_plus1, x+0634_z+0433 h074_t10_plus1, 2026' },
+  { p: [654.79, 421.56], own: true, faces: [{ to: 147, plates: [pl('tee', 2.65)] }], src: 'x+0634_z+0384 h150_t3_plus2, x+0681_z+0386 h233_t8_plus1, 2026' },
+  { p: [620.54, 438.98], wire: true, faces: [{ to: 53, plates: [pl('noTruck15', 5), pl('toLeft', 4.45)] }], src: 'x+0611_z+0451 h057_t3_plus2, 2026' },
+  { p: [676.79, 386.56], wire: true, faces: [{ to: 238, plates: [pl('noTruck15', 4.8), pl('toRight', 4.25)] }], src: 'x+0681_z+0386 h233_t8_plus1, 2026' },
+  { p: [682.12, 403.76], own: true, faces: [{ to: 57, plates: [pl('park', 4.1), pl('walkRight', 3.5), pl('workHours', 3.1), pl('parkSK', 2.6)] }], src: 'x+0653_z+0420 h062_t3_plus3, 2026' },
+  { p: [614.75, 423.5], own: true, faces: [{ to: 232, plates: [pl('park', 3.3), pl('parkStep', 2.7)] }], src: 'x+0646_z+0408 h240_t3_plus3, 2026' },
+  { p: [550.14, 503.74], own: true, faces: [{ to: 50, plates: [pl('park', 3.2), pl('walkRight', 2.65)] }], src: 'x+0546_z+0505 h085_t5_plus1, 2026' },
+  { p: [537.76, 509.75], wire: true, faces: [{ to: 50, plates: [pl('deadEndRight', 6.2)] }], src: 'x+0528_z+0521 h050_t10_plus1, x+0505_z+0539 h054_t3_plus3, 2026' },
+  { p: [428.01, 604.7], own: true, faces: [{ to: 50, plates: [pl('stop', 2.9)] }], src: 'x+0410_z+0618 h056_plus3, 2026' },
+  { p: [442.5, 598], own: true, faces: [{ to: 140, plates: [pl('closed', 2.4)] }], src: 'x+0442_z+0574 h180_plus1, 2026' }, // проезд к арке, место до 1,5 м
+  { p: [404.09, 594.08], own: true, faces: [{ to: 230, plates: [pl('stop', 4.3)] }], src: 'x+0417_z+0593 h231_t6_plus2, h247_t5_plus1, 2026' }, // под ним белые указатели улиц: Первомайская, Пулихова
+  { p: [401.22, 601.14], wire: true, faces: [{ to: 230, plates: [pl('lanesLS', 6.6)] }], src: 'x+0417_z+0593 h231_t6_plus2, 2026' },
+  { p: [426.9, 587.88], own: true, faces: [{ to: 230, plates: [pl('keepRight', 2.25), pl('stripes', 1.35)] }], src: 'x+0442_z+0574 h220_plus2, 2026' },
+  { p: [409.19, 601.37], own: true, faces: [{ to: 230, plates: [pl('tramStop', 3.7)] }], src: 'x+0417_z+0593 h231_t6_plus2, 2026' },
   { p: FP(88.1, -9.3), own: true, faces: [{ to: 57, plates: [pl('stop', 3.55)] }], src: 'x+0550_z+0256 h057, 2026' }, // на фонаре
   { p: FP(108.8, 6.1), own: true, faces: [{ to: 147, plates: [pl('park', 4.4), pl('walkRight', 3.75), pl('workHours', 3.25), pl('parkSK', 2.6)] }], src: 'x+0550_z+0256 h163_plus2, 2026' },
   { p: FP(209.2, 8.5), own: true, faces: [{ to: 147, plates: [pl('bike', 4)] }], src: 'x+0599_z+0330 h163_plus3, 2026' }, // на фонаре за стоянкой
@@ -255,7 +281,7 @@ export function signsKnown(k: string, x: number, z: number) {
 }
 
 /** Ширина и высота щитка, м. */
-const SIZE: Partial<Record<Kind, V2>> = { tramStop: [0.7, 1.05], keepRightYellow: [0.85, 0.85], stripes: [0.35, 1.05], uturn: [0.7, 0.7], m150: [0.7, 0.35], up20: [0.35, 0.7], up30: [0.35, 0.7], exceptDiplomats: [0.7, 0.4], deadEnd: [0.7, 0.7], main: [1, 1], give: [0.9, 0.9], giveYellow: [1.05, 1.05], arrows: [0.35, 0.7], hours: [0.7, 0.35], photo: [0.7, 0.35], left70: [0.7, 0.35], m30: [0.7, 0.35], m80: [0.7, 0.35], bus: [0.7, 1], busLane: [0.7, 0.75], lanes: [1.4, 0.75], children: [0.9, 0.9], bike: [0.9, 0.9], zone400: [0.7, 0.45], walkRight: [0.7, 0.35], walkLeft: [0.7, 0.35], parkSK: [0.7, 0.5], workHours: [0.7, 0.35], lanesBoth: [1.57, 0.75], lanesTwo: [0.95, 0.75], bump: [0.9, 0.9], narrowBoth: [0.9, 0.9], narrow: [0.9, 0.9], across: [0.7, 0.35], lanesKozlova: [1.5, 0.75], crossYellow: [1, 1], crossYellowLeft: [1, 1], halt: [0.8, 0.8], keepBoth: [0.6, 0.6], lanesTurn: [0.97, 0.72], tee: [1.6, 0.4], parkWay: [0.7, 0.45], parkInfo: [0.95, 1.2] };
+const SIZE: Partial<Record<Kind, V2>> = { down: [0.35, 0.7], toLeft: [0.7, 0.35], toRight: [0.7, 0.35], parkStep: [0.7, 0.35], v10: [0.45, 0.45], lanesLS: [1, 0.7], tramStop: [0.7, 1.05], keepRightYellow: [0.85, 0.85], stripes: [0.35, 1.05], uturn: [0.7, 0.7], m150: [0.7, 0.35], up20: [0.35, 0.7], up30: [0.35, 0.7], exceptDiplomats: [0.7, 0.4], deadEnd: [0.7, 0.7], main: [1, 1], give: [0.9, 0.9], giveYellow: [1.05, 1.05], arrows: [0.35, 0.7], hours: [0.7, 0.35], photo: [0.7, 0.35], left70: [0.7, 0.35], m30: [0.7, 0.35], m80: [0.7, 0.35], bus: [0.7, 1], busLane: [0.7, 0.75], lanes: [1.4, 0.75], children: [0.9, 0.9], bike: [0.9, 0.9], zone400: [0.7, 0.45], walkRight: [0.7, 0.35], walkLeft: [0.7, 0.35], parkSK: [0.7, 0.5], workHours: [0.7, 0.35], lanesBoth: [1.57, 0.75], lanesTwo: [0.95, 0.75], bump: [0.9, 0.9], narrowBoth: [0.9, 0.9], narrow: [0.9, 0.9], across: [0.7, 0.35], lanesKozlova: [1.5, 0.75], crossYellow: [1, 1], crossYellowLeft: [1, 1], halt: [0.8, 0.8], keepBoth: [0.6, 0.6], lanesTurn: [0.97, 0.72], tee: [1.6, 0.4], parkWay: [0.7, 0.45], parkInfo: [0.95, 1.2] };
 const RED = '#d3202a', BLUE = '#1556a8', INK = '#111';
 const poly = (c: CanvasRenderingContext2D, pts: number[][]) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
 const disc = (c: CanvasRenderingContext2D, fill: string, ring?: string) => { c.fillStyle = fill; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill(); if (ring) { c.strokeStyle = ring; c.lineWidth = 13; c.beginPath(); c.arc(64, 64, 53, 0, 7); c.stroke(); } };
@@ -313,6 +339,13 @@ const DRAW: Record<Kind, (c: CanvasRenderingContext2D) => void> = {
   // «Направление поворота» на светоотражающем жёлто-зелёном поле
   left: (c) => { board(c, RED, '#c9f01c'); c.fillStyle = '#c9f01c'; c.fillRect(3, 3, 122, 14); c.fillRect(3, 111, 122, 14); c.fillRect(3, 3, 14, 122); c.fillRect(111, 3, 14, 122); c.fillStyle = '#fff'; poly(c, [[68, 17], [100, 17], [56, 64], [100, 111], [68, 111], [24, 64]]); },
   children: (c) => { triangle(c, 1, false); c.strokeStyle = c.fillStyle = INK; c.lineCap = 'round'; for (const [x, y, k] of [[53, 72, 0.85], [76, 66, 1]]) { const u = (a: number, b: number): [number, number] => [x + a * k, y + b * k]; c.beginPath(); c.arc(...u(-3, -11), 4 * k, 0, 7); c.fill(); c.lineWidth = 5 * k; c.beginPath(); c.moveTo(...u(-1, -5)); c.lineTo(...u(3, 9)); c.lineTo(...u(-6, 17)); c.lineTo(...u(-7, 26)); c.moveTo(...u(3, 9)); c.lineTo(...u(13, 14)); c.lineTo(...u(18, 23)); c.stroke(); c.lineWidth = 3.5 * k; c.beginPath(); c.moveTo(...u(-12, 5)); c.lineTo(...u(-1, -2)); c.lineTo(...u(11, 0)); c.stroke(); } c.lineCap = 'butt'; },
+  down: (c) => { board(c, '#fff', INK); c.fillStyle = INK; c.fillRect(54, 16, 20, 62); poly(c, [[64, 114], [98, 74], [30, 74]]); },
+  noTruck15: (c) => { DRAW.noTruck(c); c.fillStyle = INK; c.fillRect(28, 38, 44, 30); c.fillStyle = '#fff'; c.font = 'bold 20px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('1,5т', 50, 55, 38); },
+  toLeft: (c) => { board(c, '#fff', INK); c.fillStyle = INK; c.fillRect(42, 56, 74, 16); poly(c, [[12, 64], [46, 32], [46, 96]]); }, toRight: (c) => { flip(c); DRAW.toLeft(c); },
+  deadEndRight: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; c.fillRect(34, 8, 14, 112); c.fillRect(48, 58, 24, 13); c.fillRect(70, 38, 24, 52); c.fillStyle = RED; c.fillRect(75, 43, 14, 42); },
+  parkStep: (c) => { board(c, '#fff', INK); c.fillStyle = INK; c.fillRect(58, 98, 62, 22); c.fillRect(8, 112, 50, 8); poly(c, [[70, 58], [75, 28], [103, 28], [108, 58]]); c.fillRect(66, 56, 46, 30); c.fillRect(68, 84, 9, 14); c.fillRect(101, 84, 9, 14); c.fillStyle = '#fff'; poly(c, [[75, 56], [79, 35], [99, 35], [103, 56]]); },
+  v10: (c) => { disc(c, '#fff', RED); c.fillStyle = INK; c.font = 'bold 56px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('10', 64, 68); },
+  lanesLS: (c) => { board(c, BLUE, '#fff'); c.fillStyle = c.strokeStyle = '#fff'; (['LS', 'S'] as const).forEach((m, i) => { for (const pts of arrow(m)) poly(c, pts.map(([s, o]) => [40 + i * 50 + o * 22, 66 - s * 18])); }); c.lineWidth = 3; c.setLineDash([12, 8]); c.beginPath(); c.moveTo(66, 14); c.lineTo(66, 114); c.stroke(); c.setLineDash([]); },
   bike: (c) => { triangle(c, 1, false); c.strokeStyle = INK; c.lineWidth = 4; for (const x of [46, 82]) { c.beginPath(); c.arc(x, 88, 12, 0, 7); c.stroke(); } c.beginPath(); c.moveTo(46, 88); c.lineTo(56, 70); c.lineTo(75, 70); c.lineTo(63, 88); c.lineTo(46, 88); c.moveTo(63, 88); c.lineTo(54, 64); c.moveTo(49, 64); c.lineTo(59, 64); c.moveTo(82, 88); c.lineTo(73, 62); c.lineTo(80, 62); c.stroke(); },
   zone400: (c) => { board(c, '#fff', INK); words(c, '400 м', 21); for (const x of [18, 110]) { c.fillStyle = INK; c.fillRect(x - 3, 44, 6, 62); poly(c, [[x, 16], [x + 10, 48], [x - 10, 48]]); } },
   lanesLR: (c) => { board(c, BLUE, '#fff'); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 13; c.beginPath(); c.moveTo(64, 116); c.lineTo(64, 78); for (const k of [-1, 1]) { c.moveTo(64, 82); c.quadraticCurveTo(64, 50, 64 + k * 26, 50); } c.stroke(); for (const k of [-1, 1]) poly(c, [[64 + k * 24, 28], [64 + k * 54, 50], [64 + k * 24, 72]]); },
@@ -366,10 +399,13 @@ export function buildRealSigns(scene: THREE.Scene, lamps: V2[], note: (kind: 'si
   // мачты светофоров строятся после города и в список фонарей не входят
   const supports = [...lamps, ...REAL_POLES.map((q) => q.base)];
   for (const post of POSTS) {
-    const near = post.own ? undefined : supports.filter((l) => Math.hypot(l[0] - post.p[0], l[1] - post.p[1]) < 2.5).sort((a, b) => Math.hypot(a[0] - post.p[0], a[1] - post.p[1]) - Math.hypot(b[0] - post.p[0], b[1] - post.p[1]))[0], [X, Z] = near ?? post.p;
-    if (!post.tub) note('sign', X, Z); // тумба стоит на островке-штриховке посреди дороги, это её настоящее место
+    const near = post.own || post.wire ? undefined : supports.filter((l) => Math.hypot(l[0] - post.p[0], l[1] - post.p[1]) < 2.5).sort((a, b) => Math.hypot(a[0] - post.p[0], a[1] - post.p[1]) - Math.hypot(b[0] - post.p[0], b[1] - post.p[1]))[0], [X, Z] = near ?? post.p;
+    if (!post.tub && !post.wire) note('sign', X, Z); // тумба стоит на островке-штриховке посреди дороги, это её настоящее место
     if (post.tub) for (const [r, y0, y1] of [[0.2, 0, 0.12], [0.12, 0.12, 0.95]]) for (let i = 0; i < 10; i++) { const e = (j: number): V2 => [X + Math.cos((j * Math.PI) / 5) * r, Z + Math.sin((j * Math.PI) / 5) * r]; tubs.wall(e(i + 1), e(i), y0, e(i + 1), e(i), y1, yellow); tubs.flat([[X, Z], e(i), e(i + 1)], [], y1, yellow); }
-    if (!near) { const top = Math.max(...post.faces.flatMap((f) => f.plates.map((q) => q.y))) + 0.6, r = top > 4.5 ? 0.09 : 0.045; for (let i = 0; i < 8; i++) { const e = (j: number): V2 => [X + Math.cos((j * Math.PI) / 4) * r, Z + Math.sin((j * Math.PI) / 4) * r]; steel.wall(e(i + 1), e(i), 0, e(i + 1), e(i), top, grey); } }
+    if (post.wire) { // растяжка поперёк дороги над щитками
+      const f = post.faces[0], q = f.plates[0], a = (f.to * Math.PI) / 180, y = q.y + (SIZE[q.k]?.[1] ?? 0.7) / 2 + 0.06, p1: V2 = [X - Math.cos(a) * 7, Z - Math.sin(a) * 7], p2: V2 = [X + Math.cos(a) * 7, Z + Math.sin(a) * 7];
+      steel.wall(p1, p2, y - 0.012, p1, p2, y + 0.012, grey); steel.wall(p2, p1, y - 0.012, p2, p1, y + 0.012, grey);
+    } else if (!near) { const top = Math.max(...post.faces.flatMap((f) => f.plates.map((q) => q.y))) + 0.6, r = top > 4.5 ? 0.09 : 0.045; for (let i = 0; i < 8; i++) { const e = (j: number): V2 => [X + Math.cos((j * Math.PI) / 4) * r, Z + Math.sin((j * Math.PI) / 4) * r]; steel.wall(e(i + 1), e(i), 0, e(i + 1), e(i), top, grey); } }
     for (const f of post.faces) {
       const a = (f.to * Math.PI) / 180, d: V2 = [Math.sin(a), -Math.cos(a)], at = (side: number, fwd: number): V2 => [X - d[1] * side + d[0] * fwd, Z + d[0] * side + d[1] * fwd];
       const gap = near ? 0.2 : 0.07; // щиток перед столбом, со стороны водителя

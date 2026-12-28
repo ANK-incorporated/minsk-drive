@@ -41,7 +41,7 @@ const APPROACHES: Approach[] = [
   { at: [-16, 360], moves: ['LS', 'S'] }, { at: [-32, 322], moves: ['LS', 'S'] },
   // Румянцева, Захарова, Первомайская, Фрунзе, Энгельса, Интернациональная
   { at: [553, -167], moves: ['L', 'R'], on: ['rumyanceva', 15.8, 'left'], w: 9.6, rows: [] }, { at: [536, -169], signs: ['main', 'noLeft'], on: ['zaharova', 82, 'right'], w: 12.1 }, { at: [551, -150], signs: ['main', 'noRight'], on: ['zaharova', 118.3, 'left'], w: 12.7 },
-  { at: [660, 398], moves: ['S', 'SR'] }, { at: [635, 430], moves: ['LS', 'S'] }, { at: [637, 395], moves: ['LR'], on: ['frp', 249.3, 'right'], w: 7.4, rows: [], right: true },
+  { at: [660, 398], moves: ['S', 'SR'], rows: [] }, { at: [635, 430], moves: ['LS', 'S'], rows: [] }, { at: [637, 395], moves: ['LR'], on: ['frp', 249.3, 'right'], w: 7.4, rows: [], right: true },
   { at: [-664, 286], stop: 13.5 }, { at: [-677, 283], moves: ['S', 'R'], stop: 10.5 },
 ];
 const known = new Map<Signal, Approach>(), left = new Map<Road, number>();

@@ -17,7 +17,9 @@ const inRing = (x: number, z: number, r: V2[]) => { let c = false; for (let i = 
 const toKT = (x: number, z: number): V2 => { const a = x - 554.99, b = z + 553.98; return [a * 0.78904 + b * 0.61434, b * 0.78904 - a * 0.61434]; };
 /** Перекрёстки, где вся разметка задана по замеру. */
 const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot', 'proezd-38-frunze', 'rumyanceva-zapad', 'kommunisticheskaya-krasnaya'].includes(j.id)).map((j) => j.outer);
-const WHOLE = new Set(['kommunisticheskaya-reka', 'kommunisticheskaya-krasnaya', 'kommunisticheskaya-sz', 'krasnaya', 'frunze-sz', 'frunze-yuv', 'proezd-doma-38']);
+const WHOLE = new Set(['kommunisticheskaya-reka', 'kommunisticheskaya-krasnaya', 'kommunisticheskaya-sz', 'krasnaya', 'frunze-sz', 'frunze-yuv', 'proezd-doma-38', 'bronevoy']);
+/** Первомайская: начало прямой, её направление и длина (системы pea, pec, peb в src/streetMarks.ts). */
+const PERVO = [[380, 631.5, 0.7708, -0.6371, 290], [602.5, 447.6, 0.798, -0.6027, 49], [640.3, 419.05, 0.8441, -0.5362, 75]];
 /** Место перекрёстка и подъездов к нему: здесь разметка по общим правилам не рисуется. margin — запас вбок, м (для знаков). */
 export function atKozlova(x: number, z: number, margin = 0) {
   // Войсковый переулок от Фрунзе до края карты тоже обследован целиком (src/streetMarks.ts): s вдоль переулка, c вправо
@@ -26,6 +28,10 @@ export function atKozlova(x: number, z: number, margin = 0) {
   const u = (x + 19.82) * -0.749 - (z + 487.81) * 0.6626, w = (x + 19.82) * 0.6626 - (z + 487.81) * 0.749; if (u > -4 && u < 215 && w > -3 - margin && w < 11 + margin) return true;
   // Фрунзе от участка frunze-yuv до Первомайской и устье Броневого переулка: f вдоль улицы, e вправо к парку
   const f = (x - 502.48) * 0.5398 + (z - 184.94) * 0.8418, e = (z - 184.94) * 0.5398 - (x - 502.48) * 0.8418; if (f > -2 && f < 259 && e > -6 - margin && e < 4 + margin || f > 78 && f < 90 && e > -16 && e < 0) return true;
+  // Броневой переулок от перехода у Фрунзе до края карты: b вдоль переулка, h вправо
+  const b = (x - 547.76) * 0.76837 - (z - 258.56) * 0.64, h = (x - 547.76) * 0.64 + (z - 258.56) * 0.76837; if (b > 5 && b < 200 && h > -6 - margin && h < 4.5 + margin) return true;
+  // Первомайская до края карты вместе с перекрёстком Фрунзе: три прямые вдоль путей, поперёк от бордюра до бордюра
+  for (const [ax, az, cx, cz, l] of PERVO) { const p = (x - ax) * cx + (z - az) * cz, q = (z - az) * cx - (x - ax) * cz; if (p > -1 && p < l && q > -13 - margin && q < 9.6 + margin) return true; }
   // Участки, где разметка и знаки заданы по замеру целиком; запас вбок — поперёк обеих улиц
   const own = (a: number, b: number) => WHOLE.has(locate(a, b)?.id ?? '');
   if (x > -20 && x < 215 && z < -230 && z > -620 || x > 300 && x < 520 && z > -200 && z < 200) { if (own(x, z) || (margin > 0 && [[0.77, -0.63], [-0.77, 0.63], [0.83, -0.55], [-0.83, 0.55], [0.65, 0.76], [-0.65, -0.76]].some(([a, b]) => own(x + a * margin, z + b * margin)))) return true; }
