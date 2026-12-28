@@ -33,7 +33,7 @@ export class Rules {
     const best = on.slice().sort((a, b) => (b.o.cls > 0 ? 1 : 0) - (a.o.cls > 0 ? 1 : 0) || Math.abs(b.d[0] * mx + b.d[1] * mz) - Math.abs(a.d[0] * mx + a.d[1] * mz))[0];
     this.info = { road: best?.o ?? null, onRoad: !!best };
     if (best) this.lasting('speed', kmh > best.o.limit + 5, 1, dt, `Превышение скорости: ${Math.round(kmh)} при ограничении ${best.o.limit} км/ч`);
-    this.lasting('off', !best && kmh > 8, 0.6, dt, 'Выезд за пределы проезжей части');
+    this.lasting('off', !best && !this.city.onSurface(car.x, car.z) && kmh > 8, 0.6, dt, 'Выезд за пределы проезжей части');
 
     const inJunction = this.map.junctions.some((j) => Math.hypot(car.x - j.p[0], car.z - j.p[1]) < j.r + 8);
     const lanes = on.filter((s) => s.o.cls > 0);

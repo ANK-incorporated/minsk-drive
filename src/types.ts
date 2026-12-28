@@ -7,7 +7,9 @@ export interface Area { kind: 'water' | 'wood' | 'park' | 'grass' | 'pitch'; riv
 export interface CityMap {
   bounds: [number, number, number, number]; victory: V2; roads: Road[]; junctions: { p: V2; r: number }[];
   signals: Signal[]; crossings: Crossing[]; giveWay: { p: V2; d: V2; w: number; oneway: boolean }[];
-  buildings: Building[]; areas: Area[]; bridges: { w: number; road: boolean; pts: V2[] }[]; paths: { w: number; area: boolean; pts: V2[] }[]; trees: V2[]; lamps: V2[]; stops: { p: V2; name: string }[];
+  buildings: Building[]; areas: Area[]; bridges: { w: number; road: boolean; pts: V2[] }[]; paths: { w: number; area: boolean; pts: V2[] }[]; /** Настоящий контур проезжей части из OSM (area:highway), линии бордюров и точки с их высотой: raised, lowered, flush. */
+  surfaces: { id: number; outer: V2[]; holes: V2[][] }[]; kerbLines: { pts: V2[]; kerb?: string }[]; kerbPoints: { p: V2; kerb: string }[];
+  trees: V2[]; lamps: V2[]; stops: { p: V2; name: string }[];
   /** s — улица по-белорусски, ru — как она названа в roads, n — номер; outer — если здание нарисовано частями */
   addresses: { id: number; s: string; ru?: string; n: string; outer?: V2[] }[];
 }

@@ -29,7 +29,9 @@ const color = (s: string | undefined, fallback: THREE.Color) => {
   const c = C(k), h = c.getHSL({ h: 0, s: 0, l: 0 }); return h.s > 0.5 && h.l < 0.8 ? c.setHSL(h.h, 0.38, 0.3) : c;
 };
 
-export interface City { roads: SegGrid<Road>; walls: SegGrid<Building>; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
+/** Точка лежит на проезжей части с настоящим контуром из OSM (площадь, мост), где ленты вокруг осей не покрывают асфальт целиком. */
+export const onSurface = (map: CityMap, x: number, z: number) => map.surfaces.some((s) => inRing(x, z, s.outer) && !s.holes.some((h) => inRing(x, z, h)));
+export interface City { roads: SegGrid<Road>; walls: SegGrid<Building>; /** асфальт вне лент дорог */ onSurface(x: number, z: number): boolean; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
 const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
@@ -43,7 +45,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   await stage('Деревья, знаки, фонари'); await loadTrees(); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
   const victory = buildVictory(map, scene); nightHooks.push(victory.night, flow.night, buildPark(map, scene, walls));
   for (const r of victoryWalls(map)) r.forEach((p, i) => walls.add(p, r[(i + 1) % r.length], { id: 0, kind: 'monument', h: 38, min: 0, outer: r, holes: [] }, 3));
-  return { roads, walls, setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
+  return { roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => nightHooks.forEach((f) => f(k)), tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
 }
 
 // ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
@@ -109,6 +111,8 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     if (gap > -1) road.quad(mx, mz, d, 1.05, gap + 1.2, 0, asphalt);
     if (!atNode(mx, mz)) axisMarks.push({ x: mx, z: mz, d });
   });
+  // Где в OSM есть настоящий контур проезжей части, асфальт лежит по нему: ленты вокруг осей не покрывают расширения и углы площадей
+  for (const s of map.surfaces) road.flat(s.outer, s.holes, 0, asphalt);
   detailAsphalt(layer(road, tex.pbr('asphalt', 0.3, false)));
   // Направляющие островки (ручная разметка из src/markings.ts): розовая заливка поверх асфальта, кайма рисуется вместе с разметкой
   // По спутниковому снимку: внутри островка обычный асфальт, по краю — кайма из чередующихся красных и белых отрезков
@@ -141,8 +145,23 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const nearStop = (x: number, z: number, d: V2) => map.signals.some((s) => { if (s.d[0] * d[0] + s.d[1] * d[1] < 0.9) return false; const ax = (s.p[0] - x) * s.d[0] + (s.p[1] - z) * s.d[1], lat = Math.abs((s.p[0] - x) * s.d[1] - (s.p[1] - z) * s.d[0]); return ax > 3 && ax < 26 && lat < s.w / 2 + 1; });
   /** Последние 60 м перед светофором: здесь в автобусную полосу можно заехать для поворота направо, линия прерывистая. */
   const nearTurn = (x: number, z: number, d: V2) => map.signals.some((s) => { const ax = (s.p[0] - x) * s.d[0] + (s.p[1] - z) * s.d[1]; return s.d[0] * d[0] + s.d[1] * d[1] > 0.9 && ax > 0 && ax < 60 && Math.abs((s.p[0] - x) * s.d[1] - (s.p[1] - z) * s.d[0]) < s.w / 2 + 1 && movesAt(s).some((m) => m.includes('R')); });
+  // Кольцо площади Победы: полосы отсчитываются от края островка, а не от оси из OSM —
+  // настоящая проезжая часть шире ленты и несимметрична относительно оси
+  const ringRoads = island.length ? roundabouts.filter((r) => r.pts.every((p) => Math.hypot(p[0] - map.victory[0], p[1] - map.victory[1]) < 90)) : [];
+  if (ringRoads.length) {
+    const LANE = 3.6, grow = offsetRing(island, 1), sgn = Math.hypot(grow[0][0] - map.victory[0], grow[0][1] - map.victory[1]) > Math.hypot(island[0][0] - map.victory[0], island[0][1] - map.victory[1]) ? 1 : -1;
+    const lanesAt = (x: number, z: number) => { let n = 4, best = Infinity; for (const r of ringRoads) for (const p of r.pts) { const l = Math.hypot(p[0] - x, p[1] - z); if (l < best) { best = l; n = r.lanes; } } return n; };
+    for (let k = 1; k <= 5; k++) {
+      const ring = offsetRing(island, sgn * (0.6 + LANE * k)); let s0 = 0;
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.05) return; const d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+        for (let s = 0.5; s < len; s += 1) { const x = a[0] + d[0] * s, z = a[1] + d[1] * s; if ((s0 + s) % 8 <= 3 && k < lanesAt(x, z) && onSurface(map, x, z) && !onCrossing(x, z) && !inIsland(x, z)) mark.quad(x, z, d, 1.02, 0.18, 0, white); }
+        s0 += len;
+      });
+    }
+  }
   for (const r of map.roads) {
-    if (r.cls < 2 || r.lanes < 2) continue;
+    if (r.cls < 2 || r.lanes < 2 || ringRoads.includes(r)) continue;
     const lane = (r.width - 0.6) / r.lanes, half = leftLanes(r);
     const L = r.pts.reduce((t, p, i) => (i ? t + Math.hypot(p[0] - r.pts[i - 1][0], p[1] - r.pts[i - 1][1]) : 0), 0), end = r.pts[r.pts.length - 1], entersRing = !r.round && roundabouts.some((o) => o.pts.some((p) => Math.hypot(p[0] - end[0], p[1] - end[1]) < 0.6));
     let s0 = 0;
@@ -153,7 +172,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       // Где остановка запрещена (src/survey.ts), она жёлтая
       const edge = noStopping(r) && !r.round ? C('#e8b400') : white;
       if (r.cls >= 3 || edge !== white) for (const e of [-1, 1]) strip(r.pts, i, false, e * (r.width / 2 - 0.25) - 0.075, e * (r.width / 2 - 0.25) + 0.075, (q, x, z, m) => {
-        if (!(e < 0 && paired(r, m[0], m[1], d)) && !covered(x, z, r) && !atIsland(r, x, z, m)) line(q, e > 0 || !r.oneway ? edge : white);
+        if (!(e < 0 && paired(r, m[0], m[1], d)) && !covered(x, z, r) && !atIsland(r, x, z, m) && !onSurface(map, x, z)) line(q, e > 0 || !r.oneway ? edge : white); // внутри настоящего контура край ленты — не край дороги
       });
       for (let s = 0.5; s < len; s += 1) for (let k = 1; k < r.lanes; k++) {
         const centre = !r.oneway && k === half, solid = centre && r.lanes >= 4;
@@ -186,7 +205,22 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const edging = ([a, b, c, f]: [V2, V2, V2, V2]) => { kerb.wall(a, b, 0, a, b, 0.15, stone); kerb.wall(c, f, 0, c, f, 0.15, stone); kerb.wall(a, b, 0.15, c, f, 0.15, stone); };
   for (const r of map.roads) if (r.cls >= 2) for (let i = 1; i < r.pts.length; i++) for (const e of [-1, 1]) {
     const [p, q] = [r.pts[i - 1], r.pts[i]], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, d: V2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
-    strip(r.pts, i, false, e * (r.width / 2 + 0.02), e * (r.width / 2 + 0.3), (k, x, z, m) => { if (!(e < 0 && twin(r, m[0], m[1], d)) && !covered(x + (x - m[0]) * 0.02, z + (z - m[1]) * 0.02, r) && !atIsland(r, x, z, m)) edging(k); });
+    strip(r.pts, i, false, e * (r.width / 2 + 0.02), e * (r.width / 2 + 0.3), (k, x, z, m) => { if (!(e < 0 && twin(r, m[0], m[1], d)) && !covered(x + (x - m[0]) * 0.02, z + (z - m[1]) * 0.02, r) && !atIsland(r, x, z, m) && !onSurface(map, x, z)) edging(k); });
+  }
+  // Бордюр по настоящему контуру проезжей части. Пропускается там, где контур пересекает дорогу (стык с соседним участком);
+  // понижен до 3 см у переходов и в точках, где в OSM отмечен пониженный или утопленный бордюр
+  const lowKerb = (x: number, z: number) => onCrossing(x, z) || map.kerbPoints.some((k) => k.kerb !== 'raised' && Math.hypot(k.p[0] - x, k.p[1] - z) < 3);
+  for (const s of map.surfaces) for (const ring of [s.outer, ...s.holes]) {
+    const out = offsetRing(ring, ring === s.outer ? 0.28 : -0.28); // наружу от асфальта: у выреза это внутрь островка
+    ring.forEach((_, i) => {
+      const j = (i + 1) % ring.length, l = Math.hypot(ring[j][0] - ring[i][0], ring[j][1] - ring[i][1]), n = Math.max(1, Math.ceil(l / 2));
+      for (let k = 0; k < n; k++) {
+        const at = (r: V2[], t: number): V2 => [r[i][0] + (r[j][0] - r[i][0]) * t, r[i][1] + (r[j][1] - r[i][1]) * t], [p, q, c, f] = [at(ring, k / n), at(ring, (k + 1) / n), at(out, k / n), at(out, (k + 1) / n)];
+        const mx = (c[0] + f[0]) / 2, mz = (c[1] + f[1]) / 2, ex = mx + (mx - (p[0] + q[0]) / 2) * 5, ez = mz + (mz - (p[1] + q[1]) / 2) * 5; // точка в полутора метрах снаружи от контура
+        if (roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5) || onSurface(map, ex, ez)) continue;
+        const h = lowKerb(mx, mz) ? 0.03 : 0.15; kerb.wall(p, q, 0, p, q, h, stone); kerb.wall(c, f, 0, c, f, h, stone); kerb.wall(p, q, h, c, f, h, stone);
+      }
+    });
   }
   if (island.length) {
     const sign = Math.sign(island.reduce((s, p, i) => { const q = island[(i + 1) % island.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)); // смещение strip: внутрь островка при положительном обходе
@@ -323,7 +357,7 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
 // ---------- Деревья, фонари, знаки ----------
 function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, walls: SegGrid<Building>) {
   const island = victoryIsland(map);
-  const onRoad = (x: number, z: number, pad: number) => roads.near(x, z).some((s) => s.dist < s.o.width / 2 + pad);
+  const onRoad = (x: number, z: number, pad: number) => roads.near(x, z).some((s) => s.dist < s.o.width / 2 + pad) || onSurface(map, x, z);
   const boxes = map.buildings.map((b) => { const xs = b.outer.map((p) => p[0]), zs = b.outer.map((p) => p[1]); return { b, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; });
   const water = map.areas.filter((a) => a.kind === 'water');
   const blocked = (x: number, z: number) => onRoad(x, z, 1.5) || inRing(x, z, island) || water.some((a) => inRing(x, z, a.outer)) || boxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);

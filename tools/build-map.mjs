@@ -193,6 +193,19 @@ const stops = nodes.filter((n) => n.tags?.highway === 'bus_stop').map((n) => ({ 
 const lamps = nodes.filter((n) => n.tags?.highway === 'street_lamp').map(P);
 const [x0, z1] = P({ lat: BBOX[0], lon: BBOX[1] }), [x1, z0] = P({ lat: BBOX[2], lon: BBOX[3] });
 roads.forEach((r) => delete r.ids);
-const out = { bounds: [x0, z0, x1, z1], victory: VICTORY, roads, junctions, signals, crossings, giveWay, buildings, areas, bridges, paths, trees, lamps, stops, addresses };
+// ---------- Настоящий контур проезжей части и бордюры (data/roadbase.osm.json: area:highway, barrier=kerb, kerb=*) ----------
+const base = JSON.parse(fs.readFileSync(new URL('../data/roadbase.osm.json', import.meta.url))).elements;
+const DRIVE = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'service']);
+const surfaces = [];
+for (const e of base.filter((e) => DRIVE.has(e.tags?.['area:highway']))) {
+  // В отношениях OSM кольцо внутри другого кольца — это вырез (островок), даже если помечено как внешнее
+  const rings = polygons(e).flatMap((g) => [g.outer, ...g.holes]).sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)));
+  const list = [];
+  for (const r of rings) { const host = list.find((s) => inside(r[0], s.outer)); if (host) host.holes.push(r); else list.push({ id: e.id, outer: r, holes: [] }); }
+  surfaces.push(...list);
+}
+const kerbLines = base.filter((e) => e.type === 'way' && e.tags?.barrier === 'kerb').map((e) => ({ pts: e.geometry.map(P), kerb: e.tags.kerb }));
+const kerbPoints = base.filter((e) => e.type === 'node' && e.tags?.kerb).map((e) => ({ p: P(e), kerb: e.tags.kerb }));
+const out = { bounds: [x0, z0, x1, z1], victory: VICTORY, surfaces, kerbLines, kerbPoints, roads, junctions, signals, crossings, giveWay, buildings, areas, bridges, paths, trees, lamps, stops, addresses };
 fs.writeFileSync(new URL('../public/minsk.json', import.meta.url), JSON.stringify(out));
 console.log(Object.fromEntries(Object.entries(out).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.length])), 'групп светофоров:', new Set(signals.map((s) => s.g)).size);
