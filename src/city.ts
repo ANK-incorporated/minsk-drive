@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, SURFACE_PATCHES } from './markings';
+import { drawSections, inSection } from './roadModel';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape } from './geom';
 import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportParts, passportColonnades, passportOutline, passportPlants, passports } from './passport';
@@ -136,7 +137,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     const mx = x + (d[1] * t.D) / 2, mz = z - (d[0] * t.D) / 2, gap = t.D - (r.width + t.w) / 2;
     if (gap > SPLIT) return; // проезжие части разошлись (подход к кольцу): между ними уже не осевая, а островок
     if (gap > -1) road.quad(mx, mz, d, 1.05, gap + 1.2, 0, asphalt);
-    if (!atNode(mx, mz)) axisMarks.push({ x: mx, z: mz, d });
+    if (!atNode(mx, mz) && !inSection(mx, mz)) axisMarks.push({ x: mx, z: mz, d }); // участки единой модели размечает src/roadModel.ts
   });
   // Где в OSM есть настоящий контур проезжей части, асфальт лежит по нему: ленты вокруг осей не покрывают расширения и углы площадей
   for (const s of map.surfaces) road.flat(s.outer, s.holes, 0, asphalt);
@@ -202,6 +203,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
         const off = (k - r.lanes / 2) * lane, x = a[0] + d[0] * s - d[1] * off, z = a[1] + d[1] * s + d[0] * off;
         if (planned(x, z, r)) continue; // здесь разметка снята со снимка: src/victoryMarks.ts
         // На кольце полосы идут непрерывно мимо всех примыканий; прерываются только на переходах и островках
+        if (inSection(x, z)) continue; // этот участок размечен по единой модели дороги
         if (r.round && !bus ? onCrossing(x, z) || inIsland(x, z) : covered(x, z, r)) continue; // автобусная полоса у примыканий прерывается
         if (solid) for (const e of [-0.19, 0.19]) mark.quad(x - d[1] * e, z + d[0] * e, d, 1.02, 0.15, 0, white);
         else mark.quad(x, z, d, 1.02, 0.18, 0, white);
@@ -254,6 +256,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const kerbMesh = new THREE.Mesh(kerb.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })); kerbMesh.receiveShadow = true; scene.add(kerbMesh);
   // Стрелки по полосам, буквы «А», зигзаги остановок (src/roadMarks.ts) и треугольники «Уступите дорогу»
   const shape = (p: V2, d: V2, pts: V2[]) => mark.flat(pts.map(([s, c]) => [p[0] + d[0] * s - d[1] * c, p[1] + d[1] * s + d[0] * c] as V2), [], 0, white);
+  drawSections(map, mark, white, onCrossing);
   surveyMarks(map, roads, mark, (x, z, r) => !covered(x, z, r) && !planned(x, z, r));
   if (island.length) victoryMarks(mark, (x, z) => (onSurface(map, x, z) || roads.near(x, z).some((s) => s.o.cls > 0 && s.dist < s.o.width / 2)) && !inIsland(x, z));
   // Линия «Уступите дорогу» из треугольников на каждом въезде на кольцо

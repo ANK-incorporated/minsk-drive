@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { weather } from './asphalt';
+import { spawnLane } from './roadModel';
 import { mirrors } from './mirrors';
 import { Car } from './car';
 import { buildCity, type City } from './city';
@@ -102,7 +103,8 @@ function respawn() {
     if (!r.oneway && d[0] * car.dir[0] + d[1] * car.dir[1] < 0) d = [-d[0], -d[1]];
     const o = r.lanes > 1 ? r.width / 2 - 2 : 0; best = { p: [q[0] - d[1] * o, q[1] + d[0] * o], d, l };
   }
-  if (best) { car.place(best.p, best.d); rules.reset(); snapCamera(); }
+  // На участках единой модели машина встаёт точно в середину полосы
+  if (best) { best.p = spawnLane(best.p[0], best.p[1]) ?? best.p; car.place(best.p, best.d); rules.reset(); snapCamera(); }
 }
 function collide() {
   if (city.roads.near(car.x, car.z).some((s) => s.o.passage && s.dist < 4)) return; // арки во дворы

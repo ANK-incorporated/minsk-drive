@@ -1,0 +1,100 @@
+import type * as THREE from 'three';
+import type { Mesher } from './geom';
+import type { CityMap, V2 } from './types';
+
+/**
+ * Единая модель дороги: опорная линия (осевая) и полосы от неё в обе стороны, каждая со своей шириной и назначением.
+ * Из неё рисуется разметка между полосами; по ней же правила узнают, в какой полосе машина.
+ * Участки, которые сюда перенесены, в правилах-генераторах src/city.ts больше не размечаются.
+ * Ширины измерены по спутниковому снимку скриптом tools/survey/lane-widths.py (разброс 2–9 см).
+ */
+export interface Lane { /** ширина, м */ w: number; kind: 'drive' | 'bus' }
+export interface Section {
+  name: string; source: string;
+  /** Осевая линия по ходу «правой» стороны; полосы перечислены от осевой к бордюру. */
+  ref: V2[]; right: Lane[]; left: Lane[];
+  /** Сколько метров перед концом участка идёт «линия приближения» для правой стороны (дальше — перекрёсток). */
+  endApproach?: number;
+}
+const drive = (w: number): Lane => ({ w, kind: 'drive' }), bus = (w: number): Lane => ({ w, kind: 'bus' });
+
+export const SECTIONS: Section[] = [{
+  name: 'проспект Независимости: мост через Свислочь — площадь Победы',
+  source: 'Esri World Imagery, съёмка 07.06.2025 (references/esri-most-ploshchad.jpg): осевая снята через 14 м, ширины полос — на двух отрезках по 60 м',
+  ref: [[196, -94.07], [200.5, -97.97], [211.06, -107.16], [221.64, -116.33], [232.24, -125.49], [242.84, -134.63], [253.41, -143.81], [264.04, -152.92], [274.7, -162], [285.31, -171.13], [295.89, -180.3], [306.51, -189.42], [317.15, -198.52], [327.83, -207.58], [339.27, -217.29]],
+  right: [drive(3.4), drive(2.72), drive(2.71), bus(3.02)], left: [drive(3.26), drive(2.76), drive(2.72), bus(3.02)],
+  endApproach: 40,
+}];
+
+// Прерывистая линия: обычная — штрих 2 м через 6; линия приближения перед переходом и перекрёстком — штрих 6 м через 2 (измерено там же)
+const NORMAL = [2, 8], APPROACH = [6, 8], BEFORE_CROSSING = 75;
+
+interface Hit { section: Section; /** путь вдоль осевой, м */ s: number; /** смещение вправо от осевой, м */ o: number; d: V2; len: number }
+function project(sec: Section, x: number, z: number): Hit | null {
+  let best: Hit | null = null, dist = Infinity, s0 = 0;
+  for (let i = 1; i < sec.ref.length; i++) {
+    const a = sec.ref[i - 1], b = sec.ref[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    const t = (x - a[0]) * d[0] + (z - a[1]) * d[1], c = Math.max(0, Math.min(l, t)), o = (x - a[0]) * -d[1] + (z - a[1]) * d[0], far = Math.hypot(t - c, o);
+    if (far < dist && t > -0.01 && (t < l + 0.01 || i < sec.ref.length - 1)) { dist = far; best = { section: sec, s: s0 + c, o, d, len: 0 }; }
+    s0 += l;
+  }
+  if (best) best.len = s0;
+  return best && dist < 40 ? best : null;
+}
+const sum = (lanes: Lane[], n = lanes.length) => lanes.slice(0, n).reduce((t, l) => t + l.w, 0);
+
+/** Полоса модели в точке: сторона, номер от осевой, назначение, середина полосы. null — точка вне перенесённых участков. */
+export function laneAt(x: number, z: number) {
+  for (const sec of SECTIONS) {
+    const h = project(sec, x, z); if (!h || h.s <= 0 || h.s >= h.len) continue;
+    const side = h.o >= 0 ? 'right' : 'left', lanes = sec[side], off = Math.abs(h.o); let from = 0;
+    for (let k = 0; k < lanes.length; k++) {
+      if (off < from + lanes[k].w) { const mid = (from + lanes[k].w / 2) * (h.o >= 0 ? 1 : -1) - h.o; return { section: sec, side, index: k, kind: lanes[k].kind, centre: [x - h.d[1] * mid, z + h.d[0] * mid] as V2, s: h.s, o: h.o }; }
+      from += lanes[k].w;
+    }
+  }
+  return null;
+}
+/** Точка лежит на участке, размеченном по модели: правила-генераторы здесь свои линии не рисуют. */
+export const inSection = (x: number, z: number, pad = 0.4) => SECTIONS.some((sec) => { const h = project(sec, x, z); return !!h && h.s > 0 && h.s < h.len && h.o < sum(sec.right) + pad && h.o > -sum(sec.left) - pad; });
+/** Сдвигает точку (стрелку, букву «А») на середину той полосы модели, в которую она попала; вне модели возвращает как есть. */
+export const snapLane = (x: number, z: number): V2 => laneAt(x, z)?.centre ?? [x, z];
+
+/** Куда поставить машину: середина крайней правой полосы общего пользования с той стороны осевой, где точка. Вне модели — null. */
+export function spawnLane(x: number, z: number): V2 | null {
+  const at = laneAt(x, z); if (!at) return null;
+  const lanes = at.section[at.side as 'right' | 'left'], k = lanes.map((l) => l.kind).lastIndexOf('drive'); if (k < 0) return null;
+  const sign = at.side === 'right' ? 1 : -1, mid = (lanes.slice(0, k).reduce((t, l) => t + l.w, 0) + lanes[k].w / 2) * sign - at.o, h = project(at.section, x, z)!;
+  return [x - h.d[1] * mid, z + h.d[0] * mid];
+}
+
+/** Рисует разметку участков модели: двойную осевую, прерывистые между полосами, сплошную у автобусной. skip — здесь линий нет (переход). */
+export function drawSections(map: CityMap, mark: Mesher, white: THREE.Color, skip: (x: number, z: number) => boolean) {
+  for (const sec of SECTIONS) {
+    const wr = sum(sec.right), wl = sum(sec.left), total = project(sec, ...sec.ref[sec.ref.length - 1])!.len;
+    const on = (p: V2) => { const h = project(sec, p[0], p[1]); return h && h.o < wr + 3 && h.o > -wl - 3 ? h : null; };
+    // Переходы на участке и стоп-линии перед ними: между стоп-линиями разметки полос нет
+    const stops = map.signals.map((s) => on(s.p)).filter((h): h is Hit => !!h).map((h) => h.s);
+    const gaps = map.crossings.map((c) => on(c.p)).filter((h): h is Hit => !!h).map((h) => { const near = stops.filter((s) => Math.abs(s - h.s) < 25); return [Math.min(h.s - 4, ...near), Math.max(h.s + 4, ...near)] as const; });
+    const lines: { o: number; kind: 'solid' | 'dash'; dir: 1 | -1 }[] = [{ o: -0.19, kind: 'solid', dir: 1 }, { o: 0.19, kind: 'solid', dir: 1 }];
+    for (const [lanes, dir] of [[sec.right, 1], [sec.left, -1]] as const) for (let k = 1; k < lanes.length; k++) lines.push({ o: sum(lanes, k) * dir, kind: lanes[k].kind === 'bus' || lanes[k - 1].kind === 'bus' ? 'solid' : 'dash', dir });
+    const STEP = 0.5; let s0 = 0;
+    for (let i = 1; i < sec.ref.length; i++) {
+      const a = sec.ref[i - 1], b = sec.ref[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+      for (let t = STEP / 2; t < l; t += STEP) {
+        const s = s0 + t; if (gaps.some(([g0, g1]) => s > g0 && s < g1)) continue;
+        for (const line of lines) {
+          if (line.kind === 'dash') {
+            // До ближайшего перехода (или конца участка) по ходу своей стороны
+            const ahead = Math.min(...gaps.map(([g0, g1]) => (line.dir > 0 ? g0 - s : s - g1)).filter((v) => v >= 0), Infinity);
+            const approach = ahead < BEFORE_CROSSING || (line.dir > 0 && total - s < (sec.endApproach ?? 0));
+            const [stroke, period] = approach ? APPROACH : NORMAL; if (((s % period) + period) % period >= stroke) continue;
+          }
+          const x = a[0] + d[0] * t - d[1] * line.o, z = a[1] + d[1] * t + d[0] * line.o;
+          if (!skip(x, z)) mark.quad(x, z, d, STEP + 0.02, 0.15, 0, white);
+        }
+      }
+      s0 += l;
+    }
+  }
+}
