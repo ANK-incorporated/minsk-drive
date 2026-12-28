@@ -113,7 +113,8 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   // Все контуры — в одном направлении обхода: от него зависит, с какой стороны встанет бордюр (у ручных добавок он был обратным, и бордюра вдоль них не было)
   const turn = (r: V2[]) => r.reduce((t, a, k) => { const b = r[(k + 1) % r.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0);
   for (const s of map.surfaces) { if (turn(s.outer) < 0) s.outer.reverse(); s.holes = s.holes.map((h) => (turn(h) < 0 ? h.slice().reverse() : h)); }
-  for (const s of map.surfaces) { s.outer = smoothRing(s.outer); s.holes = s.holes.map(smoothRing); } // плавные дуги вместо ломаных: край асфальта и бордюр на поворотах не гранёные
+  // вырезы перекрёстков сети (площадки трамвая) не сглаживаются: по тем же точкам площадку строит src/tram.ts, а сглаживание на стыке длинной прямой с носом давало выброс
+  for (const s of map.surfaces) { s.outer = smoothRing(s.outer); if (s.id > -500) s.holes = s.holes.map(smoothRing); } // плавные дуги вместо ломаных: край асфальта и бордюр на поворотах не гранёные // плавные дуги вместо ломаных: край асфальта и бордюр на поворотах не гранёные
   settleSignals(map.signals, map.roads);
   for (const r of map.roads) { const fix = LANES[r.id]; if (fix) Object.assign(r, fix); } // ручные поправки полос — до всего, что зависит от ширины
   alignRoads(map.roads); // оси дорог, заменённых участками сети, — на осевые участков
@@ -351,7 +352,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       const edge = (t: number) => {
         const mx = ring[i][0] + (ring[j][0] - ring[i][0]) * t + nx, mz = ring[i][1] + (ring[j][1] - ring[i][1]) * t + nz, ex = mx + nx * 5, ez = mz + nz * 5; // ex — точка в полутора метрах снаружи
         if (openEdge(mx, mz)) return false; // открытый край перекрёстка сети: дорога продолжается
-        if (roads.near(mx, mz).some((e) => e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) return false;
+        if (ring === s.outer && roads.near(mx, mz).some((e) => e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) return false; // у выреза (островка) торцов нет: его край поперёк дороги — тоже бордюр
         if (onSurface(map, mx - nx * 0.9, mz - nz * 0.9)) return false; // сам отрезок лежит на асфальте другого контура: это шов, а не край
         return !(roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || onSurface(map, ex, ez) || onSurface(map, mx + (ex - mx) * 0.15, mz + (ez - mz) * 0.15) || inIsland(ex, ez));
       };

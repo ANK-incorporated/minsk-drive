@@ -355,7 +355,7 @@ export function alignRoads(roads: { id: number; pts: V2[]; width: number }[]) {
  */
 export interface Junction { id: string; name: string; source: string; replaces: string; outer: V2[]; holes: V2[][]; open: [V2, V2][]; /** отрезки края с пониженным бордюром */ low?: [V2, V2][] }
 // Система координат перекрёстка с Козлова и Машерова — вдоль трамвайной оси: t от (554.99, −553.98) к Козлова, o вправо по ходу
-const KT = (t: number, o: number): V2 => [554.99 + 0.78904 * t - 0.61434 * o, -553.98 + 0.61434 * t + 0.78904 * o];
+export const KT = (t: number, o: number): V2 => [554.99 + 0.78904 * t - 0.61434 * o, -553.98 + 0.61434 * t + 0.78904 * o];
 export const JUNCTIONS: Junction[] = [{
   id: 'kozlova-masherova',
   name: 'перекрёсток проспекта Независимости с улицами Козлова и Машерова (с трамваем)',
