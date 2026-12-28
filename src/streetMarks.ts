@@ -43,7 +43,8 @@ const HATCHES: { id: string; pts: V2[]; open: number }[] = [
   { id: 'proezd-doma-38', pts: [[20.2, 2.65], [20.2, 0.15], [18.1, 0.15], [16.3, 0.25], [14.6, 0.85], [13.2, 1.85], [12.3, 2.65]], open: 6 },
 ];
 /** Платная парковка вдоль бордюра: синие штрихи по 1 м через 3 м. */
-const PARKING: [string, number, number, number][] = [['kiseleva', 109, 165, 3.5], ['kiseleva', 187, 219, 3.5], ['kiseleva', 71, 182, -3.45]];
+const PARKING: [string, number, number, number][] = [['kiseleva', 109, 165, 3.5], ['kiseleva', 187, 219, 3.5], ['kiseleva', 71, 182, -3.45],
+  ['kommunisticheskaya', 28, 60, -3]]; // на плитке кармана, в 0,35 м за краем асфальта (две панорамы)
 
 export function streetMarks(mark: Mesher, dry: (x: number, z: number) => boolean) {
   const white = new THREE.Color('#fbfbf7'), yellow = new THREE.Color('#e8b400'), blue = new THREE.Color('#2f8fe0');
