@@ -630,14 +630,16 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   const free = (x: number, z: number) => !onRoad(x, z, 0.9) && !boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1);
   for (const l of lamps) note('lamp', l.p[0], l.p[1]);
   if (!ROADS_ONLY) plants.push(...(island.length ? [...victoryPlants(), ...streetSaplings((x, z) => onSurface(map, x, z))] : []), ...promenadePlants(), ...avenuePlants(map, lamps.map((l) => l.p), free)); if (!ROADS_ONLY) plantBeds(scene, plants); lampPosts.push(...lamps.map((l) => ({ p: l.p, h: 7 }))); if (!ROADS_ONLY) tickHooks.push(plantForest(scene, [...trees, ...plants.map(treeOf)], walls));
-  // Плафоны и пятна света под фонарями: включаются в сумерках
-  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xe4e4dc }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+  // Плафоны и пятна света под фонарями: включаются в сумерках. Пятно умножает цвет земли, а не прибавляется к нему: видно, где трава, а где асфальт; проёмы лестниц (трафарет 1) не закрывает
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xe4e4dc }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, premultipliedAlpha: true, opacity: 0, stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1 });
   for (const e of lampSets) { const o = placeLamps(e.g.bulb, bulbMat, e.list); if (e.g.near) tickHooks.push(detailNear(o, e.g.near.bulb)); }
   const flat = lamps.filter((l) => !byRiver(l.p)), shore = lightPools(lamps.filter((l) => byRiver(l.p)).map((l) => ({ p: l.p, a: l.a + Math.PI / 2 })), 30, 2.2, glowMat, overWater(map)); shore.visible = false; scene.add(shore);
   const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2).translate(0, 0.04, 2.2), glowMat, flat.length);
   flat.forEach((l, i) => pools.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one)));
-  pools.visible = false; pools.userData.tilt = true; scene.add(pools);
-  nightHooks.push((k) => { bulbMat.color.set(0xe4e4dc).lerp(C(0xffe2b0), Math.min(1, k * 2)).multiplyScalar(k < 0.1 ? 2.4 : 1 + k * 2); bulbMat.toneMapped = k < 0.1; bulbMat.needsUpdate = true; glowMat.opacity = k * 0.5; shore.visible = pools.visible = k > 0.02; });
+  pools.visible = false; pools.userData.tilt = true; scene.add(pools); let night = 0;
+  // При «низкой» графике кадр идёт сразу на экран, запаса яркости для умножения там нет: свет прибавляется, как раньше, только слабее
+  for (const o of [pools, shore]) o.onBeforeRender = (r) => { const direct = !r.getRenderTarget(); glowMat.blendSrc = direct ? THREE.OneFactor : THREE.DstColorFactor; glowMat.opacity = direct ? night * 0.3 : night; glowMat.color.setScalar(direct ? 1 : night * 20); };
+  nightHooks.push((k) => { bulbMat.color.set(0xe4e4dc).lerp(C(0xffe2b0), Math.min(1, k * 2)).multiplyScalar(k < 0.1 ? 2.4 : 1 + k * 2); bulbMat.toneMapped = k < 0.1; bulbMat.needsUpdate = true; night = k; shore.visible = pools.visible = k > 0.02; });
 
   // Скамейки и урны вдоль тротуаров проспекта
   const kit = new StreetKit();

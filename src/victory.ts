@@ -63,7 +63,7 @@ const terrace = (k: number, d = 0): V2[] => {
   const r = inset(1), edge = (z: number) => r.reduce((b, p, i) => { const q = r[(i + 1) % r.length]; return p[1] > z !== q[1] > z && Math.sign(p[0]) === k ? Math.abs(p[0] + ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]) - MID) : b; }, 99), out = k < 0 ? 22.9 : 23.5, z0 = 20.3 - k * 0.2, z1 = z0 + 17.5;
   return [[18.05 + d, z0 + d], [Math.min(out, edge(z0)) - d, z0 + d], [Math.min(out, edge(z1)) - d, z1 - d], [18.05 + d, z1 - d]].map(([x, z]): V2 => [MID + k * x, z]);
 };
-const turf = new THREE.Color('#93bd62');
+const turf = new THREE.Color('#86c25c');
 /** Слои земли: гранитные плиты со всем рисунком одной картинкой, поверх — трава. */
 export function islandGround(island: V2[]) {
   const plaza = new Mesher(), grass = new Mesher(), white = new THREE.Color('#ffffff');
@@ -218,8 +218,8 @@ export function buildVictory(scene: THREE.Scene, wet: (x: number, z: number) => 
   const at = (k: number, x: number, z: number, y = 0) => put(MID + k * x, z, (-k * Math.PI) / 2, y), rows = [-1, 1].flatMap((k) => ROW(k).map((z) => [k, z])), stones = rows.map(([k, z]) => at(k, 15.2, z));
   scatter(scene, 'City', stones); scatter(scene, 'Bollard', rows.map(([k, z]) => at(k, 16.05, z)));
   joined(scene, 'patina', rows.map(([k, z], i) => [`Name${i}`, at(k, 15.2, z, groundAt(...world(MID + k * 15.2, z)))]));
-  // Стланик в ящиках: у проходов и вдоль газона за выходом
-  const pots = [-1, 1].flatMap((k) => [[k * 20.6, -5.2, 1], [k * 18.7, -12, 0.6], [k * 4.2, -21.95, 0], [k * 6.6, -21.75, 0], [k * 15.4, 58.2, 1.5], [k * 15.4, 60.8, 1.6], [k * 15.4, 63.4, 1.5]] as [number, number, number][]).map(([x, z, a], i) => put(AXIS + x, z, a, 0, 0.85 + hash(i) * 0.25)); scatter(scene, 'Juniper', pots);
+  // Можжевельник прямо в газоне: у проходов и вдоль края за выходом метро, два разных куста вперемешку
+  const pots = [-1, 1].flatMap((k) => [[k * 20.6, -5.2, 1], [k * 18.7, -12, 0.6], [k * 4.2, -21.95, 0], [k * 6.6, -21.75, 0], [k * 15.4, 58.2, 1.5], [k * 15.4, 60.8, 1.6], [k * 15.4, 63.4, 1.5]] as [number, number, number][]).map(([x, z, a], i) => put(AXIS + x, z, a + hash(i * 7.1) * 6.28, 0, 0.8 + hash(i) * 0.45)); for (const n of [0, 1]) scatter(scene, n ? 'Juniper2' : 'Juniper', pots.filter((_, i) => (i >> 1) % 2 === n));
   // Цветы: косые ряды, лента вдоль бордюра у выходов и на задней дуге
   const red: THREE.Matrix4[][] = [[], [], [], []], yellow: THREE.Matrix4[] = [], r = inset(1.5), clump = (l: THREE.Matrix4[], x: number, z: number) => { const h = hash(x * 3.1 + z * 7.7); l.push(put(x + (h - 0.5) * 0.16, z + (hash(h * 91) - 0.5) * 0.16, h * 6.28, 0, 0.85 + h * 0.4)); };
   for (const k of [-1, 1]) {
@@ -256,7 +256,7 @@ export function buildVictory(scene: THREE.Scene, wet: (x: number, z: number) => 
   for (const [col, k] of [['#ff5a0a', 1], ['#ffa726', 0.72], ['#fff2b0', 0.4]] as const) { c.filter = 'blur(3px)'; c.fillStyle = col; c.beginPath(); c.moveTo(32, 128 - 118 * k); c.bezierCurveTo(32 + 14 * k, 128 - 70 * k, 32 + 30 * k, 128 - 40 * k, 32 + 12 * k, 126); c.lineTo(32 - 12 * k, 126); c.bezierCurveTo(32 - 30 * k, 128 - 40 * k, 32 - 8 * k, 128 - 60 * k, 32, 128 - 118 * k); c.fill(); }
   const fire = new THREE.CanvasTexture(el); fire.colorSpace = THREE.SRGBColorSpace; const fm = new THREE.MeshBasicMaterial({ map: fire, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const g = new THREE.Group(), [fx, fz] = world(0.2, 23.3); g.position.set(fx, 0, fz); g.rotation.y = ANGLE; scene.add(g);
-  const tongues: THREE.Mesh[] = []; for (let k = 0; k < 3; k++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.5 + k * 0.12).translate(0, 0.72, 0), fm); o.position.set(0, 0.16, 0); o.rotation.y = (k * Math.PI) / 3; g.add(o); tongues.push(o); }
+  const tongues: THREE.Mesh[] = []; for (let k = 0; k < 3; k++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.74 + k * 0.08).translate(0, 0.34, 0), fm); o.position.set(0, 0.2, 0); o.rotation.y = (k * Math.PI) / 3; g.add(o); tongues.push(o); }
   const tick = (t: number) => tongues.forEach((o, k) => { const a = Math.sin(t * 9 + k * 2.1) * 0.5 + Math.sin(t * 17.3 + k) * 0.3; o.scale.set(1 - a * 0.12, 1 + a * 0.2, 1); o.rotation.z = Math.sin(t * 5.3 + k * 1.7) * 0.09; o.rotation.y = (k * Math.PI) / 3 + t * 0.4; });
   // Ночью монумент освещён снизу: камень и бронза слегка светятся тёплым
   const m = look(); return { tick, night: (k: number) => { evening(k); m.bronze.emissiveIntensity = k * 0.55; m.ruby.emissiveIntensity = 0.3 + k * 1.5; m.star.emissiveIntensity = k * 0.9; m.gold.emissiveIntensity = 0.25 + k; m.bulb.emissiveIntensity = 0.7 + k * 0.6; } };

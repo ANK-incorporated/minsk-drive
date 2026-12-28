@@ -443,8 +443,14 @@ X.patch((-W0, YE, -.35), (W0, YE, -.35), (W0, YC, -.12), (-W0, YC, -.12), 'black
 for q in (1.6, 3.4, 5.2): X.box((-1.6, YC + q, -.42 - q * .02), (1.6, YC + q + .14, -.36 - q * .02), 'bulb', 9, 1, '+z')
 f = lambda x, y: (x, y, .95 + (y - YC) / (YO + .25 - YC) * (.42 - .95)); WX = 3.5 # наклонная плита
 X.patch(f(-WX, YC - .1), f(WX, YC - .1), f(WX, YO + .25), f(-WX, YO + .25), 'black', .6); g0 = lambda x, y, z: (x, y, z)
-X.patch(g0(-WX, YC - .1, -.12), g0(WX, YC - .1, -.12), f(WX, YC - .1), f(-WX, YC - .1), 'black', .6); X.patch(g0(WX, YO + .25, -.4), g0(-WX, YO + .25, -.4), f(-WX, YO + .25), f(WX, YO + .25), 'black', .6)
-X.patch(g0(WX, YC - .1, -.12), g0(WX, YO + .25, -.4), f(WX, YO + .25), f(WX, YC - .1), 'black', .6); X.patch(g0(-WX, YO + .25, -.4), g0(-WX, YC - .1, -.12), f(-WX, YC - .1), f(-WX, YO + .25), 'black', .6); X.patch(g0(-WX, YC - .1, -.12), g0(-WX, YC + .4, -.12), g0(WX, YC + .4, -.12), g0(WX, YC - .1, -.12), 'black', 2)
+# Торец плиты — пояс 0,35 м со светлой кромкой, под ним стенка отступает вглубь: на снимках здесь тёмная ниша
+BT = .6; YR = YC + .35
+X.patch(g0(-WX, YC - .1, BT), g0(WX, YC - .1, BT), g0(WX, YC - .1, .9), g0(-WX, YC - .1, .9), 'black', .6); X.patch(g0(-WX, YC - .11, .9), g0(WX, YC - .11, .9), f(WX, YC - .11), f(-WX, YC - .11), 'stone', 1.2)
+X.patch(g0(WX, YC - .1, BT), g0(-WX, YC - .1, BT), g0(-WX, YR, BT), g0(WX, YR, BT), 'black', .6); X.patch(g0(-WX, YR, -.12), g0(WX, YR, -.12), g0(WX, YR, BT), g0(-WX, YR, BT), 'black', .6)
+X.patch(g0(WX, YO + .25, -.4), g0(-WX, YO + .25, -.4), f(-WX, YO + .25), f(WX, YO + .25), 'black', .6)
+for s in (-1, 1):
+    X.patch(*[g0(s * WX, YR, -.12), g0(s * WX, YO + .25, -.4), f(s * WX, YO + .25), f(s * WX, YR)][::s], 'black', .6); X.patch(*[g0(s * WX, YC - .1, BT), g0(s * WX, YR, BT), f(s * WX, YR), f(s * WX, YC - .1)][::s], 'black', .6)
+X.patch(g0(-WX, YR, -.12), g0(-WX, YC + .75, -.14), g0(WX, YC + .75, -.14), g0(WX, YR, -.12), 'black', 2)
 for x in (-WX + .06, WX - .3): X.patch(*[tuple(Vector(f(a, b)) + Vector((0, 0, .012))) for a, b in ((x, YC), (x + .24, YC), (x + .24, YO + .15), (x, YO + .15))], 'stone', 9)
 R = random.Random(12)
 for s in (-1, 1):
@@ -457,15 +463,34 @@ def tuft(s, n, c, r, h, mat, L, W, tone, R, up=.5):
     """Куст: листья на поверхности приплюснутого купола."""
     for k in range(n):
         a, t = R.random() * TAU, math.acos(1 - R.random() * .95); d = Vector((math.cos(a) * math.sin(t), math.sin(a) * math.sin(t), math.cos(t))); o = Vector(c) + Vector((d.x * r, d.y * r, d.z * h)) * R.uniform(.72, 1); s.leaf(o, d * .6 + Vector((R.uniform(-.7, .7), R.uniform(-.7, .7), up * R.random())), d, L * R.uniform(.7, 1.3), W * R.uniform(.7, 1.3), mat, tone(R), .5)
+def bloom(s, n, R):
+    """Соцветия бегонии: мелкие, только сверху куста, по три лепестка пучком; бока остаются зелёными."""
+    for k in range(n // 5):
+        a, q = R.random() * TAU, math.sqrt(R.random()) * .3; o = Vector((math.cos(a) * q, math.sin(a) * q, .245 - q * q * 1.1 + R.uniform(-.03, .03))); t = redc(R)
+        for j in range(5): b = j * TAU / 5 + a; s.leaf(o, (math.cos(b), math.sin(b), R.uniform(-.5, 1.3)), (R.uniform(-1, 1), R.uniform(-1, 1), .6), R.uniform(.055, .085), .034, 'flower', t, .3)
 green = lambda R: (R.uniform(.55, 1.2), R.uniform(.7, 1.25), R.uniform(.5, .9)); redc = lambda R: (R.uniform(.7, 1.35), R.uniform(.6, 1.6), R.uniform(.6, 1.3))
 Q = Part(); R = random.Random(3)
 for k in range(5):
     T = Matrix.Rotation(k * TAU / 5, 4, 'Z'); Q.tube([T @ Vector((x, 0, z)) for x, z in ((.44, .02), (.36, .06), (.24, .25), (.19, .45), (.24, .62), (.36, .76), (.42, .86))], .012, 'iron', 5)
 for r, z in ((.2, .42), (.255, .24), (.4, .84)): Q.tube([(math.cos(t * TAU / 20) * r, math.sin(t * TAU / 20) * r, z) for t in range(21)], .01, 'iron', 4)
 Q.lathe([(0, .6), (.2, .62), (.34, .76), (.42, .92), (.38, .92)], 'iron', 16); tuft(Q, 330, (0, 0, .92), .58, .36, 'leaf', .17, .06, green, R, .2); tuft(Q, 170, (0, 0, 1.0), .5, .36, 'flower', .1, .055, redc, R, .8); build('Vase', Q, 0, 24, .4)
-Q = Part(); R = random.Random(8); tuft(Q, 34, (0, 0, .02), .3, .19, 'leaf', .13, .04, green, R); tuft(Q, 62, (0, 0, .07), .27, .23, 'flower', .065, .03, redc, R, 1.1); build('Clump', Q, None, 8, .6)
-Q = Part(); R = random.Random(9); Q.stack([[Vector(v) for v in ((.6, -.4, -.1), (.6, .4, -.1), (-.6, .4, -.1), (-.6, -.4, -.1))], [Vector(v) for v in ((.6, -.4, .55), (.6, .4, .55), (-.6, .4, .55), (-.6, -.4, .55))]], 'stone', .5, .7)
-Q.cap([Vector(v) for v in ((.6, -.4, .55), (.6, .4, .55), (-.6, .4, .55), (-.6, -.4, .55))], 'stone', .5, 1, hole=[Vector(v) for v in ((.5, -.3, .5), (.5, .3, .5), (-.5, .3, .5), (-.5, -.3, .5))]); tuft(Q, 900, (0, 0, .42), .98, .55, 'leaf', .2, .022, lambda R: (R.uniform(.5, .95), R.uniform(.65, 1.05), R.uniform(.6, 1.1)), R, .5); build('Juniper', Q, 0, 24, .4)
+Q = Part(); R = random.Random(8); tuft(Q, 42, (0, 0, .0), .3, .19, 'leaf', .095, .045, green, R); bloom(Q, 65, R); build('Clump', Q, None, 8, .6)
+# Можжевельник растёт прямо в газоне: от корня веером расходятся ветви, хвоя пучками вдоль них, концы поникают
+for name, seed, arms in (('Juniper', 9, 13), ('Juniper2', 21, 10)):
+    Q = Part(); R = random.Random(seed)
+    def twig(o, d, L, r, n, own):
+        pts = [o]
+        for t in range(4): d = (d + Vector((R.uniform(-.22, .22), R.uniform(-.22, .22), R.uniform(-.16, .12)))).normalized(); pts.append(pts[-1] + d * L / 4)
+        Q.tube(pts, [r, r * .8, r * .55, r * .3, r * .15], 'iron', 3, True, 1.6, False)
+        for j in range(n):
+            t = R.uniform(.7 if r > .012 else .1, 3.99); i = int(t); p = pts[i].lerp(pts[i + 1], t - i); e = (pts[i + 1] - pts[i]).normalized(); u = Vector((R.gauss(0, 1), R.gauss(0, 1), R.gauss(0, 1) + .3)).normalized()
+            h = own * R.uniform(.6, 1.15); Q.leaf(p + u * .015, e * .55 + u, u, R.uniform(.07, .14), R.uniform(.012, .02), 'leaf', (h * 1.05, h * .72, h * .55) if R.random() < .07 else (h * .62, h * .78, h * .72), .6)
+        return pts
+    for k in range(arms):
+        a = k * 2.39996 + R.uniform(-.4, .4); lift = R.uniform(.3, 1.4); own = R.uniform(.7, 1.1); d = Vector((math.cos(a) * math.cos(lift), math.sin(a) * math.cos(lift), math.sin(lift)))
+        pts = twig(Vector((0, 0, -.05)), d, R.uniform(.4, .8), .02, 34, own)
+        for j in range(6): i = 1 + j % 3; twig(pts[i].lerp(pts[i + 1], R.random()), (d * .6 + Vector((R.gauss(0, .6), R.gauss(0, .6), R.gauss(.2, .45)))).normalized(), R.uniform(.2, .38), .009, 21, own * R.uniform(.85, 1.15))
+    build(name, Q, 0, 24, .4)
 
 # ================= Балюстрада проспекта у парка: секция, тумба, высокая ваза и чаша =================
 # Мерки — по панорамам h049, h246 и фото с Викисклада: между тумбами 12,9 м, три секции по десять балясин, перила на высоте 1,1 м.
@@ -498,7 +523,7 @@ bpy.ops.export_scene.gltf(filepath=args[0], export_format='GLB', export_yup=True
 if len(args) > 2:
     sc = bpy.context.scene
     for k, x, b in mats.values(): k.node_tree.links.new(x.outputs[2], b.inputs['Base Color'])
-    at = {'Wreath': (10.5, -10.6, 0), 'City': (22, -20, -1), 'Bollard': (23.6, -20, -1), 'Flame': (-6, -23.4, -1), 'Lamp': (30, -10, -1), 'LampBulb': (30, -10, -1), 'LampFar': (34, -10, -1), 'Rail': (36, -10, -1), 'RailPost': (36, -10, -1), 'LampFarBulb': (34, -10, -1), 'Garland': (30, -10, -1), 'RingStar': (30, -10, -1), 'Vase': (26, -20, -1), 'Clump': (28, -20, -1), 'Juniper': (30, -20, -1)}
+    at = {'Wreath': (10.5, -10.6, 0), 'City': (22, -20, -1), 'Bollard': (23.6, -20, -1), 'Flame': (-6, -23.4, -1), 'Lamp': (30, -10, -1), 'LampBulb': (30, -10, -1), 'LampFar': (34, -10, -1), 'Rail': (36, -10, -1), 'RailPost': (36, -10, -1), 'LampFarBulb': (34, -10, -1), 'Garland': (30, -10, -1), 'RingStar': (30, -10, -1), 'Vase': (26, -20, -1), 'Clump': (28, -20, -1), 'Juniper': (30, -20, -1), 'Juniper2': (31.8, -20, -1)}
     at.update(Exit=(22, -34, -1), Speakers=(30, -10, -1), Name4=(22, -20, -1), Bollard=(22, -19.3, -1), Bay=(45, -20, -1), Pier=(44.4, -20, -1), Urn=(44.4, -20, .66), Bowl=(49.6, -20, -1))
     for n, p in at.items():
         if n in bpy.data.objects: bpy.data.objects[n].location = p
