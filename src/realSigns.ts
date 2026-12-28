@@ -107,7 +107,7 @@ export const POSTS: Post[] = [
   { p: RU(52.2, -4), own: true, faces: [{ to: 230, plates: [pl('lanesTurn', 2.75)] }], src: 'x+0598_z-0207 h230_plus2, 2026' },
   { p: RU(39.3, 1.45), own: true, tub: true, faces: [{ to: 230, plates: [pl('keepBoth', 1.62)] }], src: 'x+0598_z-0207 h230_plus2, 2026' },
   { p: RU(50.3, 3.5), own: true, tub: true, faces: [{ to: 230, plates: [pl('keepRight', 1.62)] }], src: 'x+0576_z-0188 h050, x+0598_z-0207 h215_t-8_plus2, 2026' },
-  { p: RU(112.6, 8.5), own: true, faces: [{ to: 230, plates: [pl('parkPaid', 3.85), pl('parkWay', 3.2), pl('parkInfo', 1.75)] }], src: 'x+0644_z-0246 h230, h200_t-3_plus3, 2026' },
+  { p: RU(116.5, 7.9), own: true, faces: [{ to: 230, plates: [pl('parkPaid', 3.85), pl('parkWay', 3.2), pl('parkInfo', 1.75)] }], src: 'x+0644_z-0246 h230, h200_t-3_plus3, 2026' },
   { p: ZA(101.9, 7.2), own: true, faces: [{ to: 230, plates: [pl('tee', 2.2)] }], src: 'x+0559_z-0173 h230_plus1, x+0598_z-0207 h230_plus2, 2026' },
   // Ворота парка: въезд навстречу запрещён, переход с двух сторон; дальше Фрунзе — неровность и 40, стоянка, главная дорога у Румянцева и у Войскового. Столбы сняты с одной-двух точек, около метра
   { p: PR(193.3, -7.2), faces: [{ to: 50, plates: [pl('noEntry', 4.6)] }], src: 'x+0316_z-0100 h050, 2026' },
