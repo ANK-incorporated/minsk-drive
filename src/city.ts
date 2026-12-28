@@ -10,7 +10,7 @@ import { buildPark, parkParts } from './park';
 import { buildPlates } from './plates';
 import { buildRiver, carveRiver, overWater, riverStencil } from './river';
 import { blockSquare, buildVictory, exitHoles, inExit, islandGround, loadSquare, slabDetail, squareLamps, squareVases, streetSaplings, surveyed, victoryIsland, victoryPlants } from './victory';
-import { BRIDGE_LAMPS, bridgeWalks, onAvenueBridge } from './avenueBridge';
+import { BRIDGE_LAMPS, onAvenueBridge } from './avenueBridge';
 import { detailNear, scatter as placeModel } from './squareKit';
 import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type Plant } from './street';
 import * as tex from './textures';
@@ -137,7 +137,6 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const runs: V2[][] = []; for (const { outer: r } of map.surfaces) { if (!r.some((p) => toStar(p) < 35)) continue; const far = Math.max(0, r.findIndex((p) => toStar(p) > 130)); let run: V2[] = []; for (let i = 0; i <= r.length; i++) { const p = r[(far + i) % r.length]; if (toStar(p) < 130) run.push(p); else { if (run.length > 1) runs.push(run); run = []; } } if (run.length > 1) runs.push(run); }
   if (SIDEWALKS) for (const [w, c] of [[15, '#a9a7a1'], [3, '#a9685c'], [1.6, '#a9a7a1']] as const) for (const r of runs) brick.ribbon(r, w, 0, C(c));
   if (avenue.length) { const [dx, dz] = avenue.flatMap((r) => r.pts.slice(1).map((p, i) => [p[0] - r.pts[i][0], p[1] - r.pts[i][1]])).reduce((x, y) => (Math.hypot(...y) > Math.hypot(...x) ? y : x)); layer(brick, null, 0.9).map = tex.pavers(Math.atan2(dz, dx)); }
-  const walks = new Mesher(); bridgeWalks(walks, C('#8d867c')); layer(walks, null, 0.95);
   const island = victoryIsland(map);
   // Жёлтая рельефная плитка для незрячих вокруг фонарей площади
   if (SIDEWALKS && island.length) { const pads = new Mesher(); for (const l of squareLamps((x, z) => onSurface(map, x, z))) if (!inRing(l.p[0], l.p[1], island)) pads.quad(l.p[0], l.p[1], [Math.cos(l.a), -Math.sin(l.a)], 2.1, 2.1, 0, C('#cdb06a')); layer(pads, null, 0.9); }
@@ -497,7 +496,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   // Фонари вдоль главных улиц
   // У площади Победы они стоят по спутниковому снимку, дальше — по правилу
   const square = island.length ? squareLamps((x, z) => onSurface(map, x, z)).filter((l) => ROADS_ONLY || !inMetro(l.p[0], l.p[1], 0.3)) : [];
-  const lamps: { p: V2; a: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...map.lamps.filter((p) => !onRoad(p[0], p[1], 0)).map((p) => ({ p, a: 0 }))];
+  const lamps: { p: V2; a: number; y?: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...map.lamps.filter((p) => !onRoad(p[0], p[1], 0)).map((p) => ({ p, a: 0 }))];
   for (const r of map.roads) {
     if (r.cls < 4) continue; let next = 12;
     for (let i = 1, s = 0; i < r.pts.length; i++) {
@@ -509,7 +508,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   // На проспекте — старые фонари с четырьмя рожками, на остальных улицах — обычные
   const one = new THREE.Vector3(1, 1, 1), kindsOf = lampKinds(), old = (p: V2) => square.some((l) => l.p === p) || /Независимости|Незалежнасці/.test(roads.near(p[0], p[1]).filter((e) => e.o.cls >= 2).sort((a, b) => a.dist - b.dist)[0]?.o.name ?? '');
   const lampSets = [{ g: kindsOf.old, list: lamps.filter((l) => old(l.p)) }, { g: kindsOf.new, list: lamps.filter((l) => !old(l.p)) }].filter((e) => e.list.length);
-  const placeLamps = (g: THREE.BufferGeometry, mat: THREE.Material, list: typeof lamps) => { const o = new THREE.InstancedMesh(g, mat, list.length); list.forEach((l, i) => o.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one))); scene.add(o); return o; };
+  const placeLamps = (g: THREE.BufferGeometry, mat: THREE.Material, list: typeof lamps) => { const o = new THREE.InstancedMesh(g, mat, list.length); list.forEach((l, i) => o.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], l.y ?? 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one))); scene.add(o); return o; };
   for (const e of lampSets) { const o = placeLamps(e.g.post, lampPaint(e.g === kindsOf.old), e.list); o.castShadow = true; if (e.g.near) tickHooks.push(detailNear(o, e.g.near.post)); }
   // Украшения на опорах площади и вазоны с цветами вдоль бордюров
   if (!ROADS_ONLY && island.length) {

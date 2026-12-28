@@ -63,6 +63,15 @@ export function lampTouched(m: THREE.MeshStandardMaterial) {
   m.customProgramCacheKey = () => 'lamp-touched';
 }
 
+/** Опора фонаря освещена собственными плафонами: ярче всего грани цоколя, обращённые вверх. */
+export function underLamp(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uDark = dark; s.uniforms.uTint = { value: new THREE.Color(LAMPLIGHT) };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDark; uniform vec3 uTint;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uTint * uDark * (0.2 + 0.4 * max(0.0, (normalize(vNormal) * mat3(viewMatrix)).y));');
+  };
+  m.customProgramCacheKey = () => 'under-lamp'; return m;
+}
+
 /** Пятна света, уложенные точно по земле: у реки ровная плоскость висела бы над водой. */
 export function lightPools(list: { p: V2; a: number }[], size: number, ahead: number, m: THREE.Material, wet: (x: number, z: number) => boolean) {
   const pos: number[] = [], uv: number[] = [], N = Math.ceil(size / 1.5);
@@ -70,7 +79,7 @@ export function lightPools(list: { p: V2; a: number }[], size: number, ahead: nu
     const c = Math.cos(a), s = Math.sin(a), at = (i: number, j: number) => { const u = (i / N - 0.5) * size, v = (j / N - 0.5) * size + ahead, x = p[0] + u * c + v * s, z = p[1] - u * s + v * c; 
       // На крутом склоне и у воды свет плавно гаснет: точка картинки сдвигается к её прозрачному краю
       const [sx, sz] = slopeAt(x, z, 1.5), keep = wet(x, z) ? 0 : Math.max(0, Math.min(1, 1.9 - Math.hypot(sx, sz) * 6)), du = i / N - 0.5, dv = 0.5 - j / N, r = Math.hypot(du, dv) || 1e-3, k = Math.max(r, r + (0.5 - r) * (1 - keep)) / r;
-      return [x, groundAt(x, z) + 0.14, z, 0.5 + du * k, 0.5 + dv * k];
+      return [x, groundAt(x, z) + 0.2, z, 0.5 + du * k, 0.5 + dv * k];
     };
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]; if (Math.max(...q.map((e) => e[1])) - Math.min(...q.map((e) => e[1])) > 0.7 || q.some((e) => wet(e[0], e[2]))) continue; // вода и обрыв к ней
