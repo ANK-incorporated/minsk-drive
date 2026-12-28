@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
-import { alignRoads, barrierAt, drawSections, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nodeFindings, openEdge, ownStops, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces } from './roadModel';
+import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nodeFindings, openEdge, ownStops, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces } from './roadModel';
 import { settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, type FacadeMeshers } from './facade';
@@ -77,6 +77,7 @@ const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
 export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: string) => Promise<void> = async () => {}): Promise<City> {
+  { const gone = droppedRoads(); if (gone.size) map.roads = map.roads.filter((r) => !gone.has(r.id)); } // дороги, чьё место занял перекрёсток сети
   map.surfaces = map.surfaces.filter((s) => !(s.id in SURFACE_SKIP) && !JUNCTIONS.some((j) => j.instead?.includes(s.id))); // только контуры, сверенные со снимком; место, переведённое в сеть дорог, берётся из неё
   // Ручные правки контура из OSM по снимку — до всего, что читает map.surfaces (в том числе островок монумента)
   for (const f of RING_FIXES) {
