@@ -208,7 +208,7 @@ export function buildVictory(scene: THREE.Scene, wet: (x: number, z: number) => 
   const stones = [-1, 1].flatMap((k) => Array.from({ length: 6 }, (_, i) => put(AXIS + k * 14.3, 23.4 + i * 2.75, (-k * Math.PI) / 2))); scatter(scene, 'City', stones);
   scatter(scene, 'Bollard', [-1, 1].flatMap((k) => Array.from({ length: 5 }, (_, i) => put(AXIS + k * 14.75, 24.78 + i * 2.75, (-k * Math.PI) / 2))));
   // Стланик в ящиках: у проходов и вдоль газона за выходом
-  const pots = [-1, 1].flatMap((k) => [[k * 20.6, -5.2, 1], [k * 18.7, -12, 0.6], [k * 4.2, -22.4, 0], [k * 6.6, -22.2, 0], [k * 15.4, 58.2, 1.5], [k * 15.4, 60.8, 1.6], [k * 15.4, 63.4, 1.5]] as [number, number, number][]).map(([x, z, a], i) => put(AXIS + x, z, a, 0, 0.85 + hash(i) * 0.25)); scatter(scene, 'Juniper', pots);
+  const pots = [-1, 1].flatMap((k) => [[k * 20.6, -5.2, 1], [k * 18.7, -12, 0.6], [k * 4.2, -21.95, 0], [k * 6.6, -21.75, 0], [k * 15.4, 58.2, 1.5], [k * 15.4, 60.8, 1.6], [k * 15.4, 63.4, 1.5]] as [number, number, number][]).map(([x, z, a], i) => put(AXIS + x, z, a, 0, 0.85 + hash(i) * 0.25)); scatter(scene, 'Juniper', pots);
   // Цветы: косые ряды, лента вдоль бордюра у выходов и на задней дуге
   const red: THREE.Matrix4[][] = [[], [], [], []], yellow: THREE.Matrix4[] = [], r = inset(1.5), clump = (l: THREE.Matrix4[], x: number, z: number) => { const h = hash(x * 3.1 + z * 7.7); l.push(put(x + (h - 0.5) * 0.16, z + (hash(h * 91) - 0.5) * 0.16, h * 6.28, 0, 0.85 + h * 0.4)); };
   for (const k of [-1, 1]) {

@@ -7,7 +7,7 @@ import type { Building, V2 } from './types';
 // Деревья: породы сделаны в Blender (tools/blender/make-trees.py), в файлах — оси ветвей и места веточек.
 // Здесь из них собираются четыре степени подробности, и каждые несколько метров пути деревья раскладываются по ним заново.
 export type Species = 'linden' | 'maple' | 'birch' | 'chestnut' | 'willow' | 'poplar' | 'spruce' | 'sapling';
-export interface Tree { p: V2; kind: Species; scale: number; /** голубая ель */ blue?: boolean }
+export interface Tree { p: V2; kind: Species; scale: number; /** голубая ель */ blue?: boolean; /** во сколько раз крона уже обычной */ slim?: number }
 interface Variant { h: number; mid: number; wide: number; wood: number[][]; cards: number[][] }
 type G = THREE.BufferGeometry;
 const NAMES: Species[] = ['linden', 'maple', 'birch', 'chestnut', 'willow', 'poplar', 'spruce', 'sapling'];
@@ -96,7 +96,7 @@ export function plantForest(scene: THREE.Scene, trees: Tree[], walls: SegGrid<Bu
   // Ствол для машины — круглое препятствие: длина отрезка равна его поперечнику
   for (const t of trees) { const r = Math.max(0.05, (lib[t.kind][0].wood[0][3] / 1e4) * t.scale), p = t.p; walls.add([p[0] - r, p[1]], [p[0] + r, p[1]], { id: 0, kind: 'tree', h: 6, min: 0, outer: [p], holes: [] }, 2); }
   trees.forEach((t, i) => {
-    const h = hash(t.p[0] * 1.9 + t.p[1] * 5.3), s = t.scale; m.compose(v3(t.p[0], groundAt(t.p[0], t.p[1]), t.p[1]), q.setFromAxisAngle(up, h * 40), v3(s, s * (0.94 + hash(h * 99) * 0.14), s)).toArray(M, i * 16);
+    const h = hash(t.p[0] * 1.9 + t.p[1] * 5.3), s = t.scale, w = s * (t.slim ?? 1); m.compose(v3(t.p[0], groundAt(t.p[0], t.p[1]), t.p[1]), q.setFromAxisAngle(up, h * 40), v3(w, s * (0.94 + hash(h * 99) * 0.14), w)).toArray(M, i * 16);
     const lum = 1 + hash(h * 7) * 0.26, warm = 0.93 + hash(h * 13) * 0.16; if (t.blue) c.setRGB(1.5 * lum, 1.35 * lum, 2.2 * lum); else c.setRGB(lum * warm, lum, lum * 0.95); c.toArray(C, i * 3);
     const y = 0.8 + hash(h * 31) * 0.3; W.set(t.kind === 'birch' ? [1, 1, 1] : t.kind === 'spruce' ? [0.75 * y, 0.6 * y, 0.52 * y] : t.kind === 'chestnut' || t.kind === 'maple' ? [0.8 * y, 0.77 * y, 0.74 * y] : [y, y, y], i * 3);
     lotOf.push([0, 1, 2, 3].map((l) => {

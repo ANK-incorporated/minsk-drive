@@ -4,7 +4,7 @@ import { hash } from './geom';
 import { underLamp } from './nightlight';
 import { painted } from './squareKit';
 import * as tex from './textures';
-import type { Tree } from './trees';
+import { CROWN, type Tree } from './trees';
 import type { CityMap, V2 } from './types';
 
 /** Уличные объекты по фотографиям проспекта: фонари, деревья, приствольные клумбы, скамейки, остановки. */
@@ -13,7 +13,7 @@ import type { CityMap, V2 } from './types';
 const CENTRE: V2 = [-245, 250], RADIUS = 175;
 export const inQuarter = (p: V2) => Math.hypot(p[0] - CENTRE[0], p[1] - CENTRE[1]) < RADIUS;
 export type TreeKind = 'linden' | 'sapling' | 'spruce';
-export interface Plant { p: V2; kind: TreeKind; /** угол улицы: дерево стоит в клумбе, вытянутой вдоль неё */ bed?: number; /** множитель размера */ scale?: number }
+export interface Plant { p: V2; kind: TreeKind; /** угол улицы: дерево стоит в клумбе, вытянутой вдоль неё */ bed?: number; /** множитель размера */ scale?: number; /** до стены, м: крона сужается, чтобы не войти в неё */ room?: number }
 
 type G = THREE.BufferGeometry;
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), UP = v3(0, 1, 0);
@@ -104,7 +104,7 @@ export function avenuePlants(map: CityMap, lamps: V2[], free: (x: number, z: num
 }
 
 /** Дерево из паспорта дома, с площади или из клумбы. */
-export function treeOf({ p, kind, scale = 1 }: Plant): Tree { const h = hash(p[0] * 1.9 + p[1] * 5.3); return { p, kind, scale: scale * (kind === 'sapling' ? 0.85 + h * 0.35 : 0.78 + h * 0.36), blue: kind === 'spruce' && h > 0.45 }; }
+export function treeOf({ p, kind, scale = 1, room = 99 }: Plant): Tree { const h = hash(p[0] * 1.9 + p[1] * 5.3), size = scale * (kind === 'sapling' ? 0.85 + h * 0.35 : 0.78 + h * 0.36); return { p, kind, scale: size, blue: kind === 'spruce' && h > 0.45, slim: Math.min(1, (room + 0.2) / (CROWN[kind] * size)) }; }
 
 export function plantBeds(scene: THREE.Scene, plants: Plant[]) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion();

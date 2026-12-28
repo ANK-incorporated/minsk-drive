@@ -54,7 +54,7 @@ export const passportOutline = (outer: V2[], p: Passport, ground: Ground) => (p.
 /** Колоннады рядом с домом: отдельные замкнутые контуры. */
 export const passportColonnades = (p: Passport) => (p.colonnades ?? []).map((c) => c.ring);
 /** Деревья у дома, отмеченные в паспорте. */
-export const passportPlants = (outer: V2[], p: Passport): Plant[] => (p.plants ?? []).flatMap(({ kind, edge, at }) => { const e = new Edge(outer[edge], outer[(edge + 1) % outer.length]); return at.map(([s, o]): Plant => { const q = e.pt(s, 0, o); return { p: [q[0], q[2]], kind }; }); });
+export const passportPlants = (outer: V2[], p: Passport): Plant[] => (p.plants ?? []).flatMap(({ kind, edge, at }) => { const e = new Edge(outer[edge], outer[(edge + 1) % outer.length]); return at.map(([s, o]): Plant => { const q = e.pt(s, 0, o); return { p: [q[0], q[2]], kind, room: o }; }); });
 const METAL = new THREE.Color('#8d9194'), REVEAL = 0.2;
 
 function balustrade(e: Edge, m: Mesher, s0: number, s1: number, y: number, o: number, c: THREE.Color, step = 0.26) {
