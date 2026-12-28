@@ -44,7 +44,7 @@ function hits(p: V2, q: V2, kinds: LineKind[]) {
 export function crossed(p: V2, q: V2): LineKind[] {
   const out = new Set<LineKind>();
   for (const h of hits(p, q, ['double', 'centre', 'island', 'bus', 'solid', 'stop'])) {
-    if (h.kind === 'bus' || h.kind === 'solid') {
+    if (h.kind === 'bus' || h.kind === 'solid' || h.kind === 'centre') {
       const side = Math.sign((p[0] - h.x) * -h.d[1] + (p[1] - h.z) * h.d[0]) || 1, n: V2 = [-h.d[1] * side, h.d[0] * side]; // нормаль в сторону, откуда приехала машина
       if (hits([h.x + n[0] * 0.03, h.z + n[1] * 0.03], [h.x + n[0] * 0.7, h.z + n[1] * 0.7], ['soft']).length) continue;
     }

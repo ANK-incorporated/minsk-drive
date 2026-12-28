@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
-import { barrierAt, drawSections, inSection, nodeFindings, ownStops, sectionCuts, sectionSurfaces } from './roadModel';
+import { alignRoads, barrierAt, drawSections, inSection, nodeFindings, ownStops, sectionCuts, sectionSurfaces } from './roadModel';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape, smoothRing } from './geom';
@@ -111,6 +111,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   for (const s of map.surfaces) { s.outer = smoothRing(s.outer); s.holes = s.holes.map(smoothRing); } // плавные дуги вместо ломаных: край асфальта и бордюр на поворотах не гранёные
   settleSignals(map.signals, map.roads);
   for (const r of map.roads) { const fix = LANES[r.id]; if (fix) Object.assign(r, fix); } // ручные поправки полос — до всего, что зависит от ширины
+  alignRoads(map.roads); // оси дорог, заменённых участками сети, — на осевые участков
   const roads = new SegGrid<Road>(), walls = new SegGrid<Building>(10);
   for (const r of map.roads) for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1], r.pts[i], r, r.width / 2 + 12);
   if (!ROADS_ONLY) placeMetro((x, z) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1])));
@@ -379,7 +380,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   }
   if (island.length) {
     const sign = Math.sign(island.reduce((s, p, i) => { const q = island[(i + 1) % island.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)); // смещение strip: внутрь островка при положительном обходе
-    for (let i = 0; i < island.length; i++) { strip(island, i, true, 0, -sign * 0.28, edging); strip(island, i, true, -sign * 0.55 - 0.075, -sign * 0.55 + 0.075, (q) => line(q)); }
+    for (let i = 0; i < island.length; i++) { strip(island, i, true, 0, -sign * 0.28, edging); } // белой линии вдоль этого бордюра на месте нет (снимок 2025 года и панорамы)
   }
   const kerbMesh = new THREE.Mesh(kerb.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })); kerbMesh.receiveShadow = true; scene.add(kerbMesh);
   // Стрелки по полосам, буквы «А», зигзаги остановок (src/roadMarks.ts) и треугольники «Уступите дорогу»
@@ -430,7 +431,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       }
     }
   }
-  for (const g of map.giveWay) { const w = g.oneway ? g.w - 0.6 : g.w / 2 - 0.3, c = g.oneway ? 0 : g.w / 4; for (let o = -w / 2 + 0.3; o < w / 2; o += 0.75) shape([g.p[0] - g.d[1] * (c + o), g.p[1] + g.d[0] * (c + o)], g.d, [[-0.35, -0.25], [-0.35, 0.25], [0.35, 0]]); }
+  for (const g of map.giveWay) { if (inSection(g.p[0], g.p[1], 1)) continue; const w = g.oneway ? g.w - 0.6 : g.w / 2 - 0.3, c = g.oneway ? 0 : g.w / 4; for (let o = -w / 2 + 0.3; o < w / 2; o += 0.75) shape([g.p[0] - g.d[1] * (c + o), g.p[1] + g.d[0] * (c + o)], g.d, [[-0.35, -0.25], [-0.35, 0.25], [0.35, 0]]); }
   // Проверка: вся разметка должна лежать на асфальте. Куски вне его (на тротуаре, под бордюром) попадают в отчёт npm run check:road
   const ringGap = (x: number, z: number) => { let m = Infinity; for (const s of map.surfaces) for (const ring of [s.outer, ...s.holes]) ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / l2)); m = Math.min(m, Math.hypot(x - a[0] - (b[0] - a[0]) * t, z - a[1] - (b[1] - a[1]) * t)); }); return m; };
   for (let i = 0; i < mark.pos.length; i += 9) {
@@ -443,7 +444,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   for (let i = 0; i < mark.pos.length; i += 9) {
     if (!(mark.col[i + 2] < 0.1 && mark.col[i] > 0.4)) continue;
     const x = (mark.pos[i] + mark.pos[i + 3] + mark.pos[i + 6]) / 3, z = (mark.pos[i + 2] + mark.pos[i + 5] + mark.pos[i + 8]) / 3; if (x < map.bounds[0] || x > map.bounds[2] || z < map.bounds[1] || z > map.bounds[3]) continue;
-    if (!kg.near(x, z).some((s) => s.dist < 4) && !onCrossing(x, z) && !markOff.some((o) => o.kind === 'yellow' && Math.hypot(o.x - x, o.z - z) < 3)) markOff.push({ kind: 'yellow', x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, depth: 0 });
+    if (!kg.near(x, z).some((s) => s.dist < 4) && !onCrossing(x, z) && !inSection(x, z) && !markOff.some((o) => o.kind === 'yellow' && Math.hypot(o.x - x, o.z - z) < 3)) markOff.push({ kind: 'yellow', x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, depth: 0 });
   }
   layer(mark, null, 0.55);
 }

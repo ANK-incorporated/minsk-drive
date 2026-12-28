@@ -25,9 +25,15 @@ export interface Section {
    */
   right_zones: Zone[]; left_zones: Zone[]; gaps: Zone[];
   /** Осевая: двойная сплошная 1.3 (по умолчанию) или одинарная сплошная 1.1. */
-  centre?: 'double' | 'single';
+  centre?: 'double' | 'single' | 'none';
+  /** Одностороннее движение: 'forward' — по ходу ref, 'back' — навстречу ему (все полосы обеих сторон едут в одну сторону). */
+  oneway?: 'forward' | 'back';
+  /** Дорога из OSM, которую участок заменяет: её ось при сборке города переносится на ref, ширина берётся у участка — старая лента под участком больше не видна. */
+  osm?: number;
   /** Линия между полосами там, где зона не задана: 'normal' (по умолчанию) или 'none' — тогда рисуется только то, что перечислено в зонах. */
   defaultLine?: 'normal' | 'none';
+  /** Осевая 1.11 на отрезке s: с указанной стороны половина прерывистая (штрих, шаг, начало первого штриха) — с этой стороны её пересекать можно. */
+  centreSoft?: [from: number, to: number, side: 'left' | 'right', stroke: number, period: number, start: number][];
   /** Стоп-линии: путь s и сторона. */
   stops?: [s: number, side: 'left' | 'right'][];
   /** Номер точки ref, от которой отсчитывается путь s (s = 0); до неё s отрицательный. */
@@ -65,9 +71,23 @@ export const NODES: RoadNode[] = [
   { id: 'kiseleva-220', p: [247.43, -522.78], dir: [-0.659, -0.752], left: 5.7, right: 6.0, note: 'граница сделанного на Киселёва' },
   { id: 'pobedy-prospekt-sv', p: [478.02, -351.69], dir: [0.6388, -0.7694], left: 0, right: 0, note: 'выезд с площади Победы на проспект к северо-востоку: профиль берётся с обрезанного контура площади' },
   { id: 'prospekt-sv-perehod', p: [592.36, -489.41], dir: [0.6388, -0.7694], left: 0, right: 0, note: 'граница сделанного: стоп-линия перед переходом, дальше дорога пока по общим правилам' },
+  { id: 'kiseleva-kommunisticheskaya', p: [380.12, -358.15], dir: [-0.759, 0.651], left: 0, right: 0, note: 'примыкание Коммунистической к Киселёва: точка на проезжей части Киселёва (её s = 8,4, 3 м левее осевой)' },
+  { id: 'kommunisticheskaya-60', p: [334.58, -319.09], dir: [-0.759, 0.651], left: 2.65, right: 2.65, note: 'граница сделанного на Коммунистической' },
   { id: 'prospekt-pobedy', p: [342.5, -220.03], dir: [0.762, -0.647], left: 12.01, right: 12.13, note: 'въезд на площадь Победы с юго-запада: дальше контур площади и разметка по плану (src/victoryMarks.ts)' },
 ];
 const drive = (w: number): Lane => ({ w, kind: 'drive' }), bus = (w: number): Lane => ({ w, kind: 'bus' });
+
+/**
+ * Строки таблицы kerb для примыкания к главной улице под прямым углом. s0 — где по пути участка лежит линия бордюра главной улицы;
+ * с каждой стороны бордюр уходит от полуширины half в сторону на add и возвращается к прямой на s = to (четверть эллипса, касается обеих прямых).
+ * До s0 край держится разведённым: асфальт устья заходит на главную улицу без щели, а её бордюр на ширине устья пропадает сам.
+ */
+function mouth(s0: number, half: number, left: { to: number; add: number }, right: { to: number; add: number }, end: number): [number, number, number][] {
+  const off = (c: { to: number; add: number }, s: number) => (s <= s0 ? half + c.add : s >= c.to ? half : half + c.add * (1 - Math.sqrt(1 - ((c.to - s) / (c.to - s0)) ** 2)));
+  const at = new Set([0, s0, end]);
+  for (const c of [left, right]) for (const k of [0.01, 0.03, 0.07, 0.13, 0.2, 0.3, 0.42, 0.56, 0.7, 0.85, 1]) at.add(Math.round((s0 + (c.to - s0) * k) * 100) / 100);
+  return [...at].sort((a, b) => a - b).map((s) => [s, off(left, s), off(right, s)]);
+}
 
 export const SECTIONS: Section[] = [{
   id: 'prospekt-cirk-pobedy',
@@ -95,24 +115,38 @@ export const SECTIONS: Section[] = [{
   name: 'улица Захарова от площади Победы',
   source: 'Esri World Imagery 07.06.2025, развёртка вдоль осевой, замер сессии разметки 28.12.2026: осевая по нарисованной сплошной (до 0,1 м), линии полос — разброс 0,03 м; правый край при s 0–100 закрыт тенью и принят как дальше',
   ref: [[481.89, -238.03], [537.61, -171.23], [578.13, -119.09], [597.67, -95.01]], zero: 0,
-  right: [drive(3.0), drive(3.05)], left: [drive(3.1), drive(2.95)], centre: 'single', defaultLine: 'none',
+  right: [drive(3.0), drive(3.05)], left: [drive(3.1), drive(2.95)], defaultLine: 'none', // осевая двойная: на снимке 0,2 м на точку две линии сливались, по панорамам 2026 года их две
   kerb: [[0, 6.05, 6.05], [9, 6.05, 6.05], [55, 6.05, 6.05], [70, 6.55, 6.05], [80, 6.55, 6.05], [100, 6.7, 6.05], [184.1, 6.7, 6.05]],
   surface: [0, 999], from: 'zaharova-pobedy', to: 'zaharova-184', trimStart: [-2, 5382402],
   gaps: [[97.9, 113.5, 'none']], // перекрёсток с боковой улицей и регулируемый переход
   right_zones: [[14.1, 61, [6.6, 7.8]], [62, 82, 'solid'], [115, 173, [2.2, 8]], [178, 999, [6.6, 7.8]]],
-  left_zones: [[0, 50.6, [6.6, 7.8]], [56.4, 96, [2.2, 7.5]], [118.6, 138.8, 'solid'], [139.9, 999, [6.6, 7.8]]],
+  left_zones: [[0, 2.8, 'solid'], [4.2, 50.6, [6.7, 7.95]], [56.4, 96, [2.2, 7.5]], [118.6, 138.8, 'solid'], [139.9, 999, [6.6, 7.8]]],
+  stops: [[82, 'right'], [118.3, 'left']],
 }, {
   id: 'kiseleva',
   name: 'улица Киселёва от площади Победы',
   source: 'тот же снимок и тот же замер; левый край при s 80–140 не измерен (тени) и проведён по прямой между соседними замерами',
   ref: [[387.76, -353.52], [370.83, -374.33], [328.51, -425.03], [305.86, -453.03], [294.65, -467.12], [279.45, -485.69], [267.85, -499.45], [247.43, -522.78]], zero: 0,
-  right: [drive(2.94), drive(2.91)], left: [drive(3.0), drive(2.7)], centre: 'single', defaultLine: 'none',
+  right: [drive(2.94), drive(2.91)], left: [drive(3.0), drive(2.7)], defaultLine: 'none',
+  // Осевая двойная (панорамы 2026 года); на s 0–18,9 — линия 1.11: слева штрихи 3,7 м через 1,2 (один из них 13,9–17,6), это выезд с Коммунистической налево
+  centreSoft: [[0, 18.9, 'left', 3.7, 4.9, 4.1]],
   kerb: [[0, 5.7, 5.85], [9, 5.7, 5.85], [60, 5.7, 5.85], [70, 6.7, 5.85], [80, 6.7, 5.85], [140, 5.7, 6.0], [220.4, 5.7, 6.0]],
   surface: [0, 999], from: 'kiseleva-pobedy', to: 'kiseleva-220', trimStart: [-3, 5382403, 5382402],
-  gaps: [[33, 37, 'none'], [51.2, 64, 'none']], // «зебра» и выезд справа
-  right_zones: [[0, 10, [6.6, 7.8]], [11.9, 33, 'solid'], [40, 101, [0.8, 4]]], // после s = 101 одна полоса и стоянка у края
+  gaps: [[51.2, 64, 'none']], // выезд справа; сквозь «зебру» на s 33–37 осевая идёт без разрыва
+  right_zones: [[0, 2.1, [2.2, 8]], [3.9, 10.1, [6.3, 8]], [11.9, 33, 'solid'], [40, 101, [0.8, 4]]], // после s = 101 одна полоса и стоянка у края
   left_zones: [[2, 24, [6.6, 7.8]], [25.5, 33, 'solid'], [37, 57.5, 'solid'], [59, 66, [2.2, 8]]],
-  stops: [[24.3, 'right'], [45, 'left']],
+  stops: [], // стоп-линий нет: перед неровностью два ряда белых квадратов, их рисует src/streetMarks.ts; пустой список не даёт общим правилам поставить свою стоп-линию
+}, {
+  id: 'kommunisticheskaya',
+  name: 'Коммунистическая улица у примыкания к улице Киселёва',
+  source: 'замер сессии разметки 28.12.2026: снимок Esri и две панорамы сошлись до 0,3 м. Ось из OSM здесь на 2,3 м юго-восточнее, ширина в OSM 7,4 м вместо 5,3',
+  // Одностороннее, к Киселёва (навстречу ref). s = 0 — на проезжей части Киселёва, её левый бордюр (5,7 м от осевой) пересекает путь на s = 2,7.
+  // Разрыв бордюра Киселёва: её s от −0,5 до 17 — отсюда уход углов в стороны на 6,25 и 5,95 м; прямые края начинаются на s = 10,3 (юго-восток) и 9,5 (северо-запад)
+  ref: [[380.12, -358.15], [334.58, -319.09]], zero: 0,
+  right: [drive(2.65)], left: [drive(2.65)], centre: 'none', defaultLine: 'none', oneway: 'back', osm: 478327831,
+  kerb: mouth(2.7, 2.65, { to: 10.3, add: 6.25 }, { to: 9.5, add: 5.95 }, 60),
+  surface: [2.2, 60], from: 'kiseleva-kommunisticheskaya', to: 'kommunisticheskaya-60',
+  gaps: [], right_zones: [], left_zones: [],
 }, {
   id: 'prospekt-pobedy-sv',
   name: 'проспект Независимости: от площади Победы на северо-восток до стоп-линии у перехода',
@@ -257,6 +291,24 @@ export function nodeFindings() {
   }
   return out;
 }
+/**
+ * Переносит оси дорог из OSM, которые участки заменяют (поле osm), на осевые участков и ставит им ширину участка.
+ * Вершины на проезжей части главной улицы (первые 3 м участка) остаются на месте: по ним дороги состыкованы в карте.
+ */
+export function alignRoads(roads: { id: number; pts: V2[]; width: number }[]) {
+  for (const sec of SECTIONS) {
+    const r = sec.osm === undefined ? undefined : roads.find((q) => q.id === sec.osm); if (!r) continue;
+    const start = startOf(sec), end = start + sec.ref.slice(1).reduce((t, q, i) => t + seg(sec.ref[i], q), 0), out: V2[] = [];
+    const where = r.pts.map((p) => { const h = project(sec, p[0], p[1]); return h && Math.abs(h.o) < 8 && h.s > start + 3 && h.s < end - 0.05 ? h.s : null; });
+    r.pts.forEach((p, i) => {
+      const s = where[i], prev = i ? where[i - 1] : null;
+      if (s === null && prev !== null) out.push(pointAt(sec, end).p); // дорога уходит за конец участка: до него идёт по осевой участка
+      if (s !== null && prev === null && i) out.push(pointAt(sec, start + 3).p);
+      out.push(s === null ? p : pointAt(sec, s).p);
+    });
+    r.pts = out; r.width = sum(sec.right) + sum(sec.left);
+  }
+}
 /** Точка лежит на участке, у которого стоп-линии заданы в модели: по общим правилам их там рисовать не нужно. */
 export function ownStops(x: number, z: number) { const at = locate(x, z); return !!at && at.offset < 0.5 && !!SECTIONS.find((k) => k.id === at.id)?.stops; }
 /**
@@ -291,7 +343,7 @@ export function barrierAt(x: number, z: number) {
 /** Рисует разметку участков модели: двойную осевую, прерывистые между полосами, сплошную у автобусной. skip — здесь линий нет (переход). */
 export function drawSections(mark: Mesher, white: THREE.Color) {
   for (const sec of SECTIONS) {
-    const single = sec.centre === 'single', lines: { o: number; kind: 'solid' | 'dash'; dir: 1 | -1 }[] = single ? [{ o: 0, kind: 'solid', dir: 1 }] : [{ o: -0.19, kind: 'solid', dir: 1 }, { o: 0.19, kind: 'solid', dir: 1 }];
+    const single = sec.centre === 'single', lines: { o: number; kind: 'solid' | 'dash'; dir: 1 | -1 }[] = sec.centre === 'none' ? [] : single ? [{ o: 0, kind: 'solid', dir: 1 }] : [{ o: -0.19, kind: 'solid', dir: 1 }, { o: 0.19, kind: 'solid', dir: 1 }];
     for (const [lanes, dir] of [[sec.right, 1], [sec.left, -1]] as const) for (let k = 1; k < lanes.length; k++) lines.push({ o: sum(lanes, k) * dir, kind: lanes[k].kind === 'bus' || lanes[k - 1].kind === 'bus' ? 'solid' : 'dash', dir });
     const STEP = 0.5; let s0 = startOf(sec);
     for (let i = 1; i < sec.ref.length; i++) {
@@ -308,10 +360,16 @@ export function drawSections(mark: Mesher, white: THREE.Color) {
           // Зона-шаблон [штрих, шаг] делает прерывистой и линию автобусной полосы (перед площадью её можно пересекать)
           if ((line.kind === 'dash' && zone !== 'solid') || Array.isArray(zone)) { const [stroke, period] = Array.isArray(zone) ? zone : zone === 'approach' ? APPROACH : NORMAL, shift = Array.isArray(zone) ? hit![0] : zone === 'approach' ? 0 : (line.o > 0 ? sec.dashPhase?.right : sec.dashPhase?.left) ?? 0; if ((((s - shift) % period) + period) % period >= stroke) continue; }
           const x = a[0] + d[0] * t - d[1] * line.o, z = a[1] + d[1] * t + d[0] * line.o;
+          // Осевая 1.11: прерывистая половина рисуется штрихами, а в реестр идёт сплошной полосой вида «мягкая» — по ней правила узнают сторону, с которой пересекать можно
+          const mix = !single && Math.abs(line.o) < 0.3 ? sec.centreSoft?.find(([from, to]) => s >= from && s < to) : undefined;
+          if (mix && (mix[2] === 'left') === line.o < 0) {
+            if ((((s - mix[5]) % mix[4]) + mix[4]) % mix[4] < mix[3]) mark.quad(x, z, d, step + 0.02, 0.15, 0, white);
+            registerLine('soft', [x - d[0] * (step / 2 + 0.01), z - d[1] * (step / 2 + 0.01)], [x + d[0] * (step / 2 + 0.01), z + d[1] * (step / 2 + 0.01)], 'model'); continue;
+          }
           mark.quad(x, z, d, step + 0.02, 0.15, 0, white);
           // В реестр для правил: осевая — двойная сплошная (заносится один раз, по середине), сплошная у автобусной полосы, сплошные перед стоп-линией
           const half: V2 = [d[0] * (step / 2 + 0.01), d[1] * (step / 2 + 0.01)];
-          if (single && line.o === 0) registerLine('centre', [x - half[0], z - half[1]], [x + half[0], z + half[1]], 'model');
+          if ((single && line.o === 0) || mix) registerLine('centre', [x - half[0], z - half[1]], [x + half[0], z + half[1]], 'model');
           else if (Math.abs(line.o) < 0.3) { if (line.o > 0) registerLine('double', [x + d[1] * line.o - half[0], z - d[0] * line.o - half[1]], [x + d[1] * line.o + half[0], z - d[0] * line.o + half[1]], 'model'); }
           else if (line.kind === 'solid') { if (!Array.isArray(zone)) registerLine('bus', [x - half[0], z - half[1]], [x + half[0], z + half[1]], 'model'); }
           else if (zone === 'solid') registerLine('solid', [x - half[0], z - half[1]], [x + half[0], z + half[1]], 'model');
