@@ -25,6 +25,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `docs/ansambl.jpg` — фото (слева) и модель (справа): дома 33, 34, 35 и колоннада у площади Победы. Фото: Cherryyyxxx (CC BY-SA 4.0), Дмитрий Ванькевич (CC BY-SA 3.0), Homoatrox (CC BY-SA 3.0), Wikimedia Commons.
 - `docs/svisloch.jpg` — фото (слева) и модель (справа): Свислочь, мост проспекта и набережная. Фото: Антон Субоч и Homoatrox (CC BY-SA 3.0), Wikimedia Commons.
 - `docs/park-gorkogo.jpg` — фото (слева) и модель (справа): главный вход в парк Горького и ротонда. Фото: Pracar (CC0) и Homoatrox (CC BY-SA 3.0), Wikimedia Commons.
+- `docs/lipa.jpg` — деревья: парковое, прежнее подробное и новая липа из Blender (пока включается ключом `?trees=new`).
 
 Картографические данные © участники OpenStreetMap, лицензия ODbL. Указание авторства в игре обязательно.
 
@@ -52,6 +53,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `src/park.ts` — вход в парк Горького: пропилеи, две ротонды, ограда; части этих зданий из OSM пропускаются (`parkParts`);
 - `src/victory.ts` — площадь Победы: обелиск, вечный огонь, мощение, цветники, контуры столкновений;
 - `src/ornament.ts` — колонны, статуи, шпили и здание-«храм» с колоннадами (`temple` в паспорте);
+- `tools/blender/make-linden.py` — липа целиком скриптом (листья, ветви, крона) → `public/models/trees/linden.glb`; кора — Bark Willow, Poly Haven (Dario Barresi, Dimitrios Savva), CC0;
 - `src/street.ts` — фонари, скамейки, урны, остановки и подробные деревья; подробные деревья ставятся в радиусе 175 м от дома 27 (`inQuarter`), дальше — облегчённые;
 - `src/passportLook.ts` — материалы этих домов: штукатурка с подтёками, гранит, стёкла, мягкие тени;
 - `src/passports/<id здания в OSM>.json` — один файл на здание;

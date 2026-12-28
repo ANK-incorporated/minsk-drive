@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash } from './geom';
 import * as tex from './textures';
@@ -192,6 +193,14 @@ export function avenuePlants(map: CityMap, lamps: V2[], free: (x: number, z: num
   return out;
 }
 
+/** Липа из Blender (tools/blender/make-linden.py). Пока включается ключом ?trees=new. */
+let linden: { wood: THREE.Mesh; leaf: THREE.Mesh } | undefined;
+export async function loadTrees() {
+  if (new URLSearchParams(location.search).get('trees') !== 'new') return;
+  const g = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/trees/linden.glb`), wood = g.scene.getObjectByName('Wood') as THREE.Mesh, leaf = g.scene.getObjectByName('Leaves') as THREE.Mesh;
+  const map = (leaf.material as THREE.MeshStandardMaterial).map!; map.anisotropy = 8; leaf.material = leafMaterial(map, 0.4); linden = { wood, leaf };
+}
+
 export function plantTrees(scene: THREE.Scene, plants: Plant[]) {
   const green = foliage(), needle = needles(), barkMat = new THREE.MeshStandardMaterial({ map: bark(), roughness: 1 }), broad = leafMaterial(green, 0.42), conifer = leafMaterial(needle, 0.22);
   const models: Record<TreeKind, { wood: G; leaf: G }[]> = {
@@ -202,10 +211,10 @@ export function plantTrees(scene: THREE.Scene, plants: Plant[]) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), groups = new Map<string, Plant[]>();
   plants.forEach((t) => { const k = `${t.kind}:${Math.floor(hash(t.p[0] * 3.7 + t.p[1]) * models[t.kind].length)}`; groups.set(k, [...(groups.get(k) ?? []), t]); });
   for (const [key, list] of groups) {
-    const [kind, i] = key.split(':') as [TreeKind, string], g = models[kind][+i], wood = new THREE.InstancedMesh(g.wood, barkMat, list.length), leaf = new THREE.InstancedMesh(g.leaf, kind === 'spruce' ? conifer : broad, list.length);
+    const [kind, i] = key.split(':') as [TreeKind, string], g = models[kind][+i], fine = kind === 'linden' ? linden : undefined, wood = new THREE.InstancedMesh(fine?.wood.geometry ?? g.wood, fine?.wood.material ?? barkMat, list.length), leaf = new THREE.InstancedMesh(fine?.leaf.geometry ?? g.leaf, fine?.leaf.material ?? (kind === 'spruce' ? conifer : broad), list.length);
     list.forEach(({ p, scale = 1 }, n) => {
       const h = hash(p[0] * 1.9 + p[1] * 5.3), s = scale * (kind === 'sapling' ? 0.85 + h * 0.4 : 0.8 + h * 0.45); m.compose(v3(p[0], 0, p[1]), q.setFromAxisAngle(UP, h * 40), v3(s, s * (0.92 + hash(h * 99) * 0.2), s)); wood.setMatrixAt(n, m); leaf.setMatrixAt(n, m);
-      leaf.setColorAt(n, kind === 'spruce' ? c.setHSL(0.31 + h * 0.05, 0.24, 0.2 + h * 0.05) : c.setHSL(0.21 + h * 0.05, 0.42, 0.24 + hash(h * 7) * 0.08));
+      leaf.setColorAt(n, fine ? c.setRGB(0.9 + h * 0.25, 0.92 + hash(h * 7) * 0.16, 0.9) : kind === 'spruce' ? c.setHSL(0.31 + h * 0.05, 0.24, 0.2 + h * 0.05) : c.setHSL(0.21 + h * 0.05, 0.42, 0.24 + hash(h * 7) * 0.08));
     });
     wood.castShadow = leaf.castShadow = wood.receiveShadow = leaf.receiveShadow = true; scene.add(wood, leaf);
   }
