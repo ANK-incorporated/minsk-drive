@@ -384,6 +384,11 @@ export function openEdge(x: number, z: number) {
   for (const j of JUNCTIONS) for (const [a, b] of j.open) { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); if (Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < 0.6) return true; }
   return false;
 }
+/** Точка внутри перекрёстка сети (по его внешнему контуру). */
+export function inJunction(x: number, z: number) {
+  for (const j of JUNCTIONS) { let inside = false; const r = j.outer; for (let i = 0, k = r.length - 1; i < r.length; k = i++) if (r[i][1] > z !== r[k][1] > z && x < ((r[k][0] - r[i][0]) * (z - r[i][1])) / (r[k][1] - r[i][1]) + r[i][0]) inside = !inside; if (inside) return true; }
+  return false;
+}
 /** Точка у пониженного бордюра перекрёстка (переход через площадку). */
 export function lowEdge(x: number, z: number) {
   for (const j of JUNCTIONS) for (const [a, b] of j.low ?? []) { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); if (Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < 0.7) return true; }
