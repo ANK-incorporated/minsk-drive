@@ -12,6 +12,7 @@ import { buildPlates } from './plates';
 import { buildRiver, carveRiver, overWater, riverStencil } from './river';
 import { blockSquare, buildVictory, exitHoles, inExit, islandGround, loadSquare, slabDetail, squareLamps, squareVases, streetSaplings, surveyed, victoryIsland, victoryPlants } from './victory';
 import { BRIDGE_LAMPS, onAvenueBridge } from './avenueBridge';
+import { avenueLamps, buildRealSigns, signsKnown } from './realSigns';
 import { detailNear, scatter as placeModel } from './squareKit';
 import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type Plant } from './street';
 import * as tex from './textures';
@@ -537,7 +538,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   // Фонари вдоль главных улиц
   // У площади Победы они стоят по спутниковому снимку, дальше — по правилу
   const square = island.length ? squareLamps((x, z) => onSurface(map, x, z)).filter((l) => ROADS_ONLY || !inMetro(l.p[0], l.p[1], 0.3)) : [];
-  const lamps: { p: V2; a: number; y?: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...map.lamps.filter((p) => !onRoad(p[0], p[1], 0)).map((p) => ({ p, a: 0 }))];
+  const lamps: { p: V2; a: number; y?: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...(island.length ? avenueLamps() : []), ...map.lamps.filter((p) => !onRoad(p[0], p[1], 0)).map((p) => ({ p, a: 0 }))];
   for (const r of map.roads) {
     if (r.cls < 4) continue; let next = 12;
     for (let i = 1, s = 0; i < r.pts.length; i++) {
@@ -590,7 +591,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   /** Знак справа от дороги, лицом к водителю, едущему в направлении d. apart — не ближе к такому же знаку. */
   const sign = (k: string, make: () => THREE.Texture, p: V2, d: V2, w: number, apart = 0) => {
     const [x, z] = offKerb(p[0] - d[1] * (w / 2 + 1.1), p[1] + d[0] * (w / 2 + 1.1), [-d[1], d[0]], 0.8);
-    if (onRoad(x, z, 0.6) || placed.some((s) => s.k === k && Math.hypot(s.x - x, s.z - z) < apart)) return;
+    if ((island.length && signsKnown(k, x, z)) || onRoad(x, z, 0.6) || placed.some((s) => s.k === k && Math.hypot(s.x - x, s.z - z) < apart)) return;
     placed.push({ k, x, z });
     let pole = poles.find((q) => Math.hypot(q.x - x, q.z - z) < 1.2); if (!pole) { poles.push((pole = { x, z, n: 0 })); note('sign', x, z); }
     let e = kinds.get(k); if (!e) kinds.set(k, (e = { t: make(), m: new Mesher(), back: new Mesher() }));
@@ -636,6 +637,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
     scene.add(new THREE.Mesh(e.m.geometry(), new THREE.MeshStandardMaterial({ map: e.t, alphaTest: 0.5, roughness: 0.5, emissive: 0xffffff, emissiveMap: e.t, emissiveIntensity: 0.15 })));
     scene.add(new THREE.Mesh(e.back.geometry(), new THREE.MeshStandardMaterial({ map: tex.signBack(e.t), alphaTest: 0.5, metalness: 0.55, roughness: 0.5 })));
   }
+  if (island.length) buildRealSigns(scene, lamps.map((l) => l.p), note); // проспект от моста и площадь: знаки по панорамам
   const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 3.7, 6).translate(0, 1.85, 0), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 }), poles.length);
   poles.forEach((p, i) => post.setMatrixAt(i, m.makeTranslation(p.x, 0, p.z))); post.castShadow = true; scene.add(post);
   if (import.meta.env.DEV) console.info('Знаков:', placed.length);

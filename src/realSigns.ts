@@ -1,0 +1,147 @@
+import * as THREE from 'three';
+import { Mesher } from './geom';
+import { arrow, ringArrow } from './roadMarks';
+import type { V2 } from './types';
+
+/**
+ * Дорожные знаки проспекта от моста до площади Победы и самой площади: что висит на месте, а не что следует из правил.
+ * Прочитаны глазами по панорамам (декабрь 2026); столб найден пересечением взглядов с двух-пяти точек и поправлен
+ * по основанию и тени фонаря на спутниковом снимке. Почти все знаки висят на фонарях.
+ */
+type Kind = 'give' | 'giveYellow' | 'ring' | 'round' | 'cross' | 'stop' | 'arrows' | 'bus' | 'busLane' | 'photo' | 'moto' | 'hours' | 'left' | 'noEntry' | 'left70' | 'm30' | 'm80' | 'lanes' | 'bump' | 'noLeft' | 'v40' | 'under' | 'foot' | 'footEnd' | 'crossYellow' | 'narrow';
+interface Plate { k: Kind; /** середина щитка над землёй, м */ y: number; /** вынос на кронштейне влево, к дороге, м */ out?: number }
+interface Face { /** курс водителя, который читает знак: 0 — север, по часовой */ to: number; plates: Plate[] }
+interface Post { p: V2; own?: true; faces: Face[] }
+
+const IN = 49, OUT = 229; // проспект: к площади и от площади
+const pl = (k: Kind, y: number, out = 0): Plate => ({ k, y, out });
+const POSTS: Post[] = [
+  // Регулируемый переход между мостом и площадью
+  { p: [278.1, -146.9], faces: [{ to: IN, plates: [pl('cross', 3.7, -0.5)] }, { to: OUT, plates: [pl('cross', 3.7, 0.5)] }] },
+  { p: [268, -172.9], own: true, faces: [{ to: OUT, plates: [pl('cross', 3.4, -0.5)] }, { to: IN, plates: [pl('cross', 3.4, 0.5)] }] },
+  // Остановки «Площадь Победы»
+  { p: [304.2, -169.7], faces: [{ to: IN, plates: [pl('bus', 4.4)] }] },
+  { p: [317.1, -215.5], faces: [{ to: OUT, plates: [pl('bus', 4.4)] }] },
+  { p: [405.8, -219.7], faces: [{ to: 85, plates: [pl('stop', 5.2), pl('arrows', 4.5), pl('bus', 3.7)] }] },
+  // Въезд на площадь с проспекта от моста и съезд к мосту
+  { p: [354.6, -212.4], faces: [{ to: 58, plates: [pl('give', 6.4, 1.85), pl('ring', 6.5, 0.95), pl('round', 3.5)] }] },
+  { p: [336, -232.1], faces: [{ to: OUT, plates: [pl('moto', 5.2), pl('hours', 4.65), pl('stop', 4.1), pl('busLane', 3.4), pl('photo', 2.8)] }] },
+  // Въезд с улицы Захарова: «Уступите дорогу» на жёлтом щите; встречная сторона закрыта «кирпичом», въезд левее
+  { p: [477.3, -255.5], faces: [{ to: 325, plates: [pl('giveYellow', 6.4, 1.85), pl('ring', 6.4, 0.95), pl('round', 5.55), pl('lanes', 4.75), pl('noEntry', 3.4), pl('left70', 2.85)] }] },
+  // Восточная дуга кольца: указатели поворота
+  { p: [482.1, -283.9], faces: [{ to: 40, plates: [pl('bus', 5), pl('stop', 4.15), pl('arrows', 3.4), pl('left', 2.6)] }] },
+  { p: [483.6, -301.4], faces: [{ to: 38, plates: [pl('left', 3)] }] },
+  { p: [482, -311.8], own: true, faces: [{ to: 30, plates: [pl('left', 3)] }] },
+  // Съезд на проспект в сторону Якуба Коласа и въезд с него
+  { p: [486.6, -341.3], faces: [{ to: 30, plates: [pl('stop', 5.1), pl('busLane', 4.3)] }] },
+  { p: [485.5, -339], own: true, faces: [{ to: 30, plates: [pl('foot', 3.4)] }, { to: 164, plates: [pl('footEnd', 3.4)] }] },
+  { p: [445.3, -348.5], own: true, faces: [{ to: 285, plates: [pl('footEnd', 3)] }] }, // точность около 3 м
+  // Северная дуга и юго-восточный спуск в переход
+  { p: [423.8, -347.7], faces: [{ to: 255, plates: [pl('stop', 3.9), pl('arrows', 3.2)] }] },
+  { p: [447.2, -247.6], faces: [{ to: 72, plates: [pl('under', 3.8, 0.5)] }] },
+  { p: [479.4, -374.5], faces: [{ to: OUT, plates: [pl('give', 3.4), pl('m30', 2.75)] }] },
+  { p: [468.6, -362.1], faces: [{ to: OUT, plates: [pl('give', 6.5, 1.85), pl('ring', 6.5, 0.95), pl('round', 4)] }] },
+  // Улица Киселёва: съезд с площади, въезд на площадь, подземный переход
+  { p: [388.8, -363.6], faces: [{ to: 318, plates: [pl('bump', 6.9, 2.9), pl('noLeft', 6.9, 1.9), pl('v40', 6.9, 0.95)] }] },
+  { p: [383.6, -346.7], faces: [{ to: 141, plates: [pl('give', 6.3, 1.85), pl('ring', 6.3, 0.95), pl('round', 5.2)] }] },
+  { p: [401.2, -349.2], faces: [{ to: 325, plates: [pl('under', 3.7, -0.5)] }, { to: 145, plates: [pl('under', 3.7, 0.5)] }] },
+  { p: [388.6, -322.7], faces: [{ to: 235, plates: [pl('stop', 4.6)] }, { to: 325, plates: [pl('under', 3.7, 0.5)] }, { to: 145, plates: [pl('under', 3.7, -0.5)] }] },
+  // Проезд у дома 35: выезд на Киселёву, въезд закрыт
+  { p: [368.2, -343.1], own: true, faces: [{ to: IN, plates: [pl('give', 4.1), pl('cross', 3.3)] }, { to: OUT, plates: [pl('cross', 2.5)] }] },
+  { p: [369.8, -358.1], own: true, faces: [{ to: OUT, plates: [pl('noEntry', 2.95), pl('cross', 2.2)] }] },
+  // Переход через Киселёву, знаки на жёлтых щитах; щиток к площади с места не виден, поставлен как парный
+  { p: [369, -388.6], own: true, faces: [{ to: 320, plates: [pl('narrow', 5.6), pl('crossYellow', 4.6)] }] },
+  // настоящее место (357.2, -378.9): улица в игре пока шире, вернуть после её замера
+  { p: [355.9, -377.8], own: true, faces: [{ to: 320, plates: [pl('crossYellow', 4.7, 0.5)] }, { to: 140, plates: [pl('crossYellow', 4.7, 0.5)] }] },
+  // Западная дуга: запрет для мотоциклов за 80 м и указатели поворота
+  { p: [371.7, -307.1], faces: [{ to: 200, plates: [pl('moto', 5.4), pl('m80', 4.85), pl('hours', 4.4)] }] },
+  { p: [354.9, -290.2], faces: [{ to: 205, plates: [pl('left', 3.8)] }] },
+  { p: [345, -265.8], own: true, faces: [{ to: 205, plates: [pl('left', 3)] }] },
+];
+/** Фонари проспекта у перехода и остановок, найденные вместе со знаками (вне площади, где их места уже есть). */
+const AVENUE_LAMPS: V2[] = [[259.5, -166.4], [286.3, -189.9], [317.1, -215.5], [336, -232.1], [278.1, -146.9], [304.2, -169.7], [334.7, -196.5], [354.6, -212.4], [375.5, -218.1], [405.8, -219.7], [468.6, -362.1], [479.4, -374.5], [486.6, -341.3]];
+
+/** Те же фонари с поворотом каркаса к дороге. */
+export const avenueLamps = () => AVENUE_LAMPS.map((p) => { const k = (p[0] - 144) * 0.6531 + (p[1] + 48.9) * 0.7573 > 0 ? 1 : -1; return { p, a: Math.atan2(-0.6531 * k, -0.7573 * k) }; });
+
+/** Место обследовано: знак вида k, поставленный по правилам, здесь не нужен. */
+export function signsKnown(k: string, x: number, z: number) {
+  const s = (x - 144) * 0.7573 - (z + 48.9) * 0.6531, o = (x - 144) * 0.6531 + (z + 48.9) * 0.7573; // вдоль проспекта от моста и вправо
+  if (s > 0 && s < 275 && Math.abs(o) < 22) return true;
+  return (x > 325 && x < 505 && z > -385 && z < -205) || (k === 'cross' && Math.hypot(x - 363.4, z + 380.8) < 16);
+}
+
+/** Ширина и высота щитка, м. */
+const SIZE: Partial<Record<Kind, V2>> = { give: [0.9, 0.9], giveYellow: [1.05, 1.05], arrows: [0.35, 0.7], hours: [0.7, 0.35], photo: [0.7, 0.35], left70: [0.7, 0.35], m30: [0.7, 0.35], m80: [0.7, 0.35], bus: [0.7, 1], busLane: [0.7, 0.75], lanes: [1.4, 0.75], bump: [0.9, 0.9], narrow: [0.9, 0.9], crossYellow: [1, 1] };
+const RED = '#d3202a', BLUE = '#1556a8', INK = '#111';
+const poly = (c: CanvasRenderingContext2D, pts: number[][]) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
+const disc = (c: CanvasRenderingContext2D, fill: string, ring?: string) => { c.fillStyle = fill; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill(); if (ring) { c.strokeStyle = ring; c.lineWidth = 13; c.beginPath(); c.arc(64, 64, 53, 0, 7); c.stroke(); } };
+const board = (c: CanvasRenderingContext2D, fill: string, edge: string) => { c.fillStyle = edge; c.fillRect(3, 3, 122, 122); c.fillStyle = fill; c.fillRect(8, 8, 112, 112); };
+/** Надпись на щитке, который вдвое шире высоты: рисуется растянутой по высоте, на щитке встаёт в меру. */
+const words = (c: CanvasRenderingContext2D, t: string, px: number, x = 64) => { c.save(); c.translate(x, 68); c.scale(1, 2); c.fillStyle = INK; c.font = `bold ${px}px Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, 0, 0); c.restore(); };
+const triangle = (c: CanvasRenderingContext2D, k: number, down: boolean) => { const y = (v: number) => (down ? v : 128 - v); c.lineJoin = 'round'; c.fillStyle = '#fff'; c.strokeStyle = RED; c.lineWidth = 14 * k; const u = (v: number) => 64 + (v - 64) * k; c.beginPath(); c.moveTo(u(12), y(u(18))); c.lineTo(u(116), y(u(18))); c.lineTo(u(64), y(u(108))); c.closePath(); c.fill(); c.stroke(); };
+const busBody = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => { c.fillStyle = INK; c.fillRect(x, y, w, h); c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) c.fillRect(x + w * (0.07 + i * 0.23), y + h * 0.15, w * 0.17, h * 0.35); c.fillStyle = INK; for (const u of [0.22, 0.78]) { c.beginPath(); c.arc(x + w * u, y + h, h * 0.2, 0, 7); c.fill(); } };
+const walker = (c: CanvasRenderingContext2D) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; poly(c, [[64, 14], [114, 106], [14, 106]]); c.strokeStyle = c.fillStyle = INK; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.arc(66, 42, 7, 0, 7); c.fill(); c.beginPath(); for (const l of [[64, 54, 62, 74, 74, 95], [62, 74, 48, 95], [50, 70, 64, 57, 78, 70]]) { c.moveTo(l[0], l[1]); for (let i = 2; i < l.length; i += 2) c.lineTo(l[i], l[i + 1]); } c.stroke(); };
+/** Пешеходная и велосипедная дорожка с разделением. */
+const path = (c: CanvasRenderingContext2D) => { disc(c, '#fff'); c.fillStyle = BLUE; c.beginPath(); c.arc(64, 64, 57, 0, 7); c.fill(); c.fillStyle = c.strokeStyle = '#fff'; c.fillRect(61, 14, 6, 100); c.lineWidth = 6; c.beginPath(); c.arc(38, 40, 6, 0, 7); c.fill(); c.beginPath(); c.moveTo(38, 48); c.lineTo(38, 66); c.lineTo(30, 86); c.moveTo(38, 66); c.lineTo(47, 86); c.stroke(); c.lineWidth = 4; for (const y of [48, 80]) { c.beginPath(); c.arc(88, y, 9, 0, 7); c.stroke(); } c.beginPath(); c.moveTo(88, 48); c.lineTo(88, 80); c.stroke(); };
+const DRAW: Record<Kind, (c: CanvasRenderingContext2D) => void> = {
+  give: (c) => triangle(c, 1, true),
+  giveYellow: (c) => { board(c, '#f2c230', '#f2c230'); triangle(c, 0.78, true); },
+  // Табличка «Направление главной дороги»: главная — само кольцо, четыре примыкания тонкие
+  ring: (c) => { board(c, '#fff', INK); c.fillStyle = '#fff'; c.fillRect(6, 6, 116, 116); c.strokeStyle = INK; c.lineWidth = 5; for (const [a, b, d, e] of [[64, 8, 64, 34], [64, 94, 64, 120], [8, 64, 34, 64], [94, 64, 120, 64]]) { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); } c.lineWidth = 13; c.beginPath(); c.arc(64, 64, 27, 0, 7); c.stroke(); },
+  round: (c) => { disc(c, '#fff'); c.fillStyle = BLUE; c.beginPath(); c.arc(64, 64, 57, 0, 7); c.fill(); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 11; for (let k = 0; k < 3; k++) { const a = (k * Math.PI * 2) / 3, b = a - 1.35, x = 64 + Math.cos(b) * 32, y = 64 + Math.sin(b) * 32, t = b - Math.PI / 2; c.beginPath(); c.arc(64, 64, 32, a, b, true); c.stroke(); poly(c, [[x + Math.cos(t) * 18, y + Math.sin(t) * 18], [x + Math.cos(b) * 15, y + Math.sin(b) * 15], [x - Math.cos(b) * 15, y - Math.sin(b) * 15]]); } },
+  cross: walker,
+  crossYellow: (c) => { board(c, '#d6ec1f', '#d6ec1f'); c.translate(16, 16); c.scale(0.75, 0.75); walker(c); },
+  narrow: (c) => { triangle(c, 1, false); c.strokeStyle = INK; c.lineWidth = 7; c.beginPath(); c.moveTo(50, 100); c.lineTo(50, 52); c.moveTo(82, 100); c.lineTo(82, 86); c.lineTo(70, 70); c.lineTo(70, 52); c.stroke(); },
+  stop: (c) => { disc(c, BLUE, RED); c.strokeStyle = RED; c.lineWidth = 12; c.beginPath(); c.moveTo(28, 28); c.lineTo(100, 100); c.moveTo(100, 28); c.lineTo(28, 100); c.stroke(); },
+  arrows: (c) => { board(c, '#fff', INK); c.fillStyle = INK; c.fillRect(54, 40, 20, 48); poly(c, [[64, 14], [98, 44], [30, 44]]); poly(c, [[64, 114], [98, 84], [30, 84]]); },
+  bus: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; c.fillRect(18, 18, 92, 66); busBody(c, 28, 36, 72, 26); },
+  busLane: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; c.fillRect(58, 34, 12, 26); poly(c, [[64, 12], [84, 38], [44, 38]]); c.fillRect(42, 66, 44, 44); c.fillStyle = BLUE; c.fillRect(48, 72, 32, 18); c.fillStyle = '#fff'; c.fillRect(46, 110, 8, 6); c.fillRect(74, 110, 8, 6); },
+  photo: (c) => { board(c, '#f2b61c', INK); c.fillStyle = INK; c.fillRect(30, 34, 68, 66); c.fillRect(48, 20, 32, 20); c.fillStyle = '#f2b61c'; c.beginPath(); c.ellipse(64, 68, 14, 25, 0, 0, 7); c.fill(); c.fillStyle = INK; c.beginPath(); c.ellipse(64, 68, 7, 13, 0, 0, 7); c.fill(); },
+  moto: (c) => { disc(c, '#fff', RED); c.strokeStyle = c.fillStyle = INK; c.lineWidth = 5; for (const x of [42, 88]) { c.beginPath(); c.arc(x, 76, 11, 0, 7); c.stroke(); } poly(c, [[34, 58], [62, 56], [82, 50], [80, 66], [66, 78], [52, 78]]); c.beginPath(); c.moveTo(88, 76); c.lineTo(77, 44); c.lineTo(68, 44); c.stroke(); },
+  hours: (c) => { board(c, '#fff', INK); words(c, '22⁰⁰–6⁰⁰', 24); },
+  m30: (c) => { board(c, '#fff', INK); words(c, '30 м', 38); }, m80: (c) => { board(c, '#fff', INK); words(c, '80 м', 38); },
+  left70: (c) => { board(c, '#fff', INK); words(c, '70 м', 28, 82); c.fillStyle = INK; c.fillRect(28, 60, 18, 12); poly(c, [[14, 66], [31, 38], [31, 94]]); },
+  // «Направление поворота» на светоотражающем жёлто-зелёном поле
+  left: (c) => { board(c, RED, '#c9f01c'); c.fillStyle = '#c9f01c'; c.fillRect(3, 3, 122, 14); c.fillRect(3, 111, 122, 14); c.fillRect(3, 3, 14, 122); c.fillRect(111, 3, 14, 122); c.fillStyle = '#fff'; poly(c, [[68, 17], [100, 17], [56, 64], [100, 111], [68, 111], [24, 64]]); },
+  noEntry: (c) => { disc(c, '#fff'); c.fillStyle = RED; c.beginPath(); c.arc(64, 64, 57, 0, 7); c.fill(); c.fillStyle = '#fff'; c.fillRect(22, 53, 84, 22); },
+  lanes: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; [ringArrow('L'), ringArrow('LSR'), arrow('R')].forEach((a, i) => { for (const pts of a) poly(c, pts.map(([s, o]) => [26 + i * 38 + o * 10, 66 - s * 17])); }); },
+  bump: (c) => { triangle(c, 1, false); c.fillStyle = INK; c.beginPath(); c.arc(64, 92, 17, Math.PI, 0); c.fill(); c.fillRect(36, 88, 56, 6); },
+  noLeft: (c) => { disc(c, '#fff', RED); c.strokeStyle = c.fillStyle = INK; c.lineWidth = 10; c.beginPath(); c.moveTo(78, 98); c.lineTo(78, 56); c.lineTo(50, 56); c.stroke(); poly(c, [[28, 56], [52, 40], [52, 72]]); c.strokeStyle = RED; c.lineWidth = 11; c.beginPath(); c.moveTo(27, 27); c.lineTo(101, 101); c.stroke(); },
+  v40: (c) => { disc(c, '#fff', RED); c.fillStyle = INK; c.font = 'bold 56px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('40', 64, 68); },
+  under: (c) => { board(c, BLUE, '#fff'); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 7; c.beginPath(); for (const [i, p] of [[112, 52], [92, 52], [92, 70], [72, 70], [72, 88], [52, 88], [52, 106], [18, 106]].entries()) i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); c.stroke(); c.beginPath(); c.arc(62, 24, 7, 0, 7); c.fill(); c.beginPath(); c.moveTo(62, 34); c.lineTo(64, 54); c.lineTo(50, 66); c.lineTo(48, 82); c.moveTo(64, 54); c.lineTo(74, 66); c.moveTo(44, 50); c.lineTo(62, 38); c.lineTo(78, 48); c.stroke(); },
+  foot: path,
+  footEnd: (c) => { c.save(); c.translate(128, 0); c.scale(-1, 1); path(c); c.restore(); c.strokeStyle = RED; c.lineWidth = 12; c.beginPath(); c.moveTo(24, 104); c.lineTo(104, 24); c.stroke(); },
+};
+const KINDS = Object.keys(DRAW) as Kind[], COLS = 8, ROWS = Math.ceil(KINDS.length / COLS);
+/** Все щитки на одном листе: весь участок — одна отрисовка лицевых сторон и одна обратных. */
+function sheet(back: boolean) {
+  const el = document.createElement('canvas'); el.width = COLS * 128; el.height = ROWS * 128; const c = el.getContext('2d')!;
+  KINDS.forEach((k, i) => { c.save(); c.translate((i % COLS) * 128, Math.floor(i / COLS) * 128); c.beginPath(); c.rect(0, 0, 128, 128); c.clip(); DRAW[k](c); c.restore(); });
+  if (back) { c.globalCompositeOperation = 'source-in'; c.fillStyle = '#9aa0a3'; c.fillRect(0, 0, el.width, el.height); c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#70767a'; for (let r = 0; r < ROWS; r++) for (const y of [38, 84]) c.fillRect(0, r * 128 + y, el.width, 7); }
+  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+/** Ставит знаки. lamps — фонари игры: знак вешается на ближайший, если он не дальше 2,5 м, иначе получает свой столб. */
+export function buildRealSigns(scene: THREE.Scene, lamps: V2[], note: (kind: 'sign', x: number, z: number) => void) {
+  const front = new Mesher(), back = new Mesher(), steel = new Mesher(), white = new THREE.Color('#ffffff'), grey = new THREE.Color('#8d9498');
+  for (const post of POSTS) {
+    const near = post.own ? undefined : lamps.filter((l) => Math.hypot(l[0] - post.p[0], l[1] - post.p[1]) < 2.5).sort((a, b) => Math.hypot(a[0] - post.p[0], a[1] - post.p[1]) - Math.hypot(b[0] - post.p[0], b[1] - post.p[1]))[0], [X, Z] = near ?? post.p;
+    note('sign', X, Z);
+    if (!near) { const top = Math.max(...post.faces.flatMap((f) => f.plates.map((q) => q.y))) + 0.6, r = top > 4.5 ? 0.09 : 0.045; for (let i = 0; i < 8; i++) { const e = (j: number): V2 => [X + Math.cos((j * Math.PI) / 4) * r, Z + Math.sin((j * Math.PI) / 4) * r]; steel.wall(e(i + 1), e(i), 0, e(i + 1), e(i), top, grey); } }
+    for (const f of post.faces) {
+      const a = (f.to * Math.PI) / 180, d: V2 = [Math.sin(a), -Math.cos(a)], at = (side: number, fwd: number): V2 => [X - d[1] * side + d[0] * fwd, Z + d[0] * side + d[1] * fwd];
+      const gap = near ? 0.2 : 0.07; // щиток перед столбом, со стороны водителя
+      for (const { k, y, out = 0 } of f.plates) {
+        const [w, h] = SIZE[k] ?? [0.7, 0.7], i = KINDS.indexOf(k), u0 = (i % COLS) / COLS, v1 = 1 - Math.floor(i / COLS) / ROWS, u1 = u0 + 1 / COLS, v0 = v1 - 1 / ROWS, l = at(-out - w / 2, -gap), r = at(-out + w / 2, -gap), l2 = at(-out - w / 2, -gap + 0.02), r2 = at(-out + w / 2, -gap + 0.02);
+        front.wall(r, l, y - h / 2, r, l, y + h / 2, white, [u1, u0], [v0, v1]); back.wall(l2, r2, y - h / 2, l2, r2, y + h / 2, white, [u0, u1], [v0, v1]);
+      }
+      const reach = f.plates.reduce((m, q) => (Math.abs(q.out ?? 0) > Math.abs(m) ? q.out! : m), 0), arm = f.plates.find((q) => q.out);
+      if (arm) for (const dy of [-0.2, 0.2]) { // две трубы кронштейна за щитками
+        const y = arm.y + dy, [p, q] = reach > 0 ? [at(-reach, -gap + 0.05), at(0, -gap + 0.05)] : [at(0, -gap + 0.05), at(-reach, -gap + 0.05)];
+        steel.wall(q, p, y - 0.02, q, p, y + 0.02, grey); steel.wall(p, q, y - 0.02, p, q, y + 0.02, grey);
+      }
+    }
+  }
+  const t = sheet(false), o = { alphaTest: 0.5, roughness: 0.5 };
+  scene.add(new THREE.Mesh(front.geometry(), new THREE.MeshStandardMaterial({ ...o, map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.15 })), new THREE.Mesh(back.geometry(), new THREE.MeshStandardMaterial({ ...o, map: sheet(true), metalness: 0.4 })), new THREE.Mesh(steel.geometry(), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 })));
+}
