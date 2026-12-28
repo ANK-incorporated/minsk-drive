@@ -8,7 +8,9 @@ from PIL import Image
 
 img, lon0, lat0, lon1, lat1, side = sys.argv[1], *map(float, sys.argv[2:6]), int(sys.argv[6]); pts = list(map(float, sys.argv[7:])); pts = list(zip(pts[::2], pts[1::2]))
 im = Image.open(img).convert('L'); W, H = im.size; px = im.load()
-X0, Z0 = (lon0 - 27.5685) * 65577, -(lat1 - 53.906) * 111250; DX, DZ = (lon1 - lon0) * 65577 / W, (lat1 - lat0) * 111250 / H
+# Сервис снимков расширяет запрошенные границы до пропорций кадра: точка снимка квадратная, центр кадра на месте
+DX = DZ = max((lon1 - lon0) * 65577 / W, (lat1 - lat0) * 111250 / H)
+X0, Z0 = ((lon0 + lon1) / 2 - 27.5685) * 65577 - W / 2 * DX, -((lat0 + lat1) / 2 - 53.906) * 111250 - H / 2 * DZ
 def sample(x, z):
     u, v = (x - X0) / DX, (z - Z0) / DZ; i, j = int(u), int(v)
     if i < 0 or j < 0 or i >= W - 1 or j >= H - 1: return None
