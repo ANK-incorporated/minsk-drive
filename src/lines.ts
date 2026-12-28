@@ -8,6 +8,7 @@ import type { V2 } from './types';
  */
 export type LineKind =
   | 'double' // 1.3 двойная сплошная: разделяет встречные потоки, пересекать запрещено
+  | 'centre' // 1.1 одинарная сплошная, разделяющая встречные потоки: пересечение — выезд на встречную
   | 'solid' // 1.1 сплошная между полосами: пересекать запрещено
   | 'bus' // 1.1 сплошная, отделяющая полосу для маршрутных транспортных средств
   | 'island' // 1.16.1–1.16.3 граница направляющего островка: заезжать запрещено без исключений
@@ -42,12 +43,12 @@ function hits(p: V2, q: V2, kinds: LineKind[]) {
  */
 export function crossed(p: V2, q: V2): LineKind[] {
   const out = new Set<LineKind>();
-  for (const h of hits(p, q, ['double', 'island', 'bus', 'solid', 'stop'])) {
+  for (const h of hits(p, q, ['double', 'centre', 'island', 'bus', 'solid', 'stop'])) {
     if (h.kind === 'bus' || h.kind === 'solid') {
       const side = Math.sign((p[0] - h.x) * -h.d[1] + (p[1] - h.z) * h.d[0]) || 1, n: V2 = [-h.d[1] * side, h.d[0] * side]; // нормаль в сторону, откуда приехала машина
       if (hits([h.x + n[0] * 0.03, h.z + n[1] * 0.03], [h.x + n[0] * 0.7, h.z + n[1] * 0.7], ['soft']).length) continue;
     }
     out.add(h.kind);
   }
-  return (['double', 'island', 'bus', 'solid', 'stop'] as LineKind[]).filter((k) => out.has(k));
+  return (['double', 'centre', 'island', 'bus', 'solid', 'stop'] as LineKind[]).filter((k) => out.has(k));
 }

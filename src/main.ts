@@ -244,7 +244,7 @@ async function start() {
   };
   await stage('Карта города');
   const res = await fetch(`${import.meta.env.BASE_URL}minsk.json`); if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  map = await res.json(); await stage('Рельеф'); await loadTerrain(); city = await buildCity(map, scene, stage); await stage('Светофоры и рельеф улиц'); signals = new Signals(map.signals, scene, (x, z) => city.roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.3)); car.mesh.userData.level = true; drape(scene, map.bounds); rules = new Rules(map, city, signals, toast); mini = buildMini();
+  map = await res.json(); await stage('Рельеф'); await loadTerrain(); city = await buildCity(map, scene, stage); await stage('Светофоры и рельеф улиц'); signals = new Signals(map.signals, scene, (x, z) => city.asphalt(x, z) || city.roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.3 && !city.onSurface(s.q[0], s.q[1]))); car.mesh.userData.level = true; drape(scene, map.bounds); rules = new Rules(map, city, signals, toast); mini = buildMini();
   // Старт за рулём: проспект Независимости, перед площадью Победы; ?x=&z= — другая точка
   const q = new URLSearchParams(location.search); car.x = Number(q.get('x') ?? map.victory[0] - 190); car.z = Number(q.get('z') ?? map.victory[1] + 150); car.heading = Number(q.get('h') ?? 2.2); view = Number(q.get('view') ?? 0); respawn();
   let saved: string | null = null; try { saved = localStorage.getItem('quality'); } catch { /* без сохранённой настройки */ }
@@ -266,6 +266,6 @@ async function start() {
     }
     if (time === 'night' && quality !== 'low') composer.render(); else renderer.render(scene, camera);
   });
-  if (import.meta.env.DEV) Object.assign(window, { game: { setPlan, squareBox: (name: string) => squareBox(map.bounds, name), audit: () => city.audit(signals.poles.map((p) => ({ kind: 'signal', x: p[0], z: p[1] }))), camera, orbit, scene, groundAt, car, map, signals, rules, step, keys, renderer, respawn } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { setPlan, city, squareBox: (name: string) => squareBox(map.bounds, name), audit: () => city.audit(signals.poles.map((p) => ({ kind: 'signal', x: p[0], z: p[1] }))), camera, orbit, scene, groundAt, car, map, signals, rules, step, keys, renderer, respawn } });
 }
 start().catch((e) => { console.error(e); $('#load').textContent = 'Не удалось загрузить карту. Обновите страницу.'; });

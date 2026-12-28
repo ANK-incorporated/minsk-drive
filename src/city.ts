@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
-import { barrierAt, drawSections, inSection, nodeFindings, sectionCuts, sectionSurfaces } from './roadModel';
+import { barrierAt, drawSections, inSection, nodeFindings, ownStops, sectionCuts, sectionSurfaces } from './roadModel';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape, smoothRing } from './geom';
@@ -66,7 +66,7 @@ const note = (kind: string, x: number, z: number) => roadside.push({ kind, x, z 
 const barrierWalls: [V2, V2][] = [];
 /** Отрезки всех бордюров (линия со стороны дороги): проверка находит места, где один бордюр пересекает другой. */
 const kerbSegs: [V2, V2, /** 0 — край ленты по общим правилам, 1 — край настоящего контура или модели */ number][] = [];
-export interface City { /** точка на нарисованном асфальте: настоящий контур или лента дороги */ asphalt(x: number, z: number): boolean; /** находки проверки «ничего не стоит на проезжей части» */ audit(extra?: { kind: string; x: number; z: number }[]): { kind: string; x: number; z: number; depth: number }[]; roads: SegGrid<Road>; walls: SegGrid<Building>; /** асфальт вне лент дорог */ onSurface(x: number, z: number): boolean; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
+export interface City { /** куски бордюра: начало, конец, источник (для проверок и отладочных схем) */ kerbs: [V2, V2, number][]; /** точка на нарисованном асфальте: настоящий контур или лента дороги */ asphalt(x: number, z: number): boolean; /** находки проверки «ничего не стоит на проезжей части» */ audit(extra?: { kind: string; x: number; z: number }[]): { kind: string; x: number; z: number; depth: number }[]; roads: SegGrid<Road>; walls: SegGrid<Building>; /** асфальт вне лент дорог */ onSurface(x: number, z: number): boolean; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
 const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
@@ -83,13 +83,25 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   SURFACE_PATCHES.forEach((p, i) => { const area = p.reduce((t, a, k) => { const b = p[(k + 1) % p.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0); map.surfaces.push({ id: -1 - i, outer: area > 0 ? p.slice().reverse() : p, holes: [] }); });
   // Контуры из OSM обрезаются по концам участков сети; точки пересечения задают профиль узла — стык получается точным
   for (const cut of sectionCuts()) {
-    const s = map.surfaces.find((q) => q.id === cut.id); if (!s) continue;
-    const ahead = (v: V2) => (v[0] - cut.p[0]) * cut.d[0] + (v[1] - cut.p[1]) * cut.d[1], out: V2[] = [], seam: V2[] = [];
-    s.outer.forEach((a, i) => {
-      const b = s.outer[(i + 1) % s.outer.length], fa = ahead(a), fb = ahead(b); if (fa >= 0) out.push(a);
-      if (fa * fb < 0) { const t = fa / (fa - fb), x: V2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; out.push(x); if (Math.hypot(x[0] - cut.p[0], x[1] - cut.p[1]) < 25) seam.push(x); }
-    });
-    s.outer = out; cut.join(seam);
+    const ahead = (v: V2) => (v[0] - cut.p[0]) * cut.d[0] + (v[1] - cut.p[1]) * cut.d[1], far = (v: V2) => Math.hypot(v[0] - cut.p[0], v[1] - cut.p[1]), seam: V2[] = [];
+    // У конца участка убирается всё, что позади линии; у начала — только ближняя часть контура впереди неё (контуры из карты длинные и изогнутые)
+    const drop = (v: V2) => (cut.keep === 'ahead' ? ahead(v) < 0 : ahead(v) > 0 && far(v) < 40);
+    if (cut.tail) { // контур идёт сквозь участок: остаются часть до его начала и часть за его концом, каждая своим контуром
+      const part = (ring: V2[], p: V2, d: V2, sign: number, seam: V2[]) => { const f = (v: V2) => ((v[0] - p[0]) * d[0] + (v[1] - p[1]) * d[1]) * sign, out: V2[] = [];
+        ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], fa = f(a), fb = f(b); if (fa >= 0) out.push(a); if (fa >= 0 !== fb >= 0) { const t = fa / (fa - fb), x: V2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; out.push(x); if (Math.hypot(x[0] - p[0], x[1] - p[1]) < 25) seam.push(x); } }); return out; };
+      const end: V2[] = [];
+      for (const id of cut.ids) { const s = map.surfaces.find((q) => q.id === id); if (!s) continue; const head = part(s.outer, cut.p, cut.d, -1, seam), rest = part(s.outer, cut.tail.p, cut.tail.d, 1, end); if (head.length >= 3) s.outer = head; if (rest.length >= 3) map.surfaces.push({ id: -500 - map.surfaces.length, outer: rest, holes: [] }); }
+      cut.join(seam, end); continue;
+    }
+    for (const id of cut.ids) {
+      const s = map.surfaces.find((q) => q.id === id); if (!s) continue; const out: V2[] = [];
+      s.outer.forEach((a, i) => {
+        const b = s.outer[(i + 1) % s.outer.length], fa = ahead(a), fb = ahead(b); if (!drop(a)) out.push(a);
+        if (drop(a) !== drop(b) && fa * fb < 0) { const t = fa / (fa - fb), x: V2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; out.push(x); if (far(x) < 25) seam.push(x); }
+      });
+      if (out.length >= 3) s.outer = out;
+    }
+    cut.join(seam);
   }
   // Асфальт участков единой модели дороги: край, полосы и разметка там из одного источника
   for (const g of sectionSurfaces()) map.surfaces.push({ id: g.id, outer: g.outer, holes: [] });
@@ -144,7 +156,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   const audit: City['audit'] = (extra = []) => [...roadside, ...extra, ...walls.items.filter((w) => w.o.kind === 'tree' || w.o.kind === 'metro').map((w) => ({ kind: w.o.kind, x: (w.a[0] + w.b[0]) / 2, z: (w.a[1] + w.b[1]) / 2 }))]
     .map((o) => ({ ...o, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, depth: Math.round(depthOn(o.x, o.z) * 10) / 10 })).filter((o) => o.depth > (o.kind === 'kerb' ? 0.8 : 0.3)).concat(markOff, kerbCrossings(), nodeFindings());
   const asphalt = (x: number, z: number) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.o.cls >= 1 && s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1]));
-  return { asphalt, audit, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => { setNightlight(k); nightHooks.forEach((f) => f(k)); }, tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
+  return { asphalt, audit, kerbs: kerbSegs, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => { setNightlight(k); nightHooks.forEach((f) => f(k)); }, tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
 }
 
 // ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
@@ -235,7 +247,6 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   });
   for (const p of ISLANDS) registerPath('island', [...p, p[0]], 'survey');
   for (const p of ISLANDS) { islands.flat(p, [], 0, C('#5b5d61')); border(p, (x, z, d, len, k) => { if (k % 2) islands.quad(x, z, d, len, 0.5, 0, red); }); }
-  if (island.length) for (const l of RIBBONS) smooth(l).forEach((a, i, p) => { const b = p[i + 1]; if (!b) return; const len = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], n = Math.max(1, Math.round(len / 1.1)); for (let k = 0; k < n; k++) { const s = (len * (k + 0.5)) / n; islands.quad(a[0] + d[0] * s, a[1] + d[1] * s, d, len / n / 2, 1, 0, red); islands.quad(a[0] + d[0] * (s + len / n / 2), a[1] + d[1] * (s + len / n / 2), d, len / n / 2, 1, 0, C('#f3f0ea')); } });
   layer(islands, null, 0.85);
   const inIsland = (x: number, z: number) => ISLANDS.some((p) => inRing(x, z, p));
 
@@ -299,6 +310,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   }
   for (const s of map.signals) { // стоп-линия: вся односторонняя проезжая часть или правая половина
     const e = approachRoad(roads, s, 3), [o0, o1] = e ? ownLanes(e.o, e.d[0] * s.d[0] + e.d[1] * s.d[1] > 0) : s.oneway ? [0.3 - s.w / 2, s.w / 2 - 0.3] : [0.2, s.w / 2 - 0.3], w = o1 - o0, o = (o0 + o1) / 2;
+    if (ownStops(s.p[0] - s.d[1] * o - s.d[0] * 3, s.p[1] + s.d[0] * o - s.d[1] * 3)) continue; // на участке сети стоп-линия задана в модели дороги по снимку
     mark.quad(s.p[0] - s.d[1] * o - s.d[0] * 3, s.p[1] + s.d[0] * o - s.d[1] * 3, s.d, 0.4, w, 0, white);
   }
   for (const p of ISLANDS) border(p, (x, z, d, len, k) => { if (k % 2 === 0) mark.quad(x, z, d, len, 0.5, 0, white); }); // белые отрезки каймы островков
@@ -318,20 +330,29 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   for (const s of map.surfaces) for (const ring of [s.outer, ...s.holes]) {
     const side = ring === s.outer ? 0.28 : -0.28; // наружу от асфальта: у выреза это внутрь островка
     ring.forEach((_, i) => {
-      const j = (i + 1) % ring.length, l = Math.hypot(ring[j][0] - ring[i][0], ring[j][1] - ring[i][1]), n = Math.max(1, Math.ceil(l / 2)); if (l < 0.05) return;
+      const j = (i + 1) % ring.length, l = Math.hypot(ring[j][0] - ring[i][0], ring[j][1] - ring[i][1]); if (l < 0.05) return;
       // Внешний край бордюра — по нормали своего отрезка: общий срез на острых углах контура вытягивался в клин поперёк полосы
       const nx = ((ring[j][1] - ring[i][1]) / l) * side, nz = (-(ring[j][0] - ring[i][0]) / l) * side, out = ring.map((p) => [p[0] + nx, p[1] + nz] as V2);
       // Куски вдоль отрезка: обычный бордюр — по 2 м; отбойник — по рисунку, белый 1,95 м и чёрный 1,1 м
       // Отбойник задан в модели дороги отрезками пути, а не целым контуром: проверяем каждый кусок
       const mayBar = [0, 0.5, 1].some((t) => barrierAt(ring[i][0] + (ring[j][0] - ring[i][0]) * t, ring[i][1] + (ring[j][1] - ring[i][1]) * t)), cuts: [number, number, boolean][] = [];
-      if (mayBar) for (let a = 0, w = true; a < l; w = !w) { const b = Math.min(l, a + (w ? 2.0 : 1.03)); cuts.push([a / l, b / l, w]); a = b; } else for (let k = 0; k < n; k++) cuts.push([k / n, (k + 1) / n, true]);
+      const sx = (ring[j][0] - ring[i][0]) / l, sz = (ring[j][1] - ring[i][1]) / l;
+      // Есть ли у точки контура край. Нет — там, где через контур уходит дорога, которая дальше идёт вне его; где отрезок лежит поперёк дороги
+      // (торец контура: конец моста, стык участков); где сразу за ним асфальт другого контура или островок, нарисованный на том же асфальте
+      const edge = (t: number) => {
+        const mx = ring[i][0] + (ring[j][0] - ring[i][0]) * t + nx, mz = ring[i][1] + (ring[j][1] - ring[i][1]) * t + nz, ex = mx + nx * 5, ez = mz + nz * 5; // ex — точка в полутора метрах снаружи
+        if (roads.near(mx, mz).some((e) => e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) return false;
+        if (onSurface(map, mx - nx * 0.9, mz - nz * 0.9)) return false; // сам отрезок лежит на асфальте другого контура: это шов, а не край
+        return !(roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || onSurface(map, ex, ez) || onSurface(map, mx + (ex - mx) * 0.15, mz + (ez - mz) * 0.15) || inIsland(ex, ez));
+      };
+      if (mayBar) for (let a = 0, w = true; a < l; w = !w) { const b = Math.min(l, a + (w ? 2.0 : 1.03)); if (edge((a + b) / 2 / l)) cuts.push([a / l, b / l, w]); a = b; }
+      else { // край проверяется через каждые 25 см: там, где один контур примыкает к другому под углом, бордюр обрывается у самого угла, а не торчит на длину куска
+        const m = Math.max(1, Math.round(l / 0.25)), ok = Array.from({ length: m }, (_, k) => edge((k + 0.5) / m));
+        for (let a = 0; a < m; a++) { if (!ok[a]) continue; let b = a; while (b < m && ok[b]) b++; const parts = Math.max(1, Math.ceil(((b - a) / m) * l / 2)); for (let k = 0; k < parts; k++) cuts.push([(a + ((b - a) * k) / parts) / m, (a + ((b - a) * (k + 1)) / parts) / m, true]); a = b; }
+      }
       for (const [t0, t1, light] of cuts) {
         const at = (r: V2[], t: number): V2 => [r[i][0] + (r[j][0] - r[i][0]) * t, r[i][1] + (r[j][1] - r[i][1]) * t], [p, q, c, f] = [at(ring, t0), at(ring, t1), at(out, t0), at(out, t1)];
-        const mx = (c[0] + f[0]) / 2, mz = (c[1] + f[1]) / 2, ex = mx + (mx - (p[0] + q[0]) / 2) * 5, ez = mz + (mz - (p[1] + q[1]) / 2) * 5; // точка в полутора метрах снаружи от контура
-        // Бордюр контура прерывается только там, где через него уходит дорога, которая дальше идёт уже вне контура
-        // …и там, где отрезок контура лежит поперёк дороги: это торец контура (конец моста, стык участков), а не край
-        const sx = (ring[j][0] - ring[i][0]) / l, sz = (ring[j][1] - ring[i][1]) / l; if (roads.near(mx, mz).some((e) => e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) continue;
-        if (roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || onSurface(map, ex, ez) || onSurface(map, mx + (ex - mx) * 0.15, mz + (ez - mz) * 0.15) || inIsland(ex, ez)) continue; // асфальт сразу за бордюром (узкая ручная добавка) — тоже не край // островок нарисован на том же асфальте
+        const mx = (c[0] + f[0]) / 2, mz = (c[1] + f[1]) / 2;
         // Краевая линия на настоящем контуре идёт вдоль бордюра, в 0,2 м от него: жёлтая там, где остановка запрещена. Площадь и участки модели размечены отдельно
         const own = roads.near(mx, mz).filter((e) => e.o.cls >= 3).sort((u, v) => u.dist - v.dist)[0];
         // Какая она — говорит обследование (edgePaint): жёлтая, белая или её нет; где обследования не было — общее правило вне площади и участков модели
@@ -363,6 +384,30 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const shape = (p: V2, d: V2, pts: V2[]) => mark.flat(pts.map(([s, c]) => [p[0] + d[0] * s - d[1] * c, p[1] + d[1] * s + d[0] * c] as V2), [], 0, white);
   drawSections(mark, white);
   surveyMarks(map, roads, mark, (x, z, r) => !covered(x, z, r) && !planned(x, z, r));
+  // Красно-белые ленты у края идут вдоль бордюра. Ось из обследования только говорит, у какого куска бордюра лежит лента,
+  // сама лента прижата к его грани: так она не расходится с бордюром, когда его положение уточняется
+  if (island.length) {
+    const strips = new Mesher(), cream = C('#f3f0ea'), W = 1;
+    for (const l of RIBBONS) {
+      const raw = smooth(l).flatMap((a, i, p) => { const b = p[i + 1]; if (!b) return [a]; const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5)); return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n] as V2); })
+;
+      const snapped = raw.map((p): [V2, number] => {
+          let best: V2 = p, m = 2.5;
+          for (const [a, b, src] of kerbSegs) {
+            if (!src) continue; const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz); if (len < 0.01) continue;
+            const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (len * len))), fx = a[0] + dx * t, fz = a[1] + dz * t, dist = Math.hypot(fx - p[0], fz - p[1]); if (dist >= m) continue;
+            const nx = -dz / len, nz = dx / len, side = onSurface(map, fx + nx * 0.5, fz + nz * 0.5) ? 1 : -1; m = dist; best = [fx + (nx * side * W) / 2, fz + (nz * side * W) / 2];
+          }
+          return [best, m];
+        });
+      // Лента у бордюра (вся ближе 1,2 м) прижимается к нему; лента посреди асфальта — ограждение кармана — остаётся по обследованию
+      const c = snapped.map((v) => v[1]).sort((u, v) => u - v)[snapped.length >> 1] < 1.2 ? snapped.map((v) => v[0]) : raw;
+      const at = [0]; for (let i = 1; i < c.length; i++) at.push(at[i - 1] + Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]));
+      const total = at[c.length - 1], n = Math.max(1, Math.round(total / 1.1)) * 2, point = (d: number): V2 => { let i = 1; while (i < c.length - 1 && at[i] < d) i++; const t = (d - at[i - 1]) / Math.max(1e-6, at[i] - at[i - 1]); return [c[i - 1][0] + (c[i][0] - c[i - 1][0]) * t, c[i - 1][1] + (c[i][1] - c[i - 1][1]) * t]; };
+      for (let k = 0; k < n; k++) { const p = point((total * k) / n), q = point((total * (k + 1)) / n), len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len > 0.01) strips.quad((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, [(q[0] - p[0]) / len, (q[1] - p[1]) / len], len, W, 0, k % 2 ? cream : red); }
+    }
+    layer(strips, null, 0.85);
+  }
   if (island.length) victoryMarks(mark, (x, z) => (onSurface(map, x, z) || roads.near(x, z).some((s) => s.o.cls > 0 && s.dist < s.o.width / 2)) && !inIsland(x, z), false); // краевые линии рисуются от бордюра, см. цикл бордюра контура
   // Линия «Уступите дорогу» из треугольников на каждом въезде на кольцо
   const rings = map.roads.filter((r) => r.round);
