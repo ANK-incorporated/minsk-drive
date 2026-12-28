@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import type { Mesher } from './geom';
 import { registerPath } from './lines';
+import { arrow } from './roadMarks';
 import { SECTIONS } from './roadModel';
+import type { Move } from './survey';
 import type { V2 } from './types';
 
 /**
  * Разметка улиц у площади Победы, которой нет в модели дороги: переходы, искусственные неровности, островки, синяя разметка парковки.
  * Всё записано по участкам сети (src/roadModel.ts): s — метр пути от площади, o — метров вправо от осевой. Уточнится осевая — сдвинется и разметка.
  * Источники: снимок Esri 07.06.2025 (места, точность около 0,3 м) и панорамы 2026 года (вид и цвет).
+ * Улица Румянцева переразмечена после съёмки со спутника: места сняты с шести панорам 2026 года, развёрнутых в вид сверху и уравненных по бордюрам
+ * (точность вдоль улицы 0,3 м у перекрёстка, до 0,7 м у дальнего конца; поперёк 0,15 м). Начало стоянки и нос островка совпали со схемой Яндекса до 0,2 м.
  */
 
 /** Точка участка: s — путь вдоль осевой (отрицательный — за узлом, продолжение первой прямой), o — вправо от осевой. Только для участков, где s = 0 в начале. */
@@ -33,16 +37,29 @@ const HUMPS: [string, number, number, number, number][] = [['kiseleva', 27.3, 29
 /** Перед неровностью — два ряда белых квадратов вразбежку поперёк своей половины (панорамы 2026 года): участок, s, от и до по o. */
 const SQUARES: [string, number, number, number][] = [['kiseleva', 24.3, 0.4, 5.6], ['kiseleva', 45, -5.5, -0.4], ['zaharova', 238.4, 0.45, 5.8], ['zaharova', 274.1, -5.75, -0.4]];
 /** Регулируемый переход: две пунктирные линии поперёк дороги. */
-const LIT: [string, number[], number, number][] = [['zaharova', [109, 113.2], -6.5, 5.9]];
-/** Островки-штриховки: точки [s, o] по порядку; open — сколько первых отрезков обведены линией (остальное идёт вдоль бордюра). */
-const HATCHES: { id: string; pts: V2[]; open: number }[] = [
+const LIT: [string, number[], number, number][] = [['zaharova', [109, 113.2], -6.5, 5.9], ['rumyanceva', [8.8, 12.5], -2.4, 6.7]];
+/**
+ * Островки-штриховки: точки [s, o] по порядку; open — сколько первых отрезков обведены линией (остальное идёт вдоль бордюра).
+ * lean — на сколько полоса уходит вдоль улицы на метр поперёк, step — шаг полос, from — место первой; mid — полосы «ёлочкой», остриё на этом o.
+ */
+const HATCHES: { id: string; pts: V2[]; open: number; lean?: number; step?: number; from?: number; mid?: number }[] = [
   { id: 'kiseleva', pts: [[58.8, -5.5], [69.5, -3.8], [69.5, -6.4], [66, -6.1]], open: 2 },
   { id: 'kiseleva', pts: [[102, 5.7], [107.8, 3.1], [107.8, 5.7]], open: 2 },
   { id: 'kiseleva', pts: [[166.4, 5.8], [167.2, 3.6], [169.4, 3.2], [171.8, 3.4], [174, 4.8], [174.9, 5.8]], open: 5 },
   { id: 'kiseleva', pts: [[179.4, 5.8], [180.6, 4.4], [182.4, 3.7], [185.3, 3.5], [184.7, 5.8]], open: 4 },
   { id: 'kiseleva', pts: [[183.6, -5.5], [184.2, -3.9], [185.6, -3.3], [187, -3.9], [187.6, -5.5]], open: 4 },
   { id: 'proezd-doma-38', pts: [[20.2, 2.65], [20.2, 0.15], [18.1, 0.15], [16.3, 0.25], [14.6, 0.85], [13.2, 1.85], [12.3, 2.65]], open: 6 },
+  // Румянцева: островок между полосами «налево» и «направо» прерван заплатой асфальта (s 23…28), вторая штриховка отводит от начала стоянки
+  { id: 'rumyanceva', pts: [[16, 1.2], [23, 1.2], [23, 2.95], [16, 2.95]], open: 1, lean: -1.25, step: 1.9, from: 14.25, mid: 2.08 },
+  { id: 'rumyanceva', pts: [[28.05, 1.2], [40.5, 1.2], [36.8, 2.95], [28.05, 2.95]], open: 3, lean: -1.25, step: 1.9, from: 27.55, mid: 2.08 },
+  { id: 'rumyanceva', pts: [[34.6, 6.75], [51, 2.35], [52.68, 2.35], [51.2, 6.75]], open: 3, lean: 0.85, step: 1.8, from: 26.7 },
 ];
+/** Отдельные белые сплошные: край островка у заплаты и линия вокруг мощёного выступа в конце стоянки. */
+const LINES: [string, V2[]][] = [['rumyanceva', [[16, 2.95], [23, 2.95]]], ['rumyanceva', [[115, 2.32], [117.3, 2.32], [118.05, 4.1]]]];
+/** Стрелки: участок, s середины, 1 — по ходу участка, −1 — навстречу; у каждой стрелки её вид и o. */
+const ARROWS: [string, number, 1 | -1, [Move, number][]][] = [['rumyanceva', 33.4, -1, [['R', -0.25], ['L', 4.15]]]];
+/** Места стоянки поперёк улицы, синие: участок, s первой границы, шаг, число мест, o от и до, на сколько граница уходит вдоль улицы к бордюру. Конец границы у дороги — буквой «Т». */
+const STALLS: [string, number, number, number, number, number, number][] = [['rumyanceva', 52.68, 2.697, 23, 2.38, 6.7, -1.5]];
 /** Платная парковка вдоль бордюра: синие штрихи по 1 м через 3 м. */
 const PARKING: [string, number, number, number][] = [['kiseleva', 109, 165, 3.5], ['kiseleva', 187, 219, 3.5], ['kiseleva', 71, 182, -3.45],
   ['kommunisticheskaya', 28, 60, -3]]; // на плитке кармана, в 0,35 м за краем асфальта (две панорамы)
@@ -58,14 +75,22 @@ export function streetMarks(mark: Mesher, dry: (x: number, z: number) => boolean
   for (const [id, s, o0, o1] of SQUARES) for (let o = o0, k = 0; o + 0.4 <= o1; o += 0.4, k++) box(id, k % 2 ? s : s - 0.4, k % 2 ? s + 0.4 : s, o, o + 0.4, white);
   for (const [id, rows, o0, o1] of LIT) for (const s of rows) for (let o = o0; o + 0.4 <= o1; o += 0.8) box(id, s - 0.1, s + 0.1, o, o + 0.4, white);
   for (const [id, s0, s1, o] of PARKING) for (let s = s0; s + 1 <= s1; s += 4) box(id, s, s + 1, o - 0.14, o + 0.14, blue);
-  for (const { id, pts, open } of HATCHES) {
+  for (const [id, pts] of LINES) mark.ribbon(pts.map(([s, o]) => axisPoint(id, s, o)), 0.13, 0, white, false);
+  for (const [id, s, way, lanes] of ARROWS) for (const [m, o] of lanes) for (const part of arrow(m)) mark.flat(part.map(([a, c]) => axisPoint(id, s + a * way, o + c * way)), [], 0, white);
+  for (const [id, s0, step, n, o0, o1, lean] of STALLS) for (let k = 0; k <= n; k++) {
+    // крайние границы — у штриховки и у выступа тротуара: от них только половина перекладины
+    const s = s0 + k * step, half = 0.32; box(id, k ? s - half : s, k < n ? s + half : s, o0 - 0.08, o0 + 0.08, blue);
+    if (k && k < n) mark.ribbon([axisPoint(id, s, o0), axisPoint(id, s + lean, o1)], 0.12, 0, blue, false);
+  }
+  for (const { id, pts, open, lean = -0.8, step = 1.45, from, mid } of HATCHES) {
     const inside = (s: number, o: number) => pts.reduce((c, a, i) => { const b = pts[(i + 1) % pts.length]; return a[1] > o !== b[1] > o && s < ((b[0] - a[0]) * (o - a[1])) / (b[1] - a[1]) + a[0] ? !c : c; }, false);
     mark.ribbon(pts.slice(0, open + 1).map(([s, o]) => axisPoint(id, s, o)), 0.15, 0, white, false);
     registerPath('island', [...pts, pts[0]].map(([s, o]) => axisPoint(id, s, o)), 'survey');
-    const S = pts.map((p) => p[0]), O = pts.map((p) => p[1]), low = Math.min(...O), high = Math.max(...O), lean = -0.8;
-    for (let at = Math.min(...S) - 1; at < Math.max(...S) + 4; at += 1.45) { // косые полосы: каждая обрезается по границе островка
-      const run: number[] = []; for (let o = low; o <= high; o += 0.05) if (inside(at + (o - low) * lean, o)) run.push(o);
-      if (run.length > 6) { const [a, b] = [run[0], run[run.length - 1]]; mark.ribbon([a, b].map((o) => axisPoint(id, at + (o - low) * lean, o)), 0.4, 0, white, false); }
+    const S = pts.map((p) => p[0]), O = pts.map((p) => p[1]), low = Math.min(...O), high = Math.max(...O), along = (o: number) => (mid === undefined ? o - low : Math.abs(o - mid)) * lean;
+    const parts = mid === undefined ? [[low, high]] : [[low, mid], [mid, high]];
+    for (let at = from ?? Math.min(...S) - 1; at < Math.max(...S) + 4; at += step) for (const [u, v] of parts) { // косые полосы: каждая обрезается по границе островка
+      const run: number[] = []; for (let o = u; o <= v + 0.001; o += 0.05) if (inside(at + along(o), o)) run.push(o);
+      if (run.length > 6) { const [a, b] = [run[0], run[run.length - 1]]; mark.ribbon([a, b].map((o) => axisPoint(id, at + along(o), o)), 0.4, 0, white, false); }
     }
   }
 }
