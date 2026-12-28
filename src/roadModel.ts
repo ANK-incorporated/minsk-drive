@@ -8,7 +8,7 @@ import type { V2 } from './types';
  * Участки, которые сюда перенесены, в правилах-генераторах src/city.ts больше не размечаются.
  * Ширины измерены по спутниковому снимку скриптом tools/survey/lane-widths.py (разброс 2–9 см).
  */
-type Zone = [from: number, to: number, kind: 'approach' | 'solid' | 'none'];
+type Zone = [from: number, to: number, kind: 'approach' | 'solid' | 'none', /** только для линий между общими полосами или только для линии автобусной */ only?: 'lanes' | 'bus'];
 export interface Lane { /** ширина, м */ w: number; kind: 'drive' | 'bus' }
 export interface Section {
   name: string; source: string;
@@ -30,9 +30,10 @@ export const SECTIONS: Section[] = [{
   ref: [[144, -48.9], [159.79, -62.55], [196.06, -94], [200.5, -97.97], [211.06, -107.16], [221.64, -116.33], [232.24, -125.49], [242.84, -134.63], [253.41, -143.81], [264.04, -152.92], [274.7, -162], [285.31, -171.13], [295.89, -180.3], [306.51, -189.42], [317.15, -198.52], [327.83, -207.58], [342.5, -220.03]],
   right: [drive(3.4), drive(2.72), drive(2.71), bus(3.02)], left: [drive(3.26), drive(2.76), drive(2.72), bus(3.02)],
   // Снято сессией разметки с развёрнутого в прямую ленту снимка, точность около 0,5 м: стоп-линии на s = 162 (к площади) и s = 179 (от площади)
-  gaps: [[162, 179, 'none']],
-  right_zones: [[93, 142, 'approach'], [142, 162, 'solid'], [162, 179, 'none'], [211, 999, 'approach']],
-  left_zones: [[162, 179, 'none'], [179, 198, 'solid'], [198, 254, 'approach'], [254, 999, 'solid']], // у самой площади сплошные до (334.7, −220.7)
+  // У перехода (по снимку и панорамам): осевая прервана только на самом переходе; линии полос и автобусной кончаются и начинаются в разных местах
+  gaps: [[166.3, 172.5, 'none']],
+  right_zones: [[93, 142, 'approach'], [142, 162, 'solid'], [162, 175.5, 'none', 'lanes'], [162, 173.3, 'none', 'bus'], [211, 999, 'approach']],
+  left_zones: [[162, 179, 'none', 'lanes'], [166.9, 179, 'none', 'bus'], [179, 198, 'solid'], [198, 254, 'approach'], [254, 999, 'solid']], // у самой площади сплошные до (334.7, −220.7)
 }];
 
 // Прерывистая линия: обычная — штрих 2 м через 6; линия приближения перед переходом и перекрёстком — штрих 6 м через 2 (измерено там же)
@@ -93,7 +94,8 @@ export function drawSections(mark: Mesher, white: THREE.Color) {
         const s = s0 + t;
         for (const line of lines) {
           // Вид линии на этом метре задан зонами участка: без линий (переход между стоп-линиями), сплошная, линия приближения, обычная
-          const zone = (line.o > 0.3 ? sec.right_zones : line.o < -0.3 ? sec.left_zones : sec.gaps).find(([from, to]) => s >= from && s < to)?.[2] ?? (Math.abs(line.o) < 0.3 ? undefined : 'normal');
+          const target = line.kind === 'solid' ? 'bus' : 'lanes';
+          const zone = (line.o > 0.3 ? sec.right_zones : line.o < -0.3 ? sec.left_zones : sec.gaps).find(([from, to, , only]) => s >= from && s < to && (!only || only === target))?.[2] ?? (Math.abs(line.o) < 0.3 ? undefined : 'normal');
           if (zone === 'none') continue;
           if (line.kind === 'dash' && zone !== 'solid') { const [stroke, period] = zone === 'approach' ? APPROACH : NORMAL; if (((s % period) + period) % period >= stroke) continue; }
           const x = a[0] + d[0] * t - d[1] * line.o, z = a[1] + d[1] * t + d[0] * line.o;

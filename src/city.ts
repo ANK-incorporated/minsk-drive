@@ -19,7 +19,7 @@ import { byRiver, flood, lampPosts, lightPools, rooted, setNightlight } from './
 import { chooseTree, loadTrees, plantForest } from './trees';
 import { approachRoad, ownLanes, surveyMarks } from './roadMarks';
 import { busLane, leftLanes, movesAt, noStopping, settleSignals, signsAt } from './survey';
-import { planned, RIBBONS, smooth, victoryMarks } from './victoryMarks';
+import { edgePaint, planned, RIBBONS, smooth, victoryMarks } from './victoryMarks';
 import type { Area, Building, CityMap, Road, V2 } from './types';
 
 const C = (c: string | number) => new THREE.Color(c as THREE.ColorRepresentation);
@@ -286,6 +286,11 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
         // …и там, где отрезок контура лежит поперёк дороги: это торец контура (конец моста, стык участков), а не край
         const sx = (ring[j][0] - ring[i][0]) / l, sz = (ring[j][1] - ring[i][1]) / l; if (roads.near(mx, mz).some((e) => e.o.cls >= 2 && e.dist < e.o.width / 2 + 1 && Math.abs(e.d[0] * sx + e.d[1] * sz) < 0.5)) continue;
         if (roads.near(ex, ez).some((e) => e.o.cls > 0 && e.dist < e.o.width / 2 - 0.5 && !onSurface(map, e.q[0], e.q[1])) || onSurface(map, ex, ez) || onSurface(map, mx + (ex - mx) * 0.15, mz + (ez - mz) * 0.15) || inIsland(ex, ez)) continue; // асфальт сразу за бордюром (узкая ручная добавка) — тоже не край // островок нарисован на том же асфальте
+        // Краевая линия на настоящем контуре идёт вдоль бордюра, в 0,2 м от него: жёлтая там, где остановка запрещена. Площадь и участки модели размечены отдельно
+        const own = roads.near(mx, mz).filter((e) => e.o.cls >= 3).sort((u, v) => u.dist - v.dist)[0];
+        // Какая она — говорит обследование (edgePaint): жёлтая, белая или её нет; где обследования не было — общее правило вне площади и участков модели
+        const surveyed = edgePaint(mx, mz), paint = surveyed !== undefined ? surveyed : own && !planned(mx, mz) && !inSection(mx, mz, 5) && !onCrossing(mx, mz) ? (noStopping(own.o) && !own.o.round ? 'yellow' : 'white') : null;
+        if (paint) { const sh = (v: V2, o: number): V2 => [v[0] - (nx / 0.28) * o, v[1] - (nz / 0.28) * o]; mark.flat([sh(p, 0.2), sh(q, 0.2), sh(q, 0.35), sh(p, 0.35)], [], 0, paint === 'yellow' ? C('#e8b400') : white); }
         if (barrier) { // отбойник: грань к дороге слегка наклонена, сверху фаска; для машины это стена
           const u: V2 = [nx / 0.28, nz / 0.28], sh = (v: V2, o: number): V2 => [v[0] + u[0] * o, v[1] + u[1] * o], paint = light ? C('#e9e9e4') : C('#1d1f21'), H = 0.55;
           kerb.wall(p, q, 0, sh(p, 0.07), sh(q, 0.07), H - 0.06, paint); kerb.wall(sh(p, 0.07), sh(q, 0.07), H - 0.06, sh(p, 0.13), sh(q, 0.13), H, paint); kerb.wall(sh(p, 0.13), sh(q, 0.13), H, sh(p, 0.39), sh(q, 0.39), H, paint);
@@ -293,9 +298,6 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
           barrierWalls.push([q, p]); note('kerb', mx, mz); continue; // стена обращена нормалью к дороге
         }
         const h = lowKerb(mx, mz) ? 0.03 : 0.15; note('kerb', mx, mz); kerb.wall(p, q, 0, p, q, h, stone); kerb.wall(c, f, 0, c, f, h, stone); kerb.wall(p, q, h, c, f, h, stone);
-        // Краевая линия на настоящем контуре идёт вдоль бордюра, в 0,2 м от него: жёлтая там, где остановка запрещена. Площадь и участки модели размечены отдельно
-        const own = roads.near(mx, mz).filter((e) => e.o.cls >= 3).sort((u, v) => u.dist - v.dist)[0];
-        if (own && !planned(mx, mz) && !inSection(mx, mz, 5) && !onCrossing(mx, mz)) { const sh = (v: V2, o: number): V2 => [v[0] - (nx / 0.28) * o, v[1] - (nz / 0.28) * o]; mark.flat([sh(p, 0.2), sh(q, 0.2), sh(q, 0.35), sh(p, 0.35)], [], 0, noStopping(own.o) && !own.o.round ? C('#e8b400') : white); }
       }
     });
   }
@@ -308,7 +310,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const shape = (p: V2, d: V2, pts: V2[]) => mark.flat(pts.map(([s, c]) => [p[0] + d[0] * s - d[1] * c, p[1] + d[1] * s + d[0] * c] as V2), [], 0, white);
   drawSections(mark, white);
   surveyMarks(map, roads, mark, (x, z, r) => !covered(x, z, r) && !planned(x, z, r));
-  if (island.length) victoryMarks(mark, (x, z) => (onSurface(map, x, z) || roads.near(x, z).some((s) => s.o.cls > 0 && s.dist < s.o.width / 2)) && !inIsland(x, z));
+  if (island.length) victoryMarks(mark, (x, z) => (onSurface(map, x, z) || roads.near(x, z).some((s) => s.o.cls > 0 && s.dist < s.o.width / 2)) && !inIsland(x, z), false); // краевые линии рисуются от бордюра, см. цикл бордюра контура
   // Линия «Уступите дорогу» из треугольников на каждом въезде на кольцо
   const rings = map.roads.filter((r) => r.round);
   for (const r of map.roads) {
