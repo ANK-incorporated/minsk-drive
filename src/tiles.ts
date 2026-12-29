@@ -10,7 +10,12 @@ import * as THREE from 'three';
 export const SIZE = 250;
 const MIN = 3000;
 /** Все квадраты: середина и радиус — для отсечения по дальности. */
-const cells: { o: THREE.Object3D; c: THREE.Vector3; r: number }[] = [];
+const cells: { o: THREE.Object3D; c: THREE.Vector3; r: number; lod?: 'near' | 'far'; x: number; z: number }[] = [];
+/**
+ * Две версии одного и того же (дома вблизи и вдали): сетка с userData.lod = 'near' рисуется, пока середина её квадрата ближе LOD метров от глаза,
+ * сетка с userData.lod = 'far' — когда дальше. Решает середина квадрата сетки, а не самой сетки: обе версии переключаются в один и тот же миг.
+ */
+export const LOD = 320;
 
 function drop(this: THREE.BufferAttribute) { const a = this as unknown as { array: THREE.TypedArray | null; bytes?: number }; a.bytes = a.array!.byteLength; a.array = null; } // bytes — для замера нагрузки (tools/check/perf.mjs)
 /** Копия в памяти страницы больше не нужна, когда данные ушли в видеокарту. Границы посчитаны заранее. */
@@ -25,7 +30,7 @@ const inherit = (tile: THREE.Mesh, m: THREE.Mesh) => {
   tile.onBeforeRender = m.onBeforeRender; tile.onAfterRender = m.onAfterRender; tile.customDepthMaterial = m.customDepthMaterial; tile.customDistanceMaterial = m.customDistanceMaterial;
   tile.userData = { ...m.userData, tile: true }; tile.matrixAutoUpdate = false;
 };
-const note = (o: THREE.Object3D, s: THREE.Sphere) => cells.push({ o, c: s.center.clone(), r: s.radius });
+const note = (o: THREE.Object3D, s: THREE.Sphere, lod?: 'near' | 'far', key = 0) => cells.push({ o, c: s.center.clone(), r: s.radius, lod, x: (Math.floor(key / 1024) - 512 + 0.5) * SIZE, z: ((key % 1024) - 512 + 0.5) * SIZE });
 
 /** Сетка из треугольников list: одинаковые вершины склеены, индекс короткий, если хватает. */
 function part(g: THREE.BufferGeometry, list: number[] | Uint32Array, at: (t: number, k: number) => number) {
@@ -76,7 +81,7 @@ export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
     else if (m.isMesh && !(m as unknown as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(m.material) && !m.geometry.morphAttributes.position && m.geometry.attributes.position) {
       const g = m.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3;
       g.computeBoundingBox(); const b = g.boundingBox!;
-      if (n >= MIN && Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > SIZE * 1.6) big.push(m); else small.push(m);
+      if (m.userData.lod || (n >= MIN && Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > SIZE * 1.6)) big.push(m); else small.push(m);
     }
     for (const c of o.children) walk(c);
   };
@@ -93,13 +98,13 @@ export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
       let list = lists.get(key); if (!list) lists.set(key, (list = [])); list.push(t);
     }
     // мелкие остатки — в один общий кусок, чтобы не плодить вызовы отрисовки
-    const parts: number[][] = [], rest: number[] = [];
-    for (const list of lists.values()) if (list.length < 150 && lists.size > 1) rest.push(...list); else parts.push(list);
-    if (rest.length) parts.push(rest);
+    const parts: [number[], number][] = [], rest: number[] = [], lod = m.userData.lod as 'near' | 'far' | undefined;
+    for (const [key, list] of lists) if (!lod && list.length < 150 && lists.size > 1) rest.push(...list); else parts.push([list, key]);
+    if (rest.length) parts.push([rest, 0]);
     before += pos.count;
-    for (const list of parts) {
+    for (const [list, key] of parts) {
       const out = part(g, list, at), tile = new THREE.Mesh(out, m.material); inherit(tile, m);
-      m.add(tile); note(tile, out.boundingSphere!); made++; after += out.attributes.position.count;
+      m.add(tile); note(tile, out.boundingSphere!, lod, key); made++; after += out.attributes.position.count;
     }
     g.dispose(); m.geometry = new THREE.BufferGeometry(); m.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -1e6, 0), 0);
     m.castShadow = false;
@@ -131,9 +136,9 @@ export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
   return { split: big.length, sets: split, made, vertices: `${before} → ${after}`, ms: Math.round(performance.now() - t0) };
 }
 
-/** Квадраты целиком за туманом не рисуются вовсе (и в тени, и в зеркалах). */
-export function cullTiles(eye: THREE.Vector3, far: number) {
-  for (const t of cells) t.o.visible = Math.hypot(t.c.x - eye.x, t.c.z - eye.z) - t.r < far;
+/** Квадраты целиком за туманом не рисуются вовсе (и в тени, и в зеркалах); из двух версий (userData.lod) рисуется одна — по расстоянию. */
+export function cullTiles(eye: THREE.Vector3, far: number, focus: THREE.Vector3 = eye) {
+  for (const t of cells) t.o.visible = Math.hypot(t.c.x - eye.x, t.c.z - eye.z) - t.r < far && (!t.lod || (Math.hypot(t.x - focus.x, t.z - focus.z) < LOD) === (t.lod === 'near'));
 }
 /**
  * Первые кадры рисуют всё подряд, без отсечения по кадру: данные уходят в видеокарту и шейдеры собираются сразу,

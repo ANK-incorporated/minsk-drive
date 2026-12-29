@@ -263,7 +263,7 @@ async function start() {
   let last = performance.now(), acc = 0; const H = 1 / 120;
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt;
-    drawn++; if (drawn === 1) warmAll(scene, true); else if (drawn === 4) warmAll(scene, false); if (TILES) { cullTiles(camera.position, plan ? Infinity : (scene.fog as THREE.Fog).far); }
+    drawn++; if (drawn === 1) warmAll(scene, true); else if (drawn === 4) warmAll(scene, false); if (TILES) { cullTiles(camera.position, plan ? Infinity : (scene.fog as THREE.Fog).far, overview ? orbit.target : camera.position); }
     if (meter) { frames++; if (now - since >= 1000) { meter.textContent = `${Math.round((frames * 1000) / (now - since))} кадров/с · ${(renderer.info.render.triangles / 1e6).toFixed(2)} млн треугольников · ${renderer.info.render.calls} вызовов${TILES ? '' : ' · без нарезки'}`; frames = 0; since = now; } renderer.info.reset(); }
     if (overview) { acc = 0; signals.update(dt); moveOverview(dt); }
     else { while (acc >= H) { step(H); acc -= H; } moveCamera(dt); hud(); drawMini(); }

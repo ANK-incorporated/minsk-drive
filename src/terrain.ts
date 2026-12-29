@@ -55,8 +55,22 @@ export function lifter(meshers: Mesher[]) {
 }
 
 // ---------- Земля ----------
-/** Делит длинные рёбра пополам, чтобы плоские слои легли на рельеф. Соседние треугольники делятся одинаково, щелей нет. */
-function tessellate(g: THREE.BufferGeometry, limit: (x: number, z: number) => number) {
+/** Допуск, м: на сколько плоский треугольник земли может отойти от рельефа. Колёса и предметы стоят по groundAt, так что это и есть видимый зазор. */
+const FLAT = 0.02, LONGEST = 64;
+/**
+ * Делит длинные рёбра пополам, чтобы плоские слои легли на рельеф. Соседние треугольники делятся одинаково, щелей нет.
+ * Ребро длиннее limit делится, только если рельеф вдоль него отходит от прямой больше чем на FLAT (или ребро длиннее LONGEST):
+ * на ровном месте слой остаётся крупным. Раньше делилось всё подряд до 14 м, и из 250 тыс. треугольников земли получалось 780 тыс.
+ * Проба ребра зависит только от него самого (концы упорядочены). Делится всегда самое длинное ребро треугольника; если оно само ровное,
+ * сосед его не делит, и стык расходится не больше чем на FLAT — слои земли глубину не пишут, щель в 2 см не видна.
+ */
+function tessellate(g: THREE.BufferGeometry, limit: (x: number, z: number) => number, h: (x: number, z: number) => number) {
+  const bent = (ax: number, az: number, bx: number, bz: number, len: number) => {
+    if (ax > bx || (ax === bx && az > bz)) { const tx = ax, tz = az; ax = bx; az = bz; bx = tx; bz = tz; }
+    const ha = h(ax, az), hb = h(bx, bz), n = Math.max(1, Math.ceil(len / 10)) * 2; // чётное: середина ребра всегда среди проб
+    for (let i = 1; i < n; i++) { const t = i / n; if (Math.abs(h(ax + (bx - ax) * t, az + (bz - az) * t) - (ha + (hb - ha) * t)) > FLAT) return true; }
+    return false;
+  };
   const names = Object.keys(g.attributes), sizes = names.map((n) => g.attributes[n].itemSize), w = sizes.reduce((a, b) => a + b, 0), count = g.attributes.position.count, out: number[] = [];
   const read = (i: number) => { const v: number[] = []; names.forEach((n, k) => { for (let c = 0; c < sizes[k]; c++) v.push(g.attributes[n].getComponent(i, c)); }); return v; };
   const o = names.indexOf('position'), at = sizes.slice(0, o).reduce((a, b) => a + b, 0), stack: number[][] = [];
@@ -64,8 +78,16 @@ function tessellate(g: THREE.BufferGeometry, limit: (x: number, z: number) => nu
     stack.push(read(i), read(i + 1), read(i + 2));
     while (stack.length) {
       const c = stack.pop()!, b = stack.pop()!, a = stack.pop()!, len = (p: number[], q: number[]) => Math.hypot(p[at] - q[at], p[at + 2] - q[at + 2]);
-      const l = [len(a, b), len(b, c), len(c, a)], k = l[0] >= l[1] && l[0] >= l[2] ? 0 : l[1] >= l[2] ? 1 : 2, [p, q, r] = [[a, b, c], [b, c, a], [c, a, b]][k];
-      if (l[k] > limit((p[at] + q[at]) / 2, (p[at + 2] + q[at + 2]) / 2)) { const m = p.map((v, i) => (v + q[i]) / 2); stack.push(p, m, r, m, q, r); }
+      const l = [len(a, b), len(b, c), len(c, a)], ends = [[a, b, c], [b, c, a], [c, a, b]], long = l[0] >= l[1] && l[0] >= l[2] ? 0 : l[1] >= l[2] ? 1 : 2;
+      // Делить надо, если хоть одно ребро длиннее своего предела и при этом неровное (или слишком длинное). Делится всегда самое длинное ребро:
+      // так треугольники не вырождаются в иглы и дробление заведомо кончается
+      let need = false;
+      for (let e = 0; e < 3 && !need; e++) { const [p, q] = ends[e]; need = l[e] > limit((p[at] + q[at]) / 2, (p[at + 2] + q[at + 2]) / 2) && (l[e] > LONGEST || bent(p[at], p[at + 2], q[at], q[at + 2], l[e])); }
+      if (!need && l[long] > limit((ends[long][0][at] + ends[long][1][at]) / 2, (ends[long][0][at + 2] + ends[long][1][at + 2]) / 2)) { // рёбра ровные: проверяем середину треугольника и точки на полпути к вершинам
+        const ha = h(a[at], a[at + 2]), hb = h(b[at], b[at + 2]), hc = h(c[at], c[at + 2]);
+        for (const [u, v, t] of [[1 / 3, 1 / 3, 1 / 3], [2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3]]) if (Math.abs(h(a[at] * u + b[at] * v + c[at] * t, a[at + 2] * u + b[at + 2] * v + c[at + 2] * t) - (ha * u + hb * v + hc * t)) > FLAT) { need = true; break; }
+      }
+      if (need && l[long] > 0.5) { const [p, q, r] = ends[long], m = p.map((v, i) => (v + q[i]) / 2); stack.push(p, m, r, m, q, r); }
       else for (const v of [a, b, c]) for (let i = 0; i < w; i++) out.push(v[i]);
     }
   }
@@ -95,7 +117,7 @@ export function drape(scene: THREE.Scene, [bx0, bz0, bx1, bz1]: CityMap['bounds'
     } else if (o instanceof THREE.InstancedMesh) lift(o);
     else if (o instanceof THREE.Mesh) {
       if (o.material instanceof THREE.ShaderMaterial) continue; // небо
-      if (o.userData.ground) { const old = o.geometry; o.geometry = tessellate(old, limit); old.dispose(); }
+      if (o.userData.ground) { const old = o.geometry, sink = o.userData.sink as ((x: number, z: number) => number) | undefined; o.geometry = tessellate(old, limit, sink ? (x, z) => groundAt(x, z) - sink(x, z) : groundAt); old.dispose(); }
       const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + groundAt(p.getX(i), p.getZ(i)) - (o.userData.sink?.(p.getX(i), p.getZ(i)) ?? 0));
       p.needsUpdate = true; o.geometry.boundingBox = null; o.geometry.computeBoundingSphere();
     } else if (o instanceof THREE.Group) o.position.y += groundAt(o.position.x, o.position.z);

@@ -11,6 +11,7 @@
     "check": "node tools/check/rules.mjs",
     "shot": "node tools/check/shot.mjs",
     "check:road": "node tools/check/road.mjs",
+    "check:perf": "node tools/check/budget.mjs",
     "atlas": "node tools/survey/atlas.mjs"
   },
   "dependencies": {
