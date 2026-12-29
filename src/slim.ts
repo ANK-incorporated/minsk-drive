@@ -22,7 +22,9 @@ export function slimTextures(scene: THREE.Scene, dynamic: THREE.Object3D, limit 
   const users = new Map<Src, Set<THREE.Texture>>(), keep = new Set<Src>();
   const see = (v: unknown, live: boolean, whole = false) => {
     const t = v as THREE.Texture; if (!t || !t.isTexture || !t.source || !picture(t.source.data)) return;
-    if ((whole && t.source.data instanceof HTMLImageElement) || (live && t.source.data instanceof HTMLCanvasElement)) { keep.add(t.source); return; }
+    // userData.shrink — вырезная картинка, которую уменьшать можно (снимки дальних деревьев: на экране они меньше сотни точек).
+    // userData.whole — лист дорожных знаков: уменьшенный вдвое, знак остаётся 64 точки в поперечнике, и цифры на табличках не читаются
+    if (t.userData.whole || (whole && !t.userData.shrink && t.source.data instanceof HTMLImageElement) || (live && t.source.data instanceof HTMLCanvasElement)) { keep.add(t.source); return; }
     let set = users.get(t.source); if (!set) users.set(t.source, (set = new Set())); set.add(t);
   };
   scene.traverse((o) => {

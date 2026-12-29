@@ -25,6 +25,7 @@ export async function loadTrees() {
   const at = (f: string) => `${import.meta.env.BASE_URL}models/trees/${f}`, img = new THREE.TextureLoader();
   const map = async (f: string, tile: boolean) => { const t = await img.loadAsync(at(f)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (tile) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
   const [leaves, bark, birch, far, ...files] = await Promise.all([map('leaves.webp', false), map('bark.webp', true), map('birch.webp', true), map('far.webp', false), ...NAMES.map(async (n) => { const r = await fetch(at(`${n}.json`)); if (!r.ok) throw new Error(`Не загрузилось дерево ${n}`); return ((await r.json()) as { variants: Variant[] }).variants; })]);
+  far.userData.shrink = true; // на телефоне снимки дальних деревьев уменьшаются вдвое (src/slim.ts), листва — нет
   tex = { leaves, bark, birch, far }; data = Object.fromEntries(NAMES.map((n, i) => [n, files[i]])) as Record<Species, Variant[]>;
 }
 

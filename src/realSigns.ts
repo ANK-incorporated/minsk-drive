@@ -391,7 +391,8 @@ function sheet(back: boolean) {
   const el = document.createElement('canvas'); el.width = COLS * 128; el.height = ROWS * 128; const c = el.getContext('2d')!;
   KINDS.forEach((k, i) => { c.save(); c.translate((i % COLS) * 128, Math.floor(i / COLS) * 128); c.beginPath(); c.rect(0, 0, 128, 128); c.clip(); DRAW[k](c); c.restore(); });
   if (back) { c.globalCompositeOperation = 'source-in'; c.fillStyle = '#9aa0a3'; c.fillRect(0, 0, el.width, el.height); c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#70767a'; for (let r = 0; r < ROWS; r++) for (const y of [38, 84]) c.fillRect(0, r * 128 + y, el.width, 7); }
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  // whole — на телефоне лицевой лист не уменьшается вдвое (src/slim.ts): иначе цифры на табличках не читаются
+  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.whole = !back; return t;
 }
 /** Ставит знаки. lamps — фонари игры: знак вешается на ближайший, если он не дальше 2,5 м, иначе получает свой столб. */
 export function buildRealSigns(scene: THREE.Scene, lamps: V2[], note: (kind: 'sign', x: number, z: number) => void) {

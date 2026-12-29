@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
 import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces } from './roadModel';
@@ -733,9 +734,28 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
       const a = move(p, d, -12); sign('round', tex.roundaboutSign, a, d, r.width, 12); sign('give', tex.giveWaySign, a, d, r.width, 12);
     }
   }
-  for (const e of kinds.values()) {
-    scene.add(new THREE.Mesh(e.m.geometry(), new THREE.MeshStandardMaterial({ map: e.t, alphaTest: 0.5, roughness: 0.5, emissive: 0xffffff, emissiveMap: e.t, emissiveIntensity: 0.15 })));
-    scene.add(new THREE.Mesh(e.back.geometry(), new THREE.MeshStandardMaterial({ map: tex.signBack(e.t), alphaTest: 0.5, metalness: 0.55, roughness: 0.5 })));
+  // Все знаки по правилам — на одном листе картинок: одна отрисовка лицевых сторон и одна обратных на весь город.
+  // Раньше у каждого вида знака была своя картинка и своя сетка — 48 вызовов отрисовки за кадр.
+  if (kinds.size) {
+    const list = [...kinds.values()], COLS = 8, PAD = 8, CELL = 128 + PAD * 2, W = COLS * CELL, H = Math.ceil(list.length / COLS) * CELL;
+    const sheet = (pick: (e: (typeof list)[number]) => THREE.Texture, whole: boolean) => {
+      const el = document.createElement('canvas'); el.width = W; el.height = H; const c = el.getContext('2d')!;
+      list.forEach((e, i) => {
+        const im = pick(e).image as HTMLCanvasElement, x = (i % COLS) * CELL + PAD, y = Math.floor(i / COLS) * CELL + PAD;
+        // поля вокруг клетки заполнены её же краем: издали (уменьшенные копии картинки) соседний знак не затекает на этот
+        const w = im.width, h = im.height; c.drawImage(im, 0, 0, w, 1, x, y - PAD, 128, PAD); c.drawImage(im, 0, h - 1, w, 1, x, y + 128, 128, PAD); c.drawImage(im, 0, 0, 1, h, x - PAD, y, PAD, 128); c.drawImage(im, w - 1, 0, 1, h, x + 128, y, PAD, 128);
+        c.drawImage(im, x, y, 128, 128);
+      });
+      const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.whole = whole; return t;
+    };
+    const backs = new Map(list.map((e) => [e, tex.signBack(e.t)])), front = sheet((e) => e.t, true), rear = sheet((e) => backs.get(e)!, false);
+    // координаты картинки у каждого знака — из его клетки листа (у холста верх — это v = 1)
+    list.forEach((e, i) => { const x = (i % COLS) * CELL + PAD, y = Math.floor(i / COLS) * CELL + PAD; for (const uv of [e.m.uv, e.back.uv]) for (let k = 0; k < uv.length; k += 2) { uv[k] = (x + uv[k] * 128) / W; uv[k + 1] = 1 - (y + (1 - uv[k + 1]) * 128) / H; } });
+    const join = (pick: (e: (typeof list)[number]) => Mesher) => mergeGeometries(list.filter((e) => pick(e).tris > 0).map((e) => pick(e).geometry()));
+    scene.add(new THREE.Mesh(join((e) => e.m), new THREE.MeshStandardMaterial({ map: front, alphaTest: 0.5, roughness: 0.5, emissive: 0xffffff, emissiveMap: front, emissiveIntensity: 0.15 })));
+    scene.add(new THREE.Mesh(join((e) => e.back), new THREE.MeshStandardMaterial({ map: rear, alphaTest: 0.5, metalness: 0.55, roughness: 0.5 })));
+    for (const e of list) { e.t.dispose(); backs.get(e)!.dispose(); }
+    if (import.meta.env.DEV) console.info('Знаки по правилам:', JSON.stringify([...kinds.keys()].map((k) => { const q = placed.filter((v) => v.k === k); return [k, q.length, Math.round(q[0].x), Math.round(q[0].z)]; })));
   }
   if (island.length) buildRealSigns(scene, lamps.map((l) => l.p), note); // проспект от моста и площадь: знаки по панорамам
   const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 3.7, 6).translate(0, 1.85, 0), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 }), poles.length);
