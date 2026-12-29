@@ -318,7 +318,7 @@ async function start() {
   renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault()); renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
   let last = performance.now(), acc = 0; const H = 1 / 120;
   renderer.setAnimationLoop((now) => {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt; nowSec = now / 1000; skids.tick(nowSec); sound.tick({ v: car.v, throttle: car.throttle, slide: car.slide, bump: car.bumps }, dt, !overview && !document.hidden);
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt; nowSec = now / 1000; skids.tick(nowSec); sound.tick({ v: car.v, rpm: car.rpm, throttle: car.throttle, slide: car.slide, bump: car.bumps }, dt, !overview && !document.hidden);
     drawn++; if (drawn === 1) warmAll(scene, true); else if (drawn === 4) warmAll(scene, false);
     // картинки, которые догрузились позже (листва, модель машины), уменьшаются следующими вызовами
     if (HALF_TEXTURES && drawn < 3000 && drawn % 120 === 5) slimTextures(scene, car.mesh); if (TILES) { cullTiles(camera.position, plan ? Infinity : (scene.fog as THREE.Fog).far, overview ? orbit.target : camera.position); }

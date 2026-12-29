@@ -1,44 +1,63 @@
-// Звук машины без единого файла: всё считает сам браузер (Web Audio) в отдельном потоке, на кадры не влияет.
-// Двигатель — две «пилы» на частоте вспышек в цилиндрах (обороты считаются из скорости и передачи), шум шин и ветра — шум через фильтры,
-// визг шин — узкая полоса шума, когда машина скользит. Браузер разрешает звук только после первого нажатия: до него всё молчит.
-export interface Heard { v: number; throttle: number; slide: number; bump: number }
-const TOPS = [13, 23, 34, 52]; // скорость, на которой кончается передача, м/с
+// Звук машины. Двигатель, визг шин и шум качения — записи (public/sound, авторы и лицензии — в README), ветер — шум через фильтр.
+// Всё считает сам браузер (Web Audio) в отдельном потоке, на кадры не влияет. Браузер разрешает звук только после первого нажатия: до него всё молчит.
+// Двигатель: несколько петель, записанных на постоянных оборотах; каждая играет по кругу, её высота подстраивается под текущие обороты (скорость
+// воспроизведения = обороты / обороты записи), а громкости соседних петель плавно перетекают одна в другую. Под газом звук громче и ярче.
+export interface Heard { v: number; rpm: number; throttle: number; slide: number; bump: number }
+/**
+ * Петли двигателя: файл, обороты, на которых он записан, и что это — под нагрузкой (load) или без неё. Записи — четырёхцилиндровый бензиновый мотор
+ * на стенде (Mercedes 190E 2.3-16, автор Chippy569, CC0): своего набора для X1 с открытой лицензией не нашлось.
+ */
+const ENGINE: { file: string; rpm: number; load: boolean }[] = [
+  { file: 'engine_off_1030.wav', rpm: 1030, load: false }, { file: 'engine_off_2430.wav', rpm: 2430, load: false }, { file: 'engine_off_6290.wav', rpm: 6290, load: false },
+  { file: 'engine_on_2560.wav', rpm: 2560, load: true }, { file: 'engine_on_6200.wav', rpm: 6200, load: true },
+];
+/** Визг шин и шум качения в салоне (audible-edge и rockittt, CC0). */
+const SQUEAL = 'tyre_squeal.wav', ROAD = 'road.wav';
+const FOLDER = `${import.meta.env.BASE_URL}sound/`;
 
 export function carSound() {
-  let ctx: AudioContext | null = null, on = true, rpm = 800, bumps = 0;
+  let ctx: AudioContext | null = null, on = true, bumps = 0, rpm = 800;
   try { on = localStorage.getItem('sound') !== 'off'; } catch { /* хранилище недоступно */ }
-  let master!: GainNode, saw1!: OscillatorNode, saw2!: OscillatorNode, tone!: BiquadFilterNode, engine!: GainNode, road!: GainNode, wind!: GainNode, squeal!: GainNode, squealBand!: BiquadFilterNode;
+  let master!: GainNode, engine!: GainNode, road!: GainNode, wind!: GainNode, squeal!: GainNode, squealRate: AudioParam | null = null, roadRate: AudioParam | null = null, load = 0;
+  const sets: { rate: AudioParam; gain: AudioParam; rpm: number }[][] = [[], []];
   const start = () => {
     if (ctx) { void ctx.resume(); return; }
-    const A = (window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext); if (!A) return;
+    const A = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; if (!A) return;
     ctx = new A(); const c = ctx, gain = (v: number, to: AudioNode) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
-    master = gain(on ? 0.5 : 0, c.destination);
-    // шум: две секунды случайных чисел по кругу
-    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const noise = c.createBufferSource(); noise.buffer = buf; noise.loop = true; noise.start();
     const band = (type: BiquadFilterType, f: number, q: number, to: AudioNode) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
-    engine = gain(0, master); tone = band('lowpass', 500, 1.2, engine);
-    saw1 = c.createOscillator(); saw1.type = 'sawtooth'; saw2 = c.createOscillator(); saw2.type = 'sawtooth'; saw1.connect(gain(0.6, tone)); saw2.connect(gain(0.5, tone)); saw1.start(); saw2.start();
-    road = gain(0, master); noise.connect(band('bandpass', 420, 0.7, road)); wind = gain(0, master); noise.connect(band('highpass', 1600, 0.5, wind));
-    squeal = gain(0, master); squealBand = band('bandpass', 1900, 9, squeal); noise.connect(squealBand);
+    const read = async (file: string) => { const r = await fetch(FOLDER + file); if (!r.ok) throw new Error(`${file}: HTTP ${r.status}`); return await c.decodeAudioData(await r.arrayBuffer()); };
+    const loop = (buffer: AudioBuffer, to: AudioNode) => { const s = c.createBufferSource(); s.buffer = buffer; s.loop = true; s.connect(to); s.start(); return s; };
+    // ограничитель на выходе: когда двигатель, шины и дорога звучат разом, звук не хрипит
+    const limit = c.createDynamicsCompressor(); limit.threshold.value = -10; limit.ratio.value = 8; limit.connect(c.destination);
+    master = gain(on ? 0.7 : 0, limit); engine = gain(1, master); road = gain(0, master); squeal = gain(0, master);
+    // ветер — шум через фильтр: две секунды случайных чисел по кругу
+    const hiss = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    loop(hiss, band('highpass', 1800, 0.5, (wind = gain(0, master))));
+    const fail = (err: unknown) => console.warn('Звук не загрузился', err);
+    ENGINE.forEach((e) => { void read(e.file).then((b) => { const g = gain(0, engine), list = sets[e.load ? 1 : 0]; list.push({ rate: loop(b, g).playbackRate, gain: g.gain, rpm: e.rpm }); list.sort((x, y) => x.rpm - y.rpm); }).catch(fail); });
+    void read(SQUEAL).then((b) => { squealRate = loop(b, squeal).playbackRate; }).catch(fail); void read(ROAD).then((b) => { roadRate = loop(b, road).playbackRate; }).catch(fail);
   };
   for (const e of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(e, start, { passive: true });
-  const to = (p: AudioParam, v: number, t = 0.08) => p.setTargetAtTime(v, ctx!.currentTime, t);
+  const to = (p: AudioParam, v: number, t = 0.06) => p.setTargetAtTime(v, ctx!.currentTime, t);
   return {
     get on() { return on; },
-    setOn(v: boolean) { on = v; try { localStorage.setItem('sound', v ? 'on' : 'off'); } catch { /* не запомнится */ } if (ctx) to(master.gain, v ? 0.5 : 0); },
-    /** active — машина на экране и ею управляют (не обзор города, вкладка видна). */
+    setOn(v: boolean) { on = v; try { localStorage.setItem('sound', v ? 'on' : 'off'); } catch { /* не запомнится */ } if (ctx) to(master.gain, v ? 0.7 : 0); },
+    /** active — машиной управляют (не обзор города, вкладка видна). */
     tick(h: Heard, dt: number, active: boolean) {
       if (!ctx || ctx.state !== 'running') return;
-      const speed = Math.abs(h.v), g = Math.max(0, TOPS.findIndex((t) => speed < t * 0.92)), top = TOPS[g === -1 ? TOPS.length - 1 : g], low = g > 0 ? TOPS[g - 1] * 0.75 : 0;
-      // обороты: от холостых до 5500 внутри передачи; на газу — выше, чем накатом
-      const want = h.v < -0.3 ? 900 + speed * 420 : 850 + Math.max(0, (speed - low) / (top - low)) * (2300 + 2300 * h.throttle) + 500 * h.throttle;
-      rpm += (want - rpm) * Math.min(1, dt * 5); const fire = (rpm / 60) * 2, k = active ? 1 : 0;
-      to(saw1.frequency, fire); to(saw2.frequency, fire * 0.503); to(tone.frequency, 260 + rpm * 0.16 + h.throttle * 900);
-      to(engine.gain, k * (0.045 + 0.075 * h.throttle + rpm * 0.000006)); to(road.gain, k * Math.min(0.22, speed * 0.006)); to(wind.gain, k * Math.min(0.12, speed * speed * 0.00009));
-      to(squeal.gain, k * Math.min(0.2, h.slide * 0.22) * (speed > 2 ? 1 : 0), 0.05); to(squealBand.frequency, 1500 + speed * 22);
+      const speed = Math.abs(h.v), k = active ? 1 : 0; rpm += (h.rpm - rpm) * Math.min(1, dt * 12);
+      // двигатель: в каждом наборе («без нагрузки» и «под нагрузкой») вес петли тем больше, чем ближе её обороты к нынешним;
+      // между наборами звук перетекает по педали газа. На самых низких оборотах записи под нагрузкой нет — там звучит холостой ход
+      load += (h.throttle - load) * Math.min(1, dt * 7); const hard = Math.pow(load, 0.8) * Math.min(1, Math.max(0, (rpm - 1100) / 900));
+      sets.forEach((layers, kind) => layers.forEach((l, n) => {
+        const below = layers[n - 1], above = layers[n + 1]; let w = 1;
+        if (rpm < l.rpm) w = below ? Math.max(0, (rpm - below.rpm) / (l.rpm - below.rpm)) : 1; else if (rpm > l.rpm) w = above ? Math.max(0, (above.rpm - rpm) / (above.rpm - l.rpm)) : 1;
+        to(l.rate, Math.max(0.4, Math.min(2.6, rpm / l.rpm))); to(l.gain, k * Math.sin((w * Math.PI) / 2) * (kind ? 0.95 * hard : 0.5 * Math.sqrt(1 - hard)));
+      }));
+      to(road.gain, k * Math.min(0.55, speed * 0.016)); if (roadRate) to(roadRate, 0.75 + Math.min(0.6, speed * 0.012)); to(wind.gain, k * Math.min(0.07, speed * speed * 0.00005));
+      to(squeal.gain, k * (speed > 2 ? Math.min(0.5, h.slide * 0.55) : 0), 0.05); if (squealRate) to(squealRate, 0.85 + Math.min(0.35, speed * 0.01));
       // удар о бордюр: короткий глухой толчок
-      if (h.bump !== bumps) { bumps = h.bump; if (active) { const o = ctx.createOscillator(), e = ctx.createGain(), t = ctx.currentTime; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14); e.gain.setValueAtTime(0.5, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.2); o.connect(e); e.connect(master); o.start(t); o.stop(t + 0.22); } }
+      if (h.bump !== bumps) { bumps = h.bump; if (active) { const o = ctx.createOscillator(), e = ctx.createGain(), t = ctx.currentTime; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.14); e.gain.setValueAtTime(0.6, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.2); o.connect(e); e.connect(master); o.start(t); o.stop(t + 0.22); } }
     },
   };
 }

@@ -17,6 +17,7 @@ npm run shot -- /tmp/a.png "?drive&time=night"   # снимок игры
 - `tools/build-map.mjs` — превращает OSM в карту игры (дороги, полосы, светофоры, здания);
 - `src/city.ts` — 3D-город, `src/rules.ts` — нарушения ПДД, `src/signals.ts` — светофоры, `src/car.ts` — машина.
 - `src/passports/*.json` — паспорта зданий, снятые с фотографий (номер файла — id в OSM); `src/passport.ts` строит по ним фасады;
+- Звук (`public/sound/`), все записи — Freesound, лицензия CC0: двигатель — «The Dyno Sessions: 190E», Mercedes 190E 2.3-16 на стенде, автор Chippy569 (записи 162509–162522; петли на постоянных оборотах нарезаны открытым проектом horizon-open-roads); визг шин — «Chrysler LHS tire squeal 04», автор audible-edge (71739); шум качения — «Vehicle interior in motion repeatable», автор rockittt (556122). Петли готовит `tools/sound/loop.mjs`.
 - Замеры дорог: спутниковые снимки Esri World Imagery (образец для измерений, в репозитории их нет) и открытый снимок Минска с беспилотника от 01.09.2018 из каталога OpenAerialMap — автор Darafei Praliaskouski, лицензия CC BY 4.0 (по нему измерены углы перекрёстка проспекта с улицами Козлова и Машерова).
 - `docs/nezavisimosti-27.jpg` — сравнение фото и модели. Фото: Anna Chervonets, Wikimedia Commons, CC BY-SA 3.0.
 - `docs/kvartal-27.jpg` — фото (слева) и модель (справа) домов 29, 26 и 24; внизу — та же улица днём и ночью. Фото: Чаховіч Уладзіслаў и Anna Chervonets, Wikimedia Commons, CC BY-SA 3.0.
