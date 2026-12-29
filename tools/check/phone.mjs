@@ -9,6 +9,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const query = process.argv[2] ?? '?drive&detail=4&touch', limits = (process.argv[3] ?? '1400,1000,800,600').split(',').map(Number);
 process.env.CHROME_REAL = process.env.CHROME ?? '/usr/bin/google-chrome'; process.env.CHROME = path.join(here, 'chrome-limited.sh');
 const { launch, URL_BASE } = await import('./browser.mjs');
+let failed = false;
 for (const mb of limits) {
   process.env.GAME_MEM = mb + 'M'; let state = 'загрузилась', browser; const t0 = Date.now();
   try {
@@ -20,7 +21,10 @@ for (const mb of limits) {
     for (let i = 0; i < 20 && !dead; i++) await new Promise((r) => setTimeout(r, 500));
     if (dead) throw new Error('упала'); const frames = await page.evaluate(() => game.renderer.info.render.frame); if (!(frames > 3)) state = 'загрузилась, но кадров нет';
   } catch (e) { state = /упала|crash|closed|Target/.test(String(e.message)) ? 'ВКЛАДКА УБИТА: памяти не хватило' : 'не загрузилась: ' + String(e.message).split('\n')[0].slice(0, 120); }
+  if (state !== 'загрузилась' && mb === Math.max(...limits)) failed = true;
   console.log(`  потолок ${String(mb).padStart(5)} МБ: ${state} (${((Date.now() - t0) / 1000).toFixed(0)} с)`);
   await Promise.race([browser?.close().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
 }
-process.exit(0);
+// для npm run check:phone: неудача, если игра не загрузилась при самом большом из потолков
+if (failed) console.log('\nИгра не помещается в память телефона: искать, что потяжелело (node tools/check/peak.mjs — память по этапам загрузки).');
+process.exit(failed ? 1 : 0);

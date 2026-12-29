@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fall, fallStep } from './embankment';
-import type { Mesher } from './geom';
+import { freed, resized, type Mesher } from './geom';
 import type { Building, CityMap, V2 } from './types';
 
 /** Рельеф местности. Город строится на плоскости, а затем drape() поднимает всё на высоту земли; логика игры остаётся двумерной. */
@@ -71,7 +71,9 @@ function tessellate(g: THREE.BufferGeometry, limit: (x: number, z: number) => nu
     for (let i = 1; i < n; i++) { const t = i / n; if (Math.abs(h(ax + (bx - ax) * t, az + (bz - az) * t) - (ha + (hb - ha) * t)) > FLAT) return true; }
     return false;
   };
-  const names = Object.keys(g.attributes), sizes = names.map((n) => g.attributes[n].itemSize), w = sizes.reduce((a, b) => a + b, 0), count = g.attributes.position.count, out: number[] = [];
+  const names = Object.keys(g.attributes), sizes = names.map((n) => g.attributes[n].itemSize), w = sizes.reduce((a, b) => a + b, 0), count = g.attributes.position.count;
+  // Готовые вершины копятся сразу в массиве по 4 байта: обычный список чисел на всю землю занимал в памяти страницы до 170 МБ разом
+  let out: Float32Array = new Float32Array(Math.max(4096, count * w * 2)), used = 0;
   const read = (i: number) => { const v: number[] = []; names.forEach((n, k) => { for (let c = 0; c < sizes[k]; c++) v.push(g.attributes[n].getComponent(i, c)); }); return v; };
   const o = names.indexOf('position'), at = sizes.slice(0, o).reduce((a, b) => a + b, 0), stack: number[][] = [];
   for (let i = 0; i < count; i += 3) {
@@ -88,11 +90,12 @@ function tessellate(g: THREE.BufferGeometry, limit: (x: number, z: number) => nu
         for (const [u, v, t] of [[1 / 3, 1 / 3, 1 / 3], [2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3]]) if (Math.abs(h(a[at] * u + b[at] * v + c[at] * t, a[at + 2] * u + b[at + 2] * v + c[at + 2] * t) - (ha * u + hb * v + hc * t)) > FLAT) { need = true; break; }
       }
       if (need && l[long] > 0.5) { const [p, q, r] = ends[long], m = p.map((v, i) => (v + q[i]) / 2); stack.push(p, m, r, m, q, r); }
-      else for (const v of [a, b, c]) for (let i = 0; i < w; i++) out.push(v[i]);
+      else { if (used + w * 3 > out.length) out = resized(out, out.length * 2); for (let i = 0; i < w; i++) { out[used + i] = a[i]; out[used + w + i] = b[i]; out[used + 2 * w + i] = c[i]; } used += w * 3; }
     }
   }
-  const n = out.length / w, res = new THREE.BufferGeometry(); let s = 0;
+  const n = used / w, res = new THREE.BufferGeometry(); let s = 0;
   names.forEach((name, k) => { const d = new Float32Array(n * sizes[k]); for (let i = 0; i < n; i++) for (let c = 0; c < sizes[k]; c++) d[i * sizes[k] + c] = out[i * w + s + c]; res.setAttribute(name, new THREE.BufferAttribute(d, sizes[k])); s += sizes[k]; });
+  freed(out);
   return res;
 }
 /**

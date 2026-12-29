@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Edge, lite, quad } from './facade';
+import { FAR_ONLY } from './tiles';
 import { Mesher, offsetRing, sameShape } from './geom';
 import { bar, block, buildTemple, pinnacle, templeOutline, templeWalls, type Temple } from './ornament';
 import { buildRotunda, rotundaOutline, rotundaWalls, type Rotunda } from './rotunda';
@@ -219,7 +220,7 @@ function buildStairs(e: Edge, p: Passport, ground: Ground) {
 }
 
 /** Подробный дом и он же издалека; ground — высота земли относительно пола здания: цоколь и лестницы доходят до неё. */
-export const buildPassport = (outer: V2[], p: Passport, seed: number, ground: Ground) => { for (const simple of [false, true]) build(simple, () => construct(outer, p, seed, ground)); };
+export const buildPassport = (outer: V2[], p: Passport, seed: number, ground: Ground) => { for (const simple of FAR_ONLY ? [true] : [false, true]) build(simple, () => construct(outer, p, seed, ground)); };
 function construct(outer: V2[], p: Passport, seed: number, ground: Ground) {
   // Контур OSM с выступами из паспорта
   const pts: { p: V2; face: Face; mirror: boolean; keep?: boolean }[] = [], side = p.faces.side;

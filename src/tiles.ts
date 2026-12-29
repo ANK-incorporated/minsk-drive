@@ -17,6 +17,13 @@ const cells: { o: THREE.Object3D; c: THREE.Vector3; r: number; lod?: 'near' | 'f
  * сетка с userData.lod = 'far' — когда дальше. Решает середина квадрата сетки, а не самой сетки: обе версии переключаются в один и тот же миг.
  */
 export const LOD = 320;
+/**
+ * Телефон: подробная версия домов не строится вовсе, вместо неё везде дальняя (те же стены, окна и цвета без мелкого рельефа).
+ * Подробные фасады — это миллион треугольников и около 130 МБ при загрузке; на экране телефона разница почти не видна, а вкладку из-за памяти закрывало.
+ * Проверить на компьютере: ?touch или ?houses=far; вернуть подробные на телефоне: ?houses=full.
+ */
+const asked = new URLSearchParams(location.search);
+export const FAR_ONLY = asked.get('houses') === 'far' || (asked.get('houses') !== 'full' && (asked.has('touch') || matchMedia('(pointer: coarse)').matches));
 
 function drop(this: THREE.BufferAttribute) { const a = this as unknown as { array: THREE.TypedArray | null; bytes?: number; own?: boolean }; a.bytes = a.array!.byteLength; if (a.own) freed(a.array); a.array = null; } // bytes — для замера нагрузки (tools/check/perf.mjs)
 /** Копия в памяти страницы больше не нужна, когда данные ушли в видеокарту. Границы посчитаны заранее. */
@@ -145,7 +152,7 @@ export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
 /** Квадраты целиком за туманом не рисуются вовсе (и в тени, и в зеркалах); из двух версий (userData.lod) рисуется одна — по расстоянию. */
 let warm = false; // первые кадры: обе версии уходят в видеокарту, копия в памяти страницы освобождается, и подмена потом идёт без рывка
 export function cullTiles(eye: THREE.Vector3, far: number, focus: THREE.Vector3 = eye) {
-  for (const t of cells) t.o.visible = Math.hypot(t.c.x - eye.x, t.c.z - eye.z) - t.r < far && (!t.lod || warm || (Math.hypot(t.x - focus.x, t.z - focus.z) < LOD) === (t.lod === 'near'));
+  for (const t of cells) t.o.visible = Math.hypot(t.c.x - eye.x, t.c.z - eye.z) - t.r < far && (!t.lod || warm || FAR_ONLY || (Math.hypot(t.x - focus.x, t.z - focus.z) < LOD) === (t.lod === 'near'));
 }
 /**
  * Первые кадры рисуют всё подряд, без отсечения по кадру: данные уходят в видеокарту и шейдеры собираются сразу,

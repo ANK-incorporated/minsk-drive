@@ -5,6 +5,7 @@ import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inSectio
 import { settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
+import { FAR_ONLY } from './tiles';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape, smoothRing } from './geom';
 import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportFar, passportNear, passportColonnades, passportOutline, passportPlants, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
@@ -67,6 +68,8 @@ export const ROADS_ONLY = DETAIL <= 2;
 export const roadside: { kind: string; x: number; z: number }[] = [];
 /** Куски разметки, оказавшиеся вне асфальта (на тротуаре, под бордюром): depth — на сколько метров. */
 export const markOff: { kind: string; x: number; z: number; depth: number }[] = [];
+/** Проверки разметки при загрузке (для npm run check:road): включаются параметром адреса ?audit. */
+const AUDIT = new URLSearchParams(location.search).has('audit');
 const note = (kind: string, x: number, z: number) => roadside.push({ kind, x, z });
 /** Отрезки отбойников: добавляются в стены для столкновений после постройки земли. */
 const barrierWalls: [V2, V2][] = [];
@@ -167,8 +170,8 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
     });
     return out.filter((o) => o.x > map.bounds[0] && o.x < map.bounds[2] && o.z > map.bounds[1] && o.z < map.bounds[3]); // контуры из карты уходят далеко за игровой квадрат
   };
-  const audit: City['audit'] = (extra = []) => [...roadside, ...extra, ...walls.items.filter((w) => w.o.kind === 'tree' || w.o.kind === 'metro').map((w) => ({ kind: w.o.kind, x: (w.a[0] + w.b[0]) / 2, z: (w.a[1] + w.b[1]) / 2 }))]
-    .map((o) => ({ ...o, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, depth: Math.round(depthOn(o.x, o.z) * 10) / 10 })).filter((o) => o.depth > (o.kind === 'kerb' ? 0.8 : 0.3)).concat(markOff, kerbCrossings(), nodeFindings());
+  const audit: City['audit'] = (extra = []) => (AUDIT || console.warn('Проверка разметки не считалась: откройте игру с ?audit'), [...roadside, ...extra, ...walls.items.filter((w) => w.o.kind === 'tree' || w.o.kind === 'metro').map((w) => ({ kind: w.o.kind, x: (w.a[0] + w.b[0]) / 2, z: (w.a[1] + w.b[1]) / 2 }))]
+    .map((o) => ({ ...o, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, depth: Math.round(depthOn(o.x, o.z) * 10) / 10 })).filter((o) => o.depth > (o.kind === 'kerb' ? 0.8 : 0.3)).concat(markOff, kerbCrossings(), nodeFindings()));
   const asphalt = (x: number, z: number) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.o.cls >= 1 && s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1]));
   return { asphalt, audit, rawSurfaces, island: victoryIsland(map), kerbs: kerbSegs, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => { setNightlight(k); nightHooks.forEach((f) => f(k)); }, tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
 }
@@ -458,7 +461,9 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     }
   }
   for (const g of map.giveWay) { if (inSection(g.p[0], g.p[1], 1) || atKozlova(g.p[0], g.p[1])) continue; const w = g.oneway ? g.w - 0.6 : g.w / 2 - 0.3, c = g.oneway ? 0 : g.w / 4; for (let o = -w / 2 + 0.3; o < w / 2; o += 0.75) shape([g.p[0] - g.d[1] * (c + o), g.p[1] + g.d[0] * (c + o)], g.d, [[-0.35, -0.25], [-0.35, 0.25], [0.35, 0]]); }
-  // Проверка: вся разметка должна лежать на асфальте. Куски вне его (на тротуаре, под бордюром) попадают в отчёт npm run check:road
+  // Проверка: вся разметка должна лежать на асфальте. Куски вне его (на тротуаре, под бордюром) попадают в отчёт npm run check:road.
+  // Считается только по просьбе (?audit в адресе, его ставит сама проверка): у игрока она отнимала около восьми секунд загрузки и гоняла через память 4 ГБ мусора.
+  if (AUDIT) {
   const ringGap = (x: number, z: number) => { let m = Infinity; for (const s of map.surfaces) for (const ring of [s.outer, ...s.holes]) ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / l2)); m = Math.min(m, Math.hypot(x - a[0] - (b[0] - a[0]) * t, z - a[1] - (b[1] - a[1]) * t)); }); return m; };
   for (let i = 0; i < mark.pos.length; i += 9) {
     const x = (mark.pos[i] + mark.pos[i + 3] + mark.pos[i + 6]) / 3, z = (mark.pos[i + 2] + mark.pos[i + 5] + mark.pos[i + 8]) / 3; if (onSurface(map, x, z) || x < map.bounds[0] || x > map.bounds[2] || z < map.bounds[1] || z > map.bounds[3]) continue; // за границей игрового квадрата не проверяем
@@ -471,6 +476,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     if (!(mark.col[i + 2] < 0.1 && mark.col[i] > 0.4)) continue;
     const x = (mark.pos[i] + mark.pos[i + 3] + mark.pos[i + 6]) / 3, z = (mark.pos[i + 2] + mark.pos[i + 5] + mark.pos[i + 8]) / 3; if (x < map.bounds[0] || x > map.bounds[2] || z < map.bounds[1] || z > map.bounds[3]) continue;
     if (!kg.near(x, z).some((s) => s.dist < 4) && !onCrossing(x, z) && !inSection(x, z) && !inJunction(x, z) && !markOff.some((o) => o.kind === 'yellow' && Math.hypot(o.x - x, o.z - z) < 3)) markOff.push({ kind: 'yellow', x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, depth: 0 });
+  }
   }
   layer(mark, null, 0.55);
 }
@@ -548,7 +554,7 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
     const windows = !isRoof && y1 - y0 > 2.6 && perim > 22, target = !windows ? plain : glassy ? modern : classic;
     const ground = windows && !glassy && b.min === 0 && y1 > 8 ? 4.2 : 0, floors = Math.max(1, Math.round((y1 - y0 - ground) / 3.4));
     const fine = windows && !glassy && !b.part && b.min === 0 && y1 > 9 && b.outer.some(nearAxis);
-    if (fine) { buildFacade(fm, rings, y1, body, seed); lite.on = true; buildFacade(fmFar, rings, y1, body, seed); lite.on = false; } else {
+    if (fine) { if (!FAR_ONLY) buildFacade(fm, rings, y1, body, seed); lite.on = true; buildFacade(fmFar, rings, y1, body, seed); lite.on = false; } else {
     for (const r of rings) r.forEach((p, i) => {
       const q = r[(i + 1) % r.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), bays = len < 1.8 ? 0.05 : Math.max(1, Math.round(len / 3.3));
       if (ground) shop.wall(p, q, 0, p, q, ground, body, [0, bays / 4], [0, 1]);

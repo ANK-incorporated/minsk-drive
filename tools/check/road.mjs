@@ -3,7 +3,7 @@
 // Глубина — на сколько метров предмет зашёл за край дороги. С ключом --strict завершается ошибкой, если находки есть.
 import { launch, open } from './browser.mjs';
 
-const browser = await launch(), page = await open(browser, '?drive&car=simple');
+const browser = await launch(), page = await open(browser, '?drive&car=simple&audit');
 const found = await page.evaluate(() => game.audit());
 await browser.close();
 

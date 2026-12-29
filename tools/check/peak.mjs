@@ -36,7 +36,7 @@ for (const query of sets) {
   const last = trace.filter((r) => r.length > 2).pop() ?? [0, 0, 0, 0, 0, 0], now = await cdp.send('Runtime.getHeapUsage').catch(() => ({ usedSize: 0 }));
   console.log(`\n${query}\n  загрузка ${load.toFixed(1)} с`);
   console.log(`  пик: все процессы браузера ${peak.all.toFixed(0)} МБ; страница ${peak.page.toFixed(0)} МБ (на ${peak.at.toFixed(0)}-й секунде), куча JS ${peak.heap.toFixed(0)} МБ, буферы массивов ${peak.buffers.toFixed(0)} МБ, процесс видеокарты ${peak.gpu.toFixed(0)} МБ`);
-  console.log(`  после загрузки: все процессы ${last[5].toFixed(0)} МБ, страница ${last[3].toFixed(0)} МБ, видеокарта ${last[4].toFixed(0)} МБ`);
+  console.log(`  после загрузки: все процессы ${last[5].toFixed(0)} МБ, страница ${last[3].toFixed(0)} МБ (куча JS ${(now.usedSize / 1048576).toFixed(0)} МБ, буферы массивов ${((now.backingStorageSize ?? 0) / 1048576).toFixed(0)} МБ), видеокарта ${last[4].toFixed(0)} МБ`);
   console.log(`  после уборки мусора: страница ${keptPage.toFixed(0)} МБ, куча ${(kept.usedSize / 1048576).toFixed(0)} МБ, буферы ${((kept.backingStorageSize ?? 0) / 1048576).toFixed(0)} МБ`);
   if (process.env.TRACE) for (const r of trace) console.log(r.length === 2 ? `   ${r[0].toFixed(1).padStart(6)} ${r[1]}` : `   ${r[0].toFixed(1).padStart(6)} страница ${r[3].toFixed(0).padStart(5)} видеокарта ${r[4].toFixed(0).padStart(5)} всё ${r[5].toFixed(0).padStart(5)}`);
   if (problems.length) console.log('  ошибки: ' + problems.join(' | '));

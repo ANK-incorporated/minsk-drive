@@ -1,0 +1,50 @@
+import * as THREE from 'three';
+
+// Телефон: текстуры вдвое меньше по каждой стороне (вчетверо меньше памяти видеокарты).
+// На экране телефона разницы почти нет, а при полном окружении текстуры занимали около 250 МБ — вместе с геометрией вкладку закрывала система.
+// Проверить на компьютере: ?touch или ?tex=half; вернуть полные на телефоне: ?tex=full.
+const asked = new URLSearchParams(location.search);
+export const HALF_TEXTURES = asked.get('tex') === 'half' || (asked.get('tex') !== 'full' && (asked.has('touch') || matchMedia('(pointer: coarse)').matches));
+
+type Src = THREE.Texture['source'];
+/** Уже уменьшенные: вдвое — ровно один раз. */
+const done = new WeakSet<Src>();
+type Picture = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
+const picture = (v: unknown): v is Picture => v instanceof HTMLImageElement || v instanceof HTMLCanvasElement || (typeof ImageBitmap !== 'undefined' && v instanceof ImageBitmap);
+
+/**
+ * Уменьшает вдвое (один раз) картинки всех текстур сцены, у которых большая сторона длиннее limit. Вызывать можно сколько угодно раз:
+ * уже уменьшенные и ещё не загруженные пропускаются (вторые подберёт следующий вызов).
+ * Холсты под dynamic (машина: приборы и навигация перерисовываются на ходу) не трогаются.
+ * Возвращает, сколько мегабайт памяти видеокарты освобождено.
+ */
+export function slimTextures(scene: THREE.Scene, dynamic: THREE.Object3D, limit = 512) {
+  const users = new Map<Src, Set<THREE.Texture>>(), keep = new Set<Src>();
+  const see = (v: unknown, live: boolean) => {
+    const t = v as THREE.Texture; if (!t || !t.isTexture || !t.source || !picture(t.source.data)) return;
+    if (live && t.source.data instanceof HTMLCanvasElement) { keep.add(t.source); return; }
+    let set = users.get(t.source); if (!set) users.set(t.source, (set = new Set())); set.add(t);
+  };
+  scene.traverse((o) => {
+    const mats = (o as THREE.Mesh).material; if (!mats) return;
+    let live = false; for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === dynamic) { live = true; break; }
+    for (const m of [mats].flat() as (THREE.Material & { uniforms?: Record<string, { value: unknown }> })[]) {
+      const bag = m as unknown as Record<string, unknown>; for (const k in bag) see(bag[k], live);
+      if (m.uniforms) for (const k in m.uniforms) see(m.uniforms[k]?.value, live);
+    }
+  });
+  let saved = 0;
+  for (const [source, list] of users) {
+    if (keep.has(source) || done.has(source)) continue;
+    const im = source.data as Picture, w = im.width, h = im.height;
+    if (Math.max(w, h) <= limit || (im instanceof HTMLImageElement && !(im.complete && im.naturalWidth))) continue;
+    const el = document.createElement('canvas'); el.width = Math.max(1, w >> 1); el.height = Math.max(1, h >> 1);
+    el.getContext('2d')!.drawImage(im, 0, 0, el.width, el.height);
+    // прежняя текстура в видеокарте другого размера: её нужно выбросить, а не перезаписать
+    for (const t of list) t.dispose();
+    source.data = el; source.needsUpdate = true; done.add(source); for (const t of list) t.needsUpdate = true;
+    if (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) im.close();
+    saved += (w * h - el.width * el.height) * 4 * 1.33;
+  }
+  return saved / 1048576;
+}

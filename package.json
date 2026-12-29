@@ -12,6 +12,7 @@
     "shot": "node tools/check/shot.mjs",
     "check:road": "node tools/check/road.mjs",
     "check:perf": "node tools/check/budget.mjs",
+    "check:phone": "node tools/check/phone.mjs \"?drive&detail=4&touch\" 900",
     "atlas": "node tools/survey/atlas.mjs"
   },
   "dependencies": {
