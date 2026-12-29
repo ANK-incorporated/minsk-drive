@@ -14,6 +14,7 @@ import { HALF_TEXTURES, slimTextures } from './slim';
 import { FAR_GROUND, PHONE, SHORT } from './device';
 import { farGround } from './farGround';
 import { pbrLoaded } from './textures';
+import { settingsSheet } from './settings';
 import { Car } from './car';
 import { DETAIL, buildCity, type City } from './city';
 import { Rules } from './rules';
@@ -216,15 +217,27 @@ $('#weather').onclick = () => { setWet(!weather.wet.value); $('#weather').blur()
 $('#time').onclick = () => { setTime(next(TIMES, time)); $('#time').blur(); };
 // Окружение: что построено вокруг дороги. Здания и деревья при выключенных уровнях не строятся вовсе, поэтому смена — с перезагрузкой
 const DETAILS = ['', 'только дорога', 'дома-коробки', 'без фасадов', 'полное'];
-function nextDetail() {
+const nextDetail = () => goDetail((DETAIL % 4) + 1);
+function goDetail(level: number) {
   const q = new URLSearchParams(location.search); q.delete('roads'); q.delete('detail');
-  try { localStorage.setItem('detail', String((DETAIL % 4) + 1)); } catch { q.set('detail', String((DETAIL % 4) + 1)); }
+  try { localStorage.setItem('detail', String(level)); } catch { q.set('detail', String(level)); }
   // После перезагрузки остаёмся там же: за рулём — на том же месте дороги
   if (!overview) { q.set('drive', ''); q.set('x', car.x.toFixed(1)); q.set('z', car.z.toFixed(1)); q.set('h', car.heading.toFixed(2)); q.set('view', String(view)); }
   location.search = q.toString().replace(/=(&|$)/g, '$1');
 }
 $('#detail').textContent = `Окружение: ${DETAILS[DETAIL]}${hint('O')}`; $('#detail').onclick = nextDetail;
 $('#quality').onclick = () => { setQuality(next(QUALITY, quality)); $('#quality').blur(); };
+// Телефон: те же настройки — под шестерёнкой, строки кнопок вверху там нет (src/settings.ts)
+const timeNames = Object.keys(TIMES) as Time[], qualityNames = Object.keys(QUALITY) as Quality[];
+settingsSheet({
+  mode: () => (overview ? 'Сесть за руль' : 'Обзор города'), toggleMode: () => setOverview(!overview), onOpen: () => keys.clear(), credits: $('#osm').innerHTML,
+  choices: [
+    { label: 'Время', options: timeNames.map((k) => TIMES[k].label), now: () => timeNames.indexOf(time), pick: (i) => setTime(timeNames[i]) },
+    { label: 'Погода', options: ['сухо', 'после дождя'], now: () => weather.wet.value, pick: (i) => setWet(i === 1) },
+    { label: 'Графика', options: qualityNames.map((k) => QUALITY[k].label), now: () => qualityNames.indexOf(quality), pick: (i) => setQuality(qualityNames[i]) },
+    { label: 'Окружение (меняется с перезагрузкой)', options: DETAILS.slice(1), now: () => DETAIL - 1, pick: (i) => { if (i + 1 !== DETAIL) goDetail(i + 1); } },
+  ],
+});
 
 /** Камера «план»: прямоугольник карты [x0, z0, x1, z1] строго сверху, север вверху. null — обычная камера. */
 let plan: THREE.OrthographicCamera | null = null;
@@ -236,7 +249,9 @@ function setPlan(box: [number, number, number, number] | null) {
 function hud() {
   const { road } = rules.info; $('#kmh').textContent = String(Math.round(Math.abs(car.v) * 3.6));
   $('#limit').textContent = String(road?.limit ?? '—');
-  const name = !road ? 'Вне дороги' : road.name || (road.cls ? 'Съезд' : 'Дворовый проезд'), note = (road ? (road.round ? 'Круговое движение' : road.oneway ? 'Движение в одну сторону' : 'Двустороннее движение') : 'Нажмите R, чтобы вернуться') + ` · квадрат ${squareAt(map.bounds, car.x, car.z).name}`;
+  const name = !road ? 'Вне дороги' : road.name || (road.cls ? 'Съезд' : 'Дворовый проезд'), sq = squareAt(map.bounds, car.x, car.z).name;
+  // на телефоне строка под названием улицы узкая: подпись короче
+  const note = TOUCH ? (road ? (road.round ? 'кольцо' : road.oneway ? 'в одну сторону' : 'в обе стороны') : 'нажмите «На дорогу»') + ` · ${sq}` : (road ? (road.round ? 'Круговое движение' : road.oneway ? 'Движение в одну сторону' : 'Двустороннее движение') : 'Нажмите R, чтобы вернуться') + ` · квадрат ${sq}`;
   const el = $('#street'); if (el.dataset.k !== name + note) { el.dataset.k = name + note; el.textContent = name; const s = document.createElement('small'); s.textContent = note; el.append(s); }
 }
 function step(dt: number) {
@@ -266,7 +281,7 @@ async function start() {
   // Счётчик кадров (?fps): кадров в секунду, треугольников и вызовов отрисовки в кадре — чтобы сравнивать «до» и «после» на своём устройстве
   // Время сборки сайта (минское) — чтобы на телефоне было видно, новая версия открыта или старая из памяти браузера
   const BUILD = (import.meta.env.VITE_BUILD as string | undefined) ?? '';
-  const meter = q.has('fps') ? document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:20;padding:3px 10px;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;font:600 13px system-ui,sans-serif;pointer-events:none' })) : null;
+  const meter = q.has('fps') ? document.body.appendChild(Object.assign(document.createElement('div'), { style: `position:fixed;left:50%;${TOUCH ? 'top:calc(114px + env(safe-area-inset-top))' : 'bottom:72px'};transform:translateX(-50%);width:max-content;max-width:96vw;z-index:20;padding:3px 10px;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;font:600 13px system-ui,sans-serif;pointer-events:none` })) : null;
   let frames = 0, since = performance.now(), drawn = 0; if (meter) renderer.info.autoReset = false;
   // Видеокарта иногда «теряет» страницу (телефон в фоне): копий геометрии в памяти страницы больше нет, поэтому при возврате страница перезагружается
   renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault()); renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
