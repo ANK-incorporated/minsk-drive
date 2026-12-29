@@ -27,7 +27,8 @@ for (const spot of budget.spots) {
 const mem = await page.evaluate(() => {
   const seen = new Set(), tex = new Set(); let geo = 0, held = 0;
   const size = (a) => { if (seen.has(a)) return; seen.add(a); const n = a.array ? a.array.byteLength : a.bytes ?? 0; geo += n; if (a.array) held += n; };
-  game.scene.traverse((o) => { if (!o.geometry) return; for (const k in o.geometry.attributes) size(o.geometry.attributes[k]); if (o.geometry.index) size(o.geometry.index); for (const m of [o.material].flat()) for (const k in m) if (m[k] && m[k].isTexture && m[k].image) tex.add(m[k]); });
+  const seenTex = new Set(); // текстуры с общей картинкой лежат в видеокарте один раз
+  game.scene.traverse((o) => { if (!o.geometry) return; for (const k in o.geometry.attributes) size(o.geometry.attributes[k]); if (o.geometry.index) size(o.geometry.index); for (const m of [o.material].flat()) for (const k in m) if (m[k] && m[k].isTexture && m[k].image && !seenTex.has(m[k].source)) { seenTex.add(m[k].source); tex.add(m[k]); } });
   let t = 0; for (const x of tex) if (x.image.width) t += x.image.width * x.image.height * 4 * (x.generateMipmaps ? 1.33 : 1);
   return { geo: geo / 1048576, held: held / 1048576, tex: t / 1048576 };
 });

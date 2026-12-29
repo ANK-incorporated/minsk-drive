@@ -47,12 +47,28 @@ export const sameShape = (a: V2[], b: V2[]) => a.every((p, i) => {
   return (q[0] - p[0]) * (t[0] - s[0]) + (q[1] - p[1]) * (t[1] - s[1]) > 0;
 });
 
+type Movable = ArrayBuffer & { transfer?: (bytes?: number) => ArrayBuffer };
+/**
+ * Тот же массив чисел новой длины без второй копии в памяти (старый после этого пуст). Браузеры до 2024 года так не умеют — там обычная копия.
+ * Память массивов браузер иначе возвращает, только когда сам решит убрать мусор, а телефон закрывает вкладку раньше.
+ */
+export function resized(a: Float32Array, length: number): Float32Array {
+  const b = a.buffer as Movable;
+  if (b.transfer && a.byteOffset === 0 && a.byteLength === b.byteLength) return new Float32Array(b.transfer(length * 4));
+  const to = new Float32Array(length); to.set(a.subarray(0, Math.min(a.length, length))); return to;
+}
+/** Сразу отдаёт память массива, который больше не нужен (он после этого пуст). Только для массива, который владеет своей памятью целиком. */
+export function freed(a: ArrayBufferView | null | undefined) {
+  if (!a) return; const b = a.buffer as Movable;
+  if (b.transfer && !(typeof SharedArrayBuffer !== 'undefined' && (b as unknown) instanceof SharedArrayBuffer) && a.byteOffset === 0 && a.byteLength === b.byteLength && b.byteLength > 0) b.transfer(0);
+}
+
 type P3 = [number, number, number];
 /** Накопитель треугольников с цветом и UV. */
 export class Mesher {
   // Числа лежат сразу в массивах по 4 байта и растут вдвое. Раньше это были обычные списки (8–12 байт на число, копия при выдаче геометрии):
   // при полном окружении на них уходило около 400 МБ во время загрузки — телефон на этом закрывал вкладку.
-  private P = new Float32Array(288); private N = new Float32Array(288); private U = new Float32Array(192); private K = new Float32Array(288);
+  private P: Float32Array = new Float32Array(288); private N: Float32Array = new Float32Array(288); private U: Float32Array = new Float32Array(192); private K: Float32Array = new Float32Array(288);
   private n = 0; private cap = 96; private done = -1;
   private seen: { n: number; pos: Float32Array; nor: Float32Array; uv: Float32Array; col: Float32Array } | null = null;
   private view() { if (!this.seen || this.seen.n !== this.n) { const n = this.n; this.seen = { n, pos: this.P.subarray(0, n * 3), nor: this.N.subarray(0, n * 3), uv: this.U.subarray(0, n * 2), col: this.K.subarray(0, n * 3) }; } return this.seen; }
@@ -62,8 +78,8 @@ export class Mesher {
   get uv() { return this.view().uv; }
   get col() { return this.view().col; }
   private grow() {
-    const cap = this.cap * 2, more = (a: Float32Array, k: number) => { const b = new Float32Array(cap * k); b.set(a.subarray(0, this.n * k)); return b; };
-    this.P = more(this.P, 3); this.N = more(this.N, 3); this.U = more(this.U, 2); this.K = more(this.K, 3); this.cap = cap;
+    const cap = this.cap * 2;
+    this.P = resized(this.P, cap * 3); this.N = resized(this.N, cap * 3); this.U = resized(this.U, cap * 2); this.K = resized(this.K, cap * 3); this.cap = cap; this.seen = null;
   }
   tri(a: P3, b: P3, c: P3, n: P3, color: THREE.Color, uv: [V2, V2, V2] = [[a[0], a[2]], [b[0], b[2]], [c[0], c[2]]]) {
     if (this.n + 3 > this.cap) this.grow();
@@ -123,7 +139,7 @@ export class Mesher {
    */
   geometry(keep = false) {
     if (this.done >= 0 && import.meta.env.DEV) console.error('Накопитель уже отдал геометрию и пуст: первую брать через geometry(true)');
-    const g = new THREE.BufferGeometry(), n = this.n, cut = (a: Float32Array, k: number) => new THREE.BufferAttribute(a.slice(0, n * k), k);
+    const g = new THREE.BufferGeometry(), n = this.n, cut = (a: Float32Array, k: number) => new THREE.BufferAttribute(keep ? a.slice(0, n * k) : resized(a, n * k), k);
     g.setAttribute('position', cut(this.P, 3)); g.setAttribute('normal', cut(this.N, 3)); g.setAttribute('uv', cut(this.U, 2)); g.setAttribute('color', cut(this.K, 3));
     if (!keep) { this.done = n / 3; this.n = 0; this.cap = 0; this.seen = null; this.P = this.N = this.U = this.K = new Float32Array(0); }
     return g;

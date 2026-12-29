@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { freed } from './geom';
 
 // Город собран в сетки «по материалу»: одна сетка тянется на весь район, и видеокарта рисовала её целиком,
 // даже когда в кадре один перекрёсток. Здесь большие неподвижные сетки и наборы одинаковых предметов режутся
@@ -17,7 +18,7 @@ const cells: { o: THREE.Object3D; c: THREE.Vector3; r: number; lod?: 'near' | 'f
  */
 export const LOD = 320;
 
-function drop(this: THREE.BufferAttribute) { const a = this as unknown as { array: THREE.TypedArray | null; bytes?: number }; a.bytes = a.array!.byteLength; a.array = null; } // bytes — для замера нагрузки (tools/check/perf.mjs)
+function drop(this: THREE.BufferAttribute) { const a = this as unknown as { array: THREE.TypedArray | null; bytes?: number; own?: boolean }; a.bytes = a.array!.byteLength; if (a.own) freed(a.array); a.array = null; } // bytes — для замера нагрузки (tools/check/perf.mjs)
 /** Копия в памяти страницы больше не нужна, когда данные ушли в видеокарту. Границы посчитаны заранее. */
 export function release(g: THREE.BufferGeometry) {
   if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingBox) g.computeBoundingBox();
@@ -63,17 +64,21 @@ function part(g: THREE.BufferGeometry, list: number[] | Uint32Array, at: (t: num
   src.forEach((a, i) => {
     const size = a.itemSize, from = a.array, to = new (from.constructor as { new (n: number): THREE.TypedArray })(count * size);
     for (let v = 0; v < count; v++) { const o = order[v] * size; for (let k = 0; k < size; k++) to[v * size + k] = from[o + k]; }
-    out.setAttribute(names[i], new THREE.BufferAttribute(to, size, a.normalized));
+    const made = new THREE.BufferAttribute(to, size, a.normalized); (made as unknown as { own: boolean }).own = true; out.setAttribute(names[i], made);
   });
-  if (plain || g.index) out.setIndex(new THREE.BufferAttribute(count > 65535 ? index : Uint16Array.from(index), 1));
-  else { // без склейки и без индекса исходная сетка шла тройками: порядок уже верный
-  }
+  if (plain || g.index) { const short = count <= 65535, made = new THREE.BufferAttribute(short ? Uint16Array.from(index) : index, 1); (made as unknown as { own: boolean }).own = true; out.setIndex(made); if (short) freed(index); }
+  // иначе — без склейки и без индекса: исходная сетка шла тройками, порядок уже верный
+  else freed(index);
+  freed(order);
   out.computeBoundingSphere(); out.computeBoundingBox(); release(out);
   return out;
 }
 
 export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
   const t0 = performance.now(), big: THREE.Mesh[] = [], sets: THREE.InstancedMesh[] = [], small: THREE.Mesh[] = [];
+  // Сколько раз каждая память массива встречается в сцене: исходник большой сетки освобождается сразу, только если им владеет она одна
+  const users = new Map<ArrayBufferLike, number>();
+  scene.traverse((o) => { const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined; if (!g || !g.attributes) return; for (const a of [...Object.values(g.attributes), g.index]) { const arr = (a as THREE.BufferAttribute | null)?.array; if (arr) users.set(arr.buffer, (users.get(arr.buffer) ?? 0) + 1); } });
   const walk = (o: THREE.Object3D) => {
     if (skip.includes(o) || o.userData.live) return;
     const m = o as THREE.Mesh, inst = o as THREE.InstancedMesh;
@@ -106,6 +111,7 @@ export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
       const out = part(g, list, at), tile = new THREE.Mesh(out, m.material); inherit(tile, m);
       m.add(tile); note(tile, out.boundingSphere!, lod, key); made++; after += out.attributes.position.count;
     }
+    for (const a of [...Object.values(g.attributes), idx]) { const arr = (a as THREE.BufferAttribute | null)?.array; if (arr && users.get(arr.buffer) === 1) freed(arr); }
     g.dispose(); m.geometry = new THREE.BufferGeometry(); m.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -1e6, 0), 0);
     m.castShadow = false;
   }
