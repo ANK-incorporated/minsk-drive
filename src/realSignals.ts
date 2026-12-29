@@ -1,4 +1,4 @@
-import { KT, stopLineOf } from './roadModel';
+import { KT, stopLineOf, stopNear } from './roadModel';
 import type { Signal, V2 } from './types';
 
 /**
@@ -72,5 +72,14 @@ export function settleSites(signals: Signal[]) {
     sited.set(s, site); if (!site.line) continue;
     const [a, b] = site.line, w = Math.hypot(b[0] - a[0], b[1] - a[1]), k = (a[1] - b[1]) * site.dir[0] + (b[0] - a[0]) * site.dir[1] < 0 ? -1 : 1, d: V2 = [((a[1] - b[1]) / w) * k, ((b[0] - a[0]) / w) * k];
     s.p = [(a[0] + b[0]) / 2 + d[0] * 3, (a[1] + b[1]) / 2 + d[1] * 3]; s.d = d; s.w = w; s.oneway = true;
+  }
+  // Остальные сигналы на участках сети: стоп-линия правила — та, что нарисована участком. Сигнал из карты стоит где придётся
+  // (у Янки Купалы — на 10 м раньше линии); если его линия уже совпадает с нарисованной до метра, он не трогается
+  for (const s of signals) {
+    if (sited.has(s)) continue;
+    const stop = stopNear(s.p, s.d); if (!stop) continue;
+    const [a, b] = stop.line, m: V2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = stop.dir;
+    if (Math.abs((s.p[0] - s.d[0] * 3 - m[0]) * d[0] + (s.p[1] - s.d[1] * 3 - m[1]) * d[1]) < 1) continue;
+    s.p = [m[0] + d[0] * 3, m[1] + d[1] * 3]; s.d = d; s.w = Math.hypot(b[0] - a[0], b[1] - a[1]); s.oneway = true;
   }
 }
