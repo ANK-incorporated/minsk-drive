@@ -14,7 +14,7 @@ export class Signals {
   /** Места стоек светофоров — для проверки «ничего не стоит на проезжей части». */
   poles: V2[] = [];
   private walk: THREE.InstancedMesh | null = null; private walkOf: Signal[] = [];
-  private lens: THREE.InstancedMesh; private heads: Signal[] = []; private arrows: THREE.InstancedMesh | null = null; private turning: Signal[] = [];
+  private lens: THREE.InstancedMesh; private heads: Signal[] = []; private arrows: THREE.InstancedMesh | null = null; private turning: Signal[] = []; private turnLeft: boolean[] = [];
   /** onAsphalt сообщает, лежит ли точка на проезжей части: туда столбы не ставятся. */
   constructor(public list: Signal[], scene: THREE.Scene, onAsphalt: (x: number, z: number) => boolean = () => false) {
     const dark: THREE.BufferGeometry[] = [], steel: THREE.BufferGeometry[] = [], white: THREE.BufferGeometry[] = [], lensAt: THREE.Matrix4[] = [], arrowAt: THREE.Matrix4[] = [];
@@ -41,7 +41,11 @@ export class Signals {
           for (const dy of ROWS) lensAt.push(new THREE.Matrix4().makeTranslation(h.flat ? x - dy : x, h.flat ? h.y : h.y + dy, z + 0.16).premultiply(m)); this.heads.push(s);
           if (h.arrow) { // дополнительная секция «направо» рядом с зелёным
             dark.push(box(0.42, 0.44, 0.26, x + 0.62, h.y - 0.42, z + 0.02).applyMatrix4(m), box(0.4, 0.04, 0.3, x + 0.62, h.y - 0.23, z + 0.28).applyMatrix4(m));
-            arrowAt.push(new THREE.Matrix4().makeTranslation(x + 0.62, h.y - 0.42, z + 0.16).premultiply(m)); this.turning.push(s);
+            arrowAt.push(new THREE.Matrix4().makeTranslation(x + 0.62, h.y - 0.42, z + 0.16).premultiply(m)); this.turning.push(s); this.turnLeft.push(false);
+          }
+          if (h.left) { // дополнительная секция «налево» слева от зелёного
+            dark.push(box(0.42, 0.44, 0.26, x - 0.62, h.y - 0.42, z + 0.02).applyMatrix4(m), box(0.4, 0.04, 0.3, x - 0.62, h.y - 0.23, z + 0.28).applyMatrix4(m));
+            arrowAt.push(new THREE.Matrix4().makeRotationZ(Math.PI).setPosition(x - 0.62, h.y - 0.42, z + 0.16).premultiply(m)); this.turning.push(s); this.turnLeft.push(true);
           }
           // секция перед консолью: два хомута
           if (front) steel.push(...[-0.3, 0.3].map((e) => box(0.07, 0.2, 0.22, x + e, h.y, 0.08).applyMatrix4(m)));
@@ -73,7 +77,7 @@ export class Signals {
           this.heads.push(s);
           if (rightSection(s)) { // дополнительная секция «направо» рядом с зелёным
             dark.push(box(0.42, 0.44, 0.26, x + 0.62, y - 0.42, z + 0.02).applyMatrix4(m), box(0.4, 0.04, 0.3, x + 0.62, y - 0.23, z + 0.28).applyMatrix4(m));
-            arrowAt.push(new THREE.Matrix4().makeTranslation(x + 0.62, y - 0.42, z + 0.16).premultiply(m)); this.turning.push(s);
+            arrowAt.push(new THREE.Matrix4().makeTranslation(x + 0.62, y - 0.42, z + 0.16).premultiply(m)); this.turning.push(s); this.turnLeft.push(false);
           }
         }
       }
@@ -115,6 +119,8 @@ export class Signals {
     const t = (this.time + s.g * 7.3 + (s.phase ? HALF : 0)) % CYCLE;
     return t < GREEN ? 'green' : t < GREEN + BLINK ? 'blink' : t < GREEN + BLINK + YELLOW ? 'yellow' : t > CYCLE - 2 ? 'redYellow' : 'red';
   }
+  /** Сколько секунд осталось гореть зелёному (до мигания); вне зелёного — бесконечность. */
+  greenLeft(s: Signal) { const t = (this.time + s.g * 7.3 + (s.phase ? HALF : 0)) % CYCLE; return t < GREEN ? GREEN - t : Infinity; }
   update(dt: number) {
     this.time += dt;
     // Пешеходам зелёный, пока машинам красный; последние секунды перед сменой не разделены — фазы условные
@@ -124,7 +130,8 @@ export class Signals {
       const l = this.state(s), on = [l === 'red' || l === 'redYellow', l === 'yellow' || l === 'redYellow', l === 'green' || (l === 'blink' && this.time % 1 < 0.5)];
       on.forEach((v, j) => this.lens.setColorAt(i * 3 + j, v ? ON[j] : OFF[j]));
     });
-    this.turning.forEach((s, i) => { const l = this.state(s); this.arrows!.setColorAt(i, l === 'green' || (l === 'blink' && this.time % 1 < 0.5) ? ON[2] : OFF[2]); });
+    // Секция «налево» горит не весь зелёный: по панорамам видно только, что прямо бывает зелёный при погашенной стрелке. Здесь она включается на последние 7 с зелёного — время придумано
+    this.turning.forEach((s, i) => { const l = this.state(s), late = !this.turnLeft[i] || this.greenLeft(s) < 7; this.arrows!.setColorAt(i, (l === 'green' && late) || (l === 'blink' && this.time % 1 < 0.5) ? ON[2] : OFF[2]); });
     if (this.arrows?.instanceColor) this.arrows.instanceColor.needsUpdate = true;
     if (this.lens.instanceColor) this.lens.instanceColor.needsUpdate = true;
   }

@@ -6,7 +6,7 @@ import type { Signal, V2 } from './types';
  * сессией разметки (references/yandex-pano, 2026 год), точность места около метра. Длительность сигналов по панорамам узнать нельзя.
  * Для сигналов из этого списка типовая мачта не строится.
  */
-export interface RealHead { /** основание опоры, на которой висит секция */ base: V2; /** высота середины секции, м */ y: number; /** вынос на консоли в сторону дороги, м; 0 — на самой опоре */ reach: number; /** рядом дополнительная секция «направо» */ arrow?: true; /** горизонтальная секция: красный слева */ flat?: true; /** секция закреплена перед консолью на её высоте, а не подвешена под ней */ front?: true }
+export interface RealHead { /** основание опоры, на которой висит секция */ base: V2; /** высота середины секции, м */ y: number; /** вынос на консоли в сторону дороги, м; 0 — на самой опоре */ reach: number; /** рядом дополнительная секция «направо» */ arrow?: true; /** слева внизу дополнительная секция «налево» */ left?: true; /** горизонтальная секция: красный слева */ flat?: true; /** секция закреплена перед консолью на её высоте, а не подвешена под ней */ front?: true }
 export interface RealSite { name: string; /** стоп-линия, к которой относится (ближайший сигнал этого направления) */ near: V2; dir: V2; heads: RealHead[]; /** концы настоящей стоп-линии: по ней ставится точка сигнала для правил (settleSites) */ line?: [V2, V2] }
 
 const P1: V2 = [268.0, -172.9], L1: V2 = [278.1, -146.9];
@@ -21,6 +21,10 @@ const K3 = KT(89.8, -6), M3 = KT(49.4, 3.3), K4 = KT(92.1, 14.5), M4 = KT(50.2, 
 const R1: V2 = [554.7, -173.88], R2: V2 = [541.07, -155.04];
 // Светофор улицы Фрунзе перед Первомайской (панорамы 2026 года, замер сессии разметки): столб справа за стоп-линией, секции на 2,9…4,3 м, есть секция «направо». Повторный напротив не измерен
 const F1: V2 = [636.68, 401.1];
+// Перекрёсток Первомайской с Фрунзе (references/zamery/pervomayskaya.md, панорамы 2026 года, замер сессии разметки): столбы найдены пересечением взглядов с 3–6 точек,
+// невязка 2–30 см; высоты ± 0,3 м. T1, T2 — мачты с консолью 2,1 м; T3–T5 — пешеходные столбики; T6 — стойка с повторным сигналом напротив Фрунзе.
+// Не сделано: трамвайный сигнал на растяжке (619.78, 438.22; 4,9 м). Цвет корпуса пешеходных секций по записке не известен — принят тёмный.
+const T1: V2 = [643.08, 429.48], T2: V2 = [657.13, 395.19], T3: V2 = [635.71, 407.5], T4: V2 = [648.68, 398.88], T5: V2 = [662.21, 416.95], T6: V2 = [654.79, 421.56];
 export const REAL_SITES: RealSite[] = [
   { name: 'проспект, переход у моста — от площади', near: [274.6, -171.1], dir: [-0.753, 0.658], line: stopLineOf('prospekt-cirk-pobedy', 179, 'left'), heads: [{ base: P1, y: 5.7, reach: 2.2 }, { base: P1, y: 3.6, reach: 0 }, { base: L1, y: 5.7, reach: 0 }] },
   { name: 'проспект, переход у моста — к площади', near: [269.39, -151.14], dir: [0.761, -0.649], line: stopLineOf('prospekt-cirk-pobedy', 162, 'right'), heads: [{ base: L1, y: 5.7, reach: 0 }, { base: P1, y: 5.7, reach: 2.2 }] },
@@ -29,7 +33,9 @@ export const REAL_SITES: RealSite[] = [
   { name: 'проспект Машерова — к проспекту Независимости', near: [580.6, -519.9], dir: [0.789, 0.614], line: [KT(38.1, 5), KT(38.1, 16.4)], heads: [{ base: M1, y: 3.3, reach: 0 }, { base: M1, y: 6.8, reach: 2.1, front: true }, { base: M2, y: 2.7, reach: 0 }, { base: M2, y: 7.8, reach: 4, flat: true }, { base: K3, y: 2.75, reach: 0 }] }, // K3 — дальний дублёр за перекрёстком
   { name: 'улица Козлова — к проспекту Независимости', near: [639.4, -500.3], dir: [-0.789, -0.614], line: [KT(102.6, -7.3), KT(102.6, -17.1)], heads: [{ base: K1, y: 3.0, reach: 0 }, { base: K1, y: 7, reach: 4, flat: true }, { base: K2, y: 3.5, reach: 0 }, { base: M3, y: 2.75, reach: 0 }] }, // M3 — дальний дублёр за перекрёстком
   { name: 'улица Румянцева — к улице Захарова', near: [558.25, -172.17], dir: [-0.7634, 0.6459], line: [stopLineOf('rumyanceva', 15.8, 'left')[1], stopLineOf('rumyanceva', 15.8, 'right')[1]], heads: [{ base: R1, y: 3.2, reach: 0 }, { base: R2, y: 3.0, reach: 0 }] },
-  { name: 'улица Фрунзе — к Первомайской', near: [636.94, 394.9], dir: [0.54, 0.841], line: [[638.3, 394.0], [635.48, 395.8]], heads: [{ base: F1, y: 3.6, reach: 0, arrow: true }] },
+  { name: 'улица Фрунзе — к Первомайской', near: [636.94, 394.9], dir: [0.54, 0.841], line: [[638.3, 394.0], [635.48, 395.8]], heads: [{ base: F1, y: 3.6, reach: 0, arrow: true }, { base: T6, y: 4.0, reach: 0, arrow: true }] },
+  { name: 'Первомайская у Фрунзе — на северо-восток', near: [634.76, 430.48], dir: [0.839, -0.545], line: [[635.25, 425.46], [638.92, 430.59]], heads: [{ base: T1, y: 6.3, reach: 2.1, left: true }, { base: T1, y: 4.2, reach: 0, left: true }, { base: T2, y: 6.4, reach: 2.1, left: true }] },
+  { name: 'Первомайская у Фрунзе — на юго-запад', near: [659.55, 398.4], dir: [-0.848, 0.53], line: [[660.36, 394.58], [663.51, 399.45]], heads: [{ base: T2, y: 6.4, reach: 2.1 }, { base: T2, y: 3.6, reach: 0 }, { base: T1, y: 6.3, reach: 2.1 }] },
 ];
 /** Собственные столбы светофоров с консолью к дороге. Остальные секции висят на фонарях, которые строит другой модуль. */
 export const REAL_POLES: { base: V2; /** высота столба; консоль на 0,15 м ниже верха */ height: number; /** длина консоли, 0 — без неё */ reach: number; /** номер места в REAL_SITES; без него — ближайшее */ site?: number; /** чужая опора (фонарь, контактная сеть): рисуется только консоль */ lamp?: true }[] = [
@@ -39,6 +45,7 @@ export const REAL_POLES: { base: V2; /** высота столба; консол
   { base: K1, height: 7.15, reach: 5.5, site: 5 }, { base: K2, height: 4.3, reach: 0, site: 5 },
   { base: R1, height: 4.1, reach: 0, site: 6 }, { base: R2, height: 3.9, reach: 0, site: 6 }, { base: F1, height: 4.6, reach: 0, site: 7 },
   { base: K3, height: 4.3, reach: 0, site: 5 }, { base: M3, height: 3.6, reach: 0, site: 4 }, { base: K4, height: 3.6, reach: 0, site: 5 }, { base: M4, height: 3.6, reach: 0, site: 4 },
+  { base: T1, height: 7, reach: 2.1, site: 8 }, { base: T2, height: 7, reach: 2.1, site: 9 }, { base: T3, height: 3.4, reach: 0, site: 8 }, { base: T4, height: 3.4, reach: 0, site: 7 }, { base: T5, height: 3.4, reach: 0, site: 9 }, { base: T6, height: 4.8, reach: 0, site: 7 },
 ];
 /** Пешеходные секции: на какой опоре, высота, в какую сторону смотрят (на противоположную сторону перехода) и с каким сигналом для машин связаны. У моста корпус жёлтый, на Козлова и Машерова — тёмно-серый и крупнее (0,77 × 0,38 м; панорамы 2026 года, замер сессии разметки, раздел 6 её записки). */
 const O = (p: V2, e: number): V2 => [p[0] - 0.61434 * 10 * e, p[1] + 0.78904 * 10 * e];
@@ -48,6 +55,9 @@ export const REAL_WALK: { base: V2; y: number; toward: V2; site: number; dark?: 
   { base: K1, y: 2.95, toward: O(K1, 1), site: 5, dark: true }, { base: K2, y: 2.75, toward: O(K2, 1), site: 5, dark: true }, { base: K3, y: 2.7, toward: O(K3, -1), site: 5, dark: true }, { base: K4, y: 2.7, toward: O(K4, -1), site: 5, dark: true },
   // переход через Машерова
   { base: M1, y: 2.9, toward: O(M1, -1), site: 4, dark: true }, { base: M2, y: 2.8, toward: O(M2, -1), site: 4, dark: true }, { base: M3, y: 2.75, toward: O(M3, 1), site: 4, dark: true }, { base: M4, y: 2.8, toward: O(M4, 1), site: 4, dark: true },
+  // Первомайская у Фрунзе: юго-западный переход T1 ↔ T3, северо-восточный T2 ↔ T5, через Фрунзе T3 ↔ T4
+  { base: T1, y: 2.8, toward: T3, site: 8, dark: true }, { base: T3, y: 2.8, toward: T1, site: 8, dark: true }, { base: T2, y: 2.8, toward: T5, site: 9, dark: true }, { base: T5, y: 2.8, toward: T2, site: 9, dark: true },
+  { base: T3, y: 2.8, toward: T4, site: 7, dark: true }, { base: T4, y: 2.8, toward: T3, site: 7, dark: true },
 ];
 
 const sited = new Map<Signal, RealSite>();
