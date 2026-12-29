@@ -3,7 +3,8 @@ import { groundAt, slopeAt } from './terrain';
 import { loadCarModel } from './carModel';
 import type { V2 } from './types';
 
-export interface Input { gas: number; steer: number; hand: boolean }
+/** steer — от −1 до 1; smooth — руль задан плавно (ползунок на телефоне): машина идёт за пальцем быстрее, чем за клавишей, которая сразу даёт упор. */
+export interface Input { gas: number; steer: number; hand: boolean; smooth?: boolean }
 const BASE = 2.65, TURN = new THREE.Quaternion();
 
 export class Car {
@@ -79,7 +80,7 @@ export class Car {
     this.v += a * dt; this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), drag * dt);
     // Предел угла руля падает с ростом скорости: боковое ускорение не выше ~7 м/с²
     const max = Math.min(0.58, Math.atan((7 * BASE) / Math.max(1, this.v * this.v)));
-    this.steer += (i.steer * max - this.steer) * Math.min(1, dt * 6);
+    this.steer += (i.steer * max - this.steer) * Math.min(1, dt * (i.smooth ? 14 : 6));
     this.heading -= (this.v / BASE) * Math.tan(this.steer) * dt;
     const d = this.dir; this.x += d[0] * this.v * dt; this.z += d[1] * this.v * dt;
     this.brake.emissiveIntensity = braking || i.hand ? 2.5 : 0.15;

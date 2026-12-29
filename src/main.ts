@@ -98,6 +98,19 @@ const next = <T extends string>(all: Record<T, unknown>, now: T) => { const k = 
 const keys = new Set<string>();
 addEventListener('keydown', (e) => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') setOverview(!overview); if (e.code === 'KeyT') setTime(next(TIMES, time)); if (e.code === 'KeyO') nextDetail(); if (e.code === 'KeyP') setWet(!weather.wet.value); if (e.code === 'KeyG') setQuality(next(QUALITY, quality)); if (e.code === 'KeyC') view = (view + 1) % 3; if (e.code === 'KeyR' && !overview) respawn(); } keys.add(e.code); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+// Руль-ползунок на телефоне: отклонение пальца от середины дорожки — угол руля от −1 до 1. Вблизи середины ход «длиннее»
+// (степень 1,5): малые поправки курса получаются точными, а до упора всё равно можно довести. Отпустили — руль возвращается сам.
+let wheelSteer = 0;
+{
+  const pad = $('#wheel'), knob = pad.querySelector('b')!; let finger = -1;
+  const set = (v: number) => { wheelSteer = Math.sign(v) * Math.abs(v) ** 1.5; knob.style.transform = `translateX(${v * (pad.clientWidth - knob.offsetWidth - 8) / 2}px)`; pad.setAttribute('aria-valuenow', String(Math.round(wheelSteer * 100))); };
+  const at = (e: PointerEvent) => { const r = pad.getBoundingClientRect(), half = (r.width - knob.offsetWidth - 8) / 2; set(Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / half))); };
+  pad.addEventListener('pointerdown', (e) => { e.preventDefault(); if (finger >= 0) return; finger = e.pointerId; pad.setPointerCapture(finger); pad.classList.add('on'); at(e); });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === finger) at(e); });
+  const up = (e: PointerEvent) => { if (e.pointerId !== finger) return; finger = -1; pad.classList.remove('on'); set(0); };
+  pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up); pad.addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('blur', () => { finger = -1; pad.classList.remove('on'); set(0); });
+}
 // Кнопки на экране работают как клавиши: удержание — руль и педали, касание — камера и возврат на дорогу
 for (const b of document.querySelectorAll<HTMLButtonElement>('#pad button')) {
   const key = b.dataset.key, tap = b.dataset.tap;
@@ -255,7 +268,7 @@ function hud() {
   const el = $('#street'); if (el.dataset.k !== name + note) { el.dataset.k = name + note; el.textContent = name; const s = document.createElement('small'); s.textContent = note; el.append(s); }
 }
 function step(dt: number) {
-  car.update(dt, { gas: down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown'), steer: down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'), hand: keys.has('Space') });
+  car.update(dt, { gas: down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown'), steer: Math.max(-1, Math.min(1, down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + wheelSteer)), smooth: wheelSteer !== 0, hand: keys.has('Space') });
   collide(); car.sync(0); rules.update(car, dt); signals.update(dt);
 }
 

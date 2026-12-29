@@ -57,11 +57,15 @@ canvas{display:block}.p{position:fixed;background:#10161ecc;border-radius:12px;p
 .touch:not(.overview) #pad{display:block}
 #pad button{position:fixed;bottom:calc(26px + env(safe-area-inset-bottom));width:74px;height:74px;border-radius:50%;border:2px solid #ffffff55;background:#10161e99;color:#fff;font:700 28px system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;padding:0}
 #pad button.on{background:#1769c2cc;border-color:#fff}
-#pad [data-key=ArrowLeft]{left:14px}#pad [data-key=ArrowRight]{left:98px}
+/* Руль-ползунок: палец ведёт кружок по дорожке, отклонение от середины — угол руля; отпустили — возвращается (src/main.ts, steerPad) */
+#wheel{position:fixed;left:14px;bottom:calc(26px + env(safe-area-inset-bottom));width:min(190px,calc(100vw - 200px));height:74px;border-radius:37px;border:2px solid #ffffff55;background:#10161e99;touch-action:none}
+#wheel i{position:absolute;left:50%;top:18px;bottom:18px;width:2px;margin-left:-1px;background:#ffffff66;border-radius:1px}
+#wheel b{position:absolute;left:50%;top:50%;width:66px;height:66px;margin:-33px 0 0 -33px;border-radius:50%;background:#1769c2;border:2px solid #fff;display:grid;place-items:center;font-size:15px;letter-spacing:-1px;white-space:nowrap;pointer-events:none;transition:transform .12s ease-out}
+#wheel.on b{transition:none}
 #pad [data-key=ArrowUp]{right:14px;height:92px;border-radius:26px}#pad [data-key=ArrowDown]{right:98px}
 #pad .s{width:auto;height:auto;border-radius:10px;font-size:12px;font-weight:600;padding:8px 10px;bottom:calc(128px + env(safe-area-inset-bottom))}
 #pad [data-tap=KeyC]{left:14px}#pad [data-tap=KeyR]{left:92px}#pad [data-key=Space]{right:14px}
-@media (orientation:landscape) and (max-height:520px){.touch #map canvas{width:72px;height:72px}.touch #street{left:88px}.touch #toast{left:88px}.touch #speed{bottom:calc(101px + env(safe-area-inset-bottom))}.touch #pad button{width:64px;height:64px}.touch #pad [data-key=ArrowRight]{left:88px}.touch #pad [data-key=ArrowDown]{right:88px}.touch #pad [data-key=ArrowUp]{height:78px}.touch #pad .s{width:auto;height:auto;bottom:calc(104px + env(safe-area-inset-bottom))}}
+@media (orientation:landscape) and (max-height:520px){.touch #map canvas{width:72px;height:72px}.touch #street{left:88px}.touch #toast{left:88px}.touch #speed{bottom:calc(101px + env(safe-area-inset-bottom))}.touch #pad button{width:64px;height:64px}#wheel{height:64px;border-radius:32px}#wheel b{width:56px;height:56px;margin:-28px 0 0 -28px}.touch #pad [data-key=ArrowDown]{right:88px}.touch #pad [data-key=ArrowUp]{height:78px}.touch #pad .s{width:auto;height:auto;bottom:calc(104px + env(safe-area-inset-bottom))}}
 </style>
 </head>
 <body>
@@ -69,7 +73,7 @@ canvas{display:block}.p{position:fixed;background:#10161ecc;border-radius:12px;p
 <div id="score" class="p">Нарушения: <b id="count">0</b></div>
 <div id="bar"><button id="mode"></button><button id="time"></button><button id="weather"></button><button id="quality"></button><button id="detail"></button></div><div id="places"></div>
 <div id="pad">
-<button data-key="ArrowLeft" aria-label="Руль влево">◀</button><button data-key="ArrowRight" aria-label="Руль вправо">▶</button>
+<div id="wheel" role="slider" aria-label="Руль" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i></i><b>◀ ▶</b></div>
 <button data-key="ArrowDown" aria-label="Тормоз и задний ход">▼</button><button data-key="ArrowUp" aria-label="Газ">▲</button>
 <button class="s" data-tap="KeyC">Камера</button><button class="s" data-tap="KeyR">На дорогу</button><button class="s" data-key="Space">Ручник</button>
 </div>
