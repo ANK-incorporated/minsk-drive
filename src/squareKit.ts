@@ -60,7 +60,7 @@ export function look() {
   for (const k of ['black', 'red', 'stone', 'grain', 'patina', 'cast', 'pole', 'rim', 'metal', 'iron', 'leaf', 'flower']) lampTouched(mats[k]); return mats;
 }
 /** Сколько света от площади и проспекта предмет получает ночью помимо ближних фонарей. */
-const LIT: Record<string, number> = { City: 0.4, Clump: 0.1, Juniper: 0.1, Juniper2: 0.1, Pier: 0.12, Urn: 0.12, Bowl: 0.12 };
+const LIT: Record<string, number> = { City: 0.4, Clump: 0.1, Juniper: 0.1, Juniper2: 0.1, Pier: 0.12, Urn: 0.12, Bowl: 0.12, Exit: 0.12 };
 /** Расставляет предмет экземплярами. level — матрицы уже на своей высоте, иначе предмет поднимет рельеф. */
 export function scatter(scene: THREE.Scene, name: string, at: THREE.Matrix4[], { level = false, shadow = true, petals }: { level?: boolean; shadow?: boolean; petals?: number } = {}) {
   if (!at.length) return;

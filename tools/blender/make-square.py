@@ -409,54 +409,94 @@ for z in (.3, .62, .9): I.box((-.09, -.09, z), (.09, .09, z + .03), 'iron', 9)
 I.lathe([(.06, .97), (.035, .99), (.035, 1.0), (.055, 1.02), (.068, 1.06), (.055, 1.1), (.03, 1.12), (0, 1.13)], 'iron', 10); build('RailPost', I, 0, 24, .45)
 
 # ================= Выход метро на островке =================
-# Ноль — середина, −Y — к дороге, +Y — к площади. По краям два марша спускаются от площади к нижней площадке у дороги,
-# посередине лестница уходит под площадь, над ней наклонная чёрная плита с лавровой ветвью.
-X = Part(); XO, YO, CH, WT, HP = 5.9, 3.7, 1.5, .42, .5; FA, FB = 3.15, 5.48; N1, RI, RN = 8, .16, .33; DL = -N1 * RI; YT = 3.1; YL = YT - N1 * RN; YC = .55; N2 = 13
-out = [(-XO, YO), (-XO, -YO + CH), (-XO + CH, -YO), (XO - CH, -YO), (XO, -YO + CH), (XO, YO)]; j = WT * .4142; inn = [(-XO + WT, YO), (-XO + WT, -YO + CH + j), (-XO + CH + j, -YO + WT), (XO - CH - j, -YO + WT), (XO - WT, -YO + CH + j), (XO - WT, YO)]
+# Ноль — середина, −Y — к дороге, +Y — к площади. Со стороны площади две низкие ступени, за ними по краям два марша вниз, к площадке у дороги;
+# посередине лестница уходит под чёрную плиту, на которой лежит склонённое бронзовое знамя.
+# Форма плиты и знамени — фото с Викисклада «Minsk VictoryMonument 001 5828» (вид сбоку, 414 точек на метр по боку плиты).
+# Мерки: панорамы x+0366_z-0287 h137_plus2 (камера восстановлена по углам парапета), x+0369_z-0224 h039_plus2 (вид сбоку), x+0411_z-0234 h320_plus2; длина и место перил — по блеску на снимке Esri, выпуск 34007.
+X = Part(); XO, YO, CH, HP, YP, WS, WF = 5.9, 3.7, 1.5, .5, 1.75, .6, .5                  # парапет: полуширина, полуглубина, срез угла, высота, где кончается, толщина сбоку и спереди
+FA, FB, PZ, YT, N1, RI, RN = 3.65, XO - WS, .24, .9, 9, .14, .32; DL = PZ - N1 * RI; YB = YT - (N1 - 1) * RN   # боковой марш
+W0, YK, WX, WB, YC, YM, YE, YR, TH, ZH = 2.1, -1.75, 3.1, 3.25, .45, 1.72, 3.95, .08, .24, -.05   # проём средней лестницы, край тумбы; плита: полуширина, полуширина основания, край у дороги, перелом, край у площади; стенка основания, толщина плиты, верх проёма
 Z = lambda p, z: (p[0], p[1], z)
+def quad(pts, mat, flip=False, step=.7, k=1.0, tint=1.0): X.patch(*(pts[::-1] if flip else pts), 'stone' if mat == 'step' else mat, step, k, tint * (1.15 if mat == 'step' else 1))   # 'step' ночью не принимает свет фонарей
+c0 = XO + YO - CH - WF * math.sqrt(2); out = [(-XO, YP), (-XO, -YO + CH), (-XO + CH, -YO), (XO - CH, -YO), (XO, -YO + CH), (XO, YP)]
+inn = [(-FB, YP), (-FB, FB - c0), (-(c0 - YO + WF), -YO + WF), (c0 - YO + WF, -YO + WF), (FB, FB - c0), (FB, YP)]
 for i in range(5):
-    a, b, c, d = out[i], out[i + 1], inn[i], inn[i + 1]; X.patch(Z(a, -.6), Z(b, -.6), Z(b, HP - .09), Z(a, HP - .09), 'black', .7); X.patch(Z(d, DL), Z(c, DL), Z(c, HP - .09), Z(d, HP - .09), 'black', .7)
-    e = lambda p, q, k: (p[0] + (p[0] - q[0]) * k, p[1] + (p[1] - q[1]) * k); A, B2, C2, D2 = e(a, c, .1), e(b, d, .1), e(c, a, .1), e(d, b, .1)
-    X.patch(Z(A, HP - .09), Z(B2, HP - .09), Z(B2, HP), Z(A, HP), 'stone', 2); X.patch(Z(D2, HP - .09), Z(C2, HP - .09), Z(C2, HP), Z(D2, HP), 'stone', 2); X.patch(Z(A, HP), Z(B2, HP), Z(D2, HP), Z(C2, HP), 'stone', 2)
-for s in (-1, 1): X.patch(*[Z(p, z) for p, z in (((s * XO - (s < 0) * 0 - (s > 0) * WT, YO), -.6), ((s * XO + (s < 0) * WT, YO), -.6), ((s * XO + (s < 0) * WT, YO), HP), ((s * XO - (s > 0) * WT, YO), HP))][::-1], 'black', 1)
+    a, b, c, d = out[i], out[i + 1], inn[i], inn[i + 1]; quad((Z(a, -.6), Z(b, -.6), Z(b, HP - .09), Z(a, HP - .09)), 'black'); quad((Z(d, DL), Z(c, DL), Z(c, HP - .09), Z(d, HP - .09)), 'black')
+    e = lambda p, q, k: (p[0] + (p[0] - q[0]) * k, p[1] + (p[1] - q[1]) * k); A, B2, C2, D2 = e(a, c, .07), e(b, d, .07), e(c, a, .07), e(d, b, .07)
+    quad((Z(A, HP - .09), Z(B2, HP - .09), Z(B2, HP), Z(A, HP)), 'stone', step=2); quad((Z(D2, HP - .09), Z(C2, HP - .09), Z(C2, HP), Z(D2, HP)), 'stone', step=2); quad((Z(A, HP), Z(B2, HP), Z(D2, HP), Z(C2, HP)), 'stone', step=2, tint=.85)
 for s in (-1, 1):
-    x0, x1 = sorted((s * FA, s * FB))
-    X.box((x0, YT, -.3), (x1, YO, .0), 'step', .6, 1, '-z -y')
+    span = lambda u, v: tuple(sorted((s * u, s * v))); x0, x1 = span(FB, XO); quad((Z((x1, YP), -.6), Z((x0, YP), -.6), Z((x0, YP), HP - .09), Z((x1, YP), HP - .09)), 'black'); quad((Z((x1 + .042, YP), HP - .09), Z((x0 - .042, YP), HP - .09), Z((x0 - .042, YP), HP), Z((x1 + .042, YP), HP)), 'stone')
+    # Две ступени со стороны площади и верхняя площадка
+    x0, x1 = span(WX, 6.15); X.box((x0, 3.35, -.4), (x1, 3.75, PZ / 2), 'stone', .6, 1, '-z -y'); x0, x1 = span(XO, 6.15); X.box((x0, YP, -.4), (x1, 3.35, PZ / 2), 'stone', .6, 1, '-z')
+    x0, x1 = span(WX, XO); X.box((x0, YT, -.4), (x1, 3.35, PZ), 'stone', .6, 1, '-z -y'); x0, x1 = span(FB, XO); X.box((x0, YP, -.4), (x1, YT, PZ), 'stone', .6, 1, '-z -y +y')
+    # Марш
+    x0, x1 = span(FA, FB)
     for i in range(N1):
-        y, z = YT - i * RN, -i * RI; X.patch((x0, y, z - RI), (x1, y, z - RI), (x1, y, z), (x0, y, z), 'step', .6); X.patch((x0, y - RN, z - RI), (x1, y - RN, z - RI), (x1, y, z - RI), (x0, y, z - RI), 'step', .6)
-        for q in (.35, .85): X.patch((x0 + q, y - RN - .01, z - RI + .012), (x0 + q + .22, y - RN - .01, z - RI + .012), (x0 + q + .22, y, z + .02), (x0 + q, y, z + .02), 'black', 9)
-    X.box((x0, YT + .1, .0), (x1, YT + .4, .012), 'gold', 9, 1, '-z', None) if False else None
-    w = s * FA; X.patch(*[(w, y, z) for y, z in ((YL - .02, DL), (YO, DL), (YO, .0), (YL - .02, .0))][::(1 if s > 0 else -1)], 'stone', .6)      # щека марша со стороны прохода
-    a, b = s * (FA - .42), s * FA; lo, hi = min(a, b), max(a, b); X.box((lo, YC, DL), (hi, YO, .02), 'stone', .7, 1, '-z +z'); X.patch((lo, YC, .02), (hi, YC, .02), (hi, YO, .02), (lo, YO, .02), 'stone', .7)
-    for x in (s * (FA + .12), s * (FB - .12)):
-        L0 = lambda y: 0 if y > YT else max(DL, -(YT - y) / RN * RI)
-        for h in (.68, .92): X.tube([(x, YO - .1, h), (x, YT, h), (x, YL, DL + h), (x, YL - .35, DL + h)], .026, 'silver', 7)
-        for y in (YO - .12, YT - .7, YT - 1.6, YL - .3): X.tube([(x, y, L0(y)), (x, y, L0(y) + .92)], .022, 'silver', 7)
-W0 = FA - .42
-X.patch((-FB, -YO + WT, DL), (FB, -YO + WT, DL), (FB, YL, DL), (-FB, YL, DL), 'step', .7); X.patch((-FA, YL, DL), (FA, YL, DL), (FA, YC, DL), (-FA, YC, DL), 'step', .7)
-for i in range(N2):                                             # вниз под площадь
-    y, z = YC + i * .32, DL - i * .16; X.patch((W0, y, z - .16), (-W0, y, z - .16), (-W0, y, z), (W0, y, z), 'step', .8); X.patch((-W0, y, z - .16), (W0, y, z - .16), (W0, y + .32, z - .16), (-W0, y + .32, z - .16), 'step', .8)
-YE, ZE = YC + N2 * .32 + 3, DL - N2 * .16
-X.patch((-W0, YC + N2 * .32, ZE), (W0, YC + N2 * .32, ZE), (W0, YE, ZE), (-W0, YE, ZE), 'step', .9); X.patch((-W0, YE, ZE), (W0, YE, ZE), (W0, YE, -.3), (-W0, YE, -.3), 'stone', .8)
-for s in (-1, 1): X.patch(*[(s * W0, y, z) for y, z in ((YC, ZE), (YE, ZE), (YE, .0), (YC, .0))][::(1 if s < 0 else -1)], 'stone', .7)
-X.patch((-W0, YE, -.35), (W0, YE, -.35), (W0, YC, -.12), (-W0, YC, -.12), 'black', .9)
-for q in (1.6, 3.4, 5.2): X.box((-1.6, YC + q, -.42 - q * .02), (1.6, YC + q + .14, -.36 - q * .02), 'bulb', 9, 1, '+z')
-f = lambda x, y: (x, y, .95 + (y - YC) / (YO + .25 - YC) * (.42 - .95)); WX = 3.5 # наклонная плита
-X.patch(f(-WX, YC - .1), f(WX, YC - .1), f(WX, YO + .25), f(-WX, YO + .25), 'black', .6); g0 = lambda x, y, z: (x, y, z)
-# Торец плиты — пояс 0,35 м со светлой кромкой, под ним стенка отступает вглубь: на снимках здесь тёмная ниша
-BT = .6; YR = YC + .35
-X.patch(g0(-WX, YC - .1, BT), g0(WX, YC - .1, BT), g0(WX, YC - .1, .9), g0(-WX, YC - .1, .9), 'black', .6); X.patch(g0(-WX, YC - .11, .9), g0(WX, YC - .11, .9), f(WX, YC - .11), f(-WX, YC - .11), 'stone', 1.2)
-X.patch(g0(WX, YC - .1, BT), g0(-WX, YC - .1, BT), g0(-WX, YR, BT), g0(WX, YR, BT), 'black', .6); X.patch(g0(-WX, YR, -.12), g0(WX, YR, -.12), g0(WX, YR, BT), g0(-WX, YR, BT), 'black', .6)
-X.patch(g0(WX, YO + .25, -.4), g0(-WX, YO + .25, -.4), f(-WX, YO + .25), f(WX, YO + .25), 'black', .6)
-for s in (-1, 1):
-    X.patch(*[g0(s * WX, YR, -.12), g0(s * WX, YO + .25, -.4), f(s * WX, YO + .25), f(s * WX, YR)][::s], 'black', .6); X.patch(*[g0(s * WX, YC - .1, BT), g0(s * WX, YR, BT), f(s * WX, YR), f(s * WX, YC - .1)][::s], 'black', .6)
-X.patch(g0(-WX, YR, -.12), g0(-WX, YC + .75, -.14), g0(WX, YC + .75, -.14), g0(WX, YR, -.12), 'black', 2)
-for x in (-WX + .06, WX - .3): X.patch(*[tuple(Vector(f(a, b)) + Vector((0, 0, .012))) for a, b in ((x, YC), (x + .24, YC), (x + .24, YO + .15), (x, YO + .15))], 'stone', 9)
-R = random.Random(12)
-for s in (-1, 1):
-    pts = [Vector(f(s * (.1 + t * .24), 2.0 + math.sin(t * .5) * .28)) + Vector((0, 0, .07)) for t in range(9)]; X.tube(pts, .035, 'bronze', 6)
-    for k in range(70): t = R.random() * 7.9; i = int(t); o = pts[i].lerp(pts[i + 1], t - i); X.leaf(o, Vector((s * .8, R.uniform(-1, 1), R.uniform(.05, .5))), (0, 0, 1), .3, .075, 'bronze', R.uniform(.8, 1.5))
+        y, z = YT - i * RN, PZ - i * RI; quad(((x0, y, z - RI), (x1, y, z - RI), (x1, y, z), (x0, y, z)), 'step', step=.6, tint=.6)
+        if i < N1 - 1: quad(((x0, y - RN, z - RI), (x1, y - RN, z - RI), (x1, y, z - RI), (x0, y, z - RI)), 'step', step=.6)
+    # Щека между маршем и средней лестницей: верх идёт наклонно, как марш
+    x0, x1 = span(W0, FA); ck = lambda y: .3 + (y - YR) * RI / RN; quad(((x0, YK, ck(YK)), (x1, YK, ck(YK)), (x1, YR, ck(YR)), (x0, YR, ck(YR))), 'stone', step=.6); quad(((x0, YK, DL), (x1, YK, DL), (x1, YK, ck(YK)), (x0, YK, ck(YK))), 'black')
+    for v, q in ((W0, s > 0), (FA, s < 0)): quad(((s * v, YK, DL - 2 * (v == W0)), (s * v, YR, DL - 2 * (v == W0)), (s * v, YR, ck(YR)), (s * v, YK, ck(YK))), 'black', q)
+    x0, x1 = span(WB, FA); X.box((x0, YR, DL), (x1, YT, .3), 'stone', .6, 1, '-z -y')
+    # Перила: две трубы вдоль спуска на кронштейнах, стойки — снаружи марша
+    RT, RB = 2.15, -1.7; nose = lambda y: .58 - (RT - y) * .4                    # прямая линия, как на снимке сбоку
+    for xr, xp, ys, foot in ((FA + .2, FA - .1, (1.95, 1.05, .15, -.65, -1.4), lambda y: PZ if y > YT else .3 if y > YR else ck(y)), (FB - .16, FB + .16, (1.95, 1.2, .3), lambda y: PZ if y > YP else HP)):
+        for h in (.7, .92): X.tube([(s * xr, RT, nose(RT) + h), (s * xr, RB, nose(RB) + h)], .03, 'silver', 8)
+        for y in (RT, RB): X.tube([(s * xr, y, nose(y) + .7), (s * xr, y, nose(y) + .92)], .022, 'silver', 6)
+        for y in ys:
+            X.tube([(s * xp, y, foot(y)), (s * xp, y, nose(y) + 1.02)], .022, 'silver', 7); X.lathe([(.05, 0), (.05, .012), (.024, .016)], 'silver', 8, (s * xp, y, foot(y)))
+            for h in (.7, .92): X.tube([(s * xp, y, nose(y) + h), (s * xr, y, nose(y) + h)], .009, 'silver', 5)
+        for y in ((-.5, -1.4) if xp > xr else ()): X.tube([(s * FB, y, nose(y) + .7), (s * xr, y, nose(y) + .7)], .012, 'silver', 5)
+# Нижняя площадка
+yf = -YO + WF; quad(((-FB, YB, DL), (-FB, FB - c0, DL), (FB, FB - c0, DL), (FB, YB, DL)), 'step'); quad((Z(inn[1], DL), Z(inn[2], DL), Z(inn[3], DL), Z(inn[4], DL)), 'step'); quad(((-W0, YB, DL), (W0, YB, DL), (W0, -.7, DL), (-W0, -.7, DL)), 'step') if YB < -.7 else None
+# Средняя лестница под плиту: вся внутри проёма в земле, наружу из-под плиты ничего не выходит
+y, z = YB, DL
+while y < 3.2: quad(((W0, y, z - .16), (-W0, y, z - .16), (-W0, y, z), (W0, y, z)), 'step', step=.8, tint=.6); quad(((-W0, y, z - .16), (W0, y, z - .16), (W0, y + .32, z - .16), (-W0, y + .32, z - .16)), 'step', step=.8); y += .32; z -= .16
+for s in (-1, 1): quad([(s * W0, u, v) for u, v in ((YR, z), (y, z), (y, ZH), (YR, ZH))], 'stone', s > 0)
+quad(((-W0, y, z), (W0, y, z), (W0, y, ZH), (-W0, y, ZH)), 'black', True); quad(((-W0, y, ZH), (W0, y, ZH), (W0, YR, ZH), (-W0, YR, ZH)), 'black')
+for q in (.8, 1.9): X.box((-1.4, YR + q, ZH - .05), (1.4, YR + q + .12, ZH - .01), 'bulb', 9, 1, '+z')
+# Плита: у дороги ровная, дальше спускается к площади; под ней основание той же формы, шире на ладонь. По обоим краям светлая кромка.
+zt = lambda y: .97 if y < YM else .97 + (y - YM) / (YE - YM) * (.38 - .97); f = lambda x, y: (x, y, zt(y)); g0 = lambda x, y, z: (x, y, z)
+def deck(w, ya, ye, top, low, mat):
+    """Плита с кромкой: top — высота верха по пути, low — до какой высоты идут бока."""
+    e = .025; cut = (ya, YM, ye)
+    for a, c in zip(cut, cut[1:]):
+        quad(((-w - e, a - (e if a == ya else 0), top(a)), (w + e, a - (e if a == ya else 0), top(a)), (w + e, c + (e if c == ye else 0), top(c)), (-w - e, c + (e if c == ye else 0), top(c))), mat, step=.6)
+        for s in (-1, 1):
+            quad(((s * w, a, low(a)), (s * w, c, low(c)), (s * w, c, top(c) - .04), (s * w, a, top(a) - .04)), 'black', s < 0); quad(((s * (w + e), a - (e if a == ya else 0), top(a) - .04), (s * (w + e), c + (e if c == ye else 0), top(c) - .04), (s * (w + e), c + (e if c == ye else 0), top(c)), (s * (w + e), a - (e if a == ya else 0), top(a))), 'stone', s < 0, tint=.8)
+    for v, q in ((ya, False), (ye, True)):
+        k = -e if v == ya else e; quad(((-w, v, low(v)), (w, v, low(v)), (w, v, top(v) - .04), (-w, v, top(v) - .04)), 'black', q); quad(((-w - e, v + k, top(v) - .04), (w + e, v + k, top(v) - .04), (w + e, v + k, top(v)), (-w - e, v + k, top(v))), 'stone', q, tint=.8)
+deck(WX, YC, YE, zt, lambda y: zt(y) - TH, 'black'); zb = lambda y: zt(max(y, YC)) - TH
+deck(WB, YR, YE - .22, zb, lambda y: ZH if y == YR else -.4, 'black')
+for s in (-1, 1): x0, x1 = span(W0, WB); quad(((x0, YR, -.6), (x1, YR, -.6), (x1, YR, ZH), (x0, YR, ZH)), 'black')
+quad(((-WX, YE, -.4), (WX, YE, -.4), (WX, YE, zt(YE) - TH), (-WX, YE, zt(YE) - TH)), 'black', True)
+for s in (-1, 1): quad(((s * WX, YE - .3, -.4), (s * WX, YE, -.4), (s * WX, YE, zt(YE) - TH), (s * WX, YE - .3, zt(YE - .3) - TH)), 'black', s < 0)
 build('Exit', X, None, 48, .12, 6)
+# Знамя: полотнище раскинуто поперёк плиты складками-дугами, у бокового края собрано жгутами вокруг древка, с другой стороны свисает шнур с кистями
+def banner(name, m):
+    X = Part(); R = random.Random(12); P = lambda x, y, h=0: (m * x, y, zt(y) + h)
+    def sheet(nu, nv, at):
+        G = [[Vector(at(-1 + 2 * i / nu, j / nv)) for i in range(nu + 1)] for j in range(nv + 1)]
+        for j in range(nv):
+            for i in range(nu): q = [G[j][i], G[j][i + 1], G[j + 1][i + 1], G[j + 1][i]]; X.face(q if m > 0 else q[::-1], 'patina', 1, 1.1, True)
+    def cloth(u, t):
+        sag = max(0, 1 - abs(u) ** 3.2); x = .14 + 1.88 * u; y = YC + .02 + .3 * (1 - sag) + 3.15 * t * sag + .04 * math.sin(u * 5 + t * 9); w = 6.2 * t ** .85 + .22 * math.sin(u * 2.4) + .15 * u
+        crest = (.5 - .5 * math.cos(w * TAU)) * (.7 + .4 * math.sin(w * 1.9 + 1)) + .12 * math.sin(w * 9 + u * 3); edge = min(1, (1 - t) * 14) * min(1, (1 - abs(u)) * 12); return P(x, y, max(.006, (.03 + (.05 + .07 * sag) * crest) * (.15 + .85 * edge)))
+    sheet(36, 84, cloth)
+    def roll(u, t):                                              # собранная часть: складки вдоль древка, валик выше у дороги
+        y = YC + .5 + 2.45 * t; wide = .5 - .14 * t + .05 * math.sin(t * 7); x = -1.93 - .1 * t + wide * u * (.8 + .2 * math.sin(t * 5 + 1)) + .03 * math.sin(t * 11); arch = max(0, 1 - u * u) ** .6 * min(1, t * 9 + .25) * min(1, (1 - t) * 6 + .1)
+        return P(x, y, max(.006, arch * (.2 - .07 * t) * (1 + .3 * math.sin(u * 8 + t * 3.1) + .1 * math.sin(u * 17 - t * 6))))
+    sheet(40, 30, roll)
+    X.tube([P(-2.08, 1.35, .1), P(-2.1, YM + .05, .09), P(-2.17, 3.55, .06)], .055, 'patina', 10); a, c = P(-2.17, 1.18, 0), P(-1.95, 1.42, .2); X.box((min(a[0], c[0]), a[1], a[2]), (max(a[0], c[0]), c[1], c[2]), 'patina', 9, 1, '-z')
+    for d in (0, .1):                                            # шнур с кистями
+        pts = [P(2.0 + d + .25 * t + .05 * math.sin(t * 6 + d * 20), YC + .3 + t * (1.9 + d * 3), .035) for t in (k / 10 for k in range(11))]; X.tube(pts, .022, 'patina', 6); e = Vector(pts[-1]); g = Vector(pts[-1]) - Vector(pts[-2]); g.normalize(); X.tube([e, e + g * .05, e + g * .26], [.05, .045, .075], 'patina', 8)
+    build(name, X, None, 32, .2, 4)
+banner('Banner', 1); banner('BannerM', -1)
+# Две светлые дорожки для колясок лежат только на юго-западном марше выхода у Захарова
+X = Part(); nose = lambda y: PZ - (YT - y) / RN * RI
+for x in (-FB + .2, -FB + .85):
+    for (ya, za), (yb, zb) in (((3.35, PZ + .015), (YT, PZ + .015)), ((YT, PZ + .015), (YB - RN, DL + .015)), ((4.15, .01), (3.35, PZ + .015))): X.patch((x, yb, zb), (x + .4, yb, zb), (x + .4, ya, za), (x, ya, za), 'stone', .7, 1, 1.2); [X.patch(*[(v, ya, za - .3), (v, yb, zb - .3), (v, yb, zb), (v, ya, za)][::q], 'stone', 9) for v, q in ((x, 1), (x + .4, -1))]
+build('ExitRamp', X, None, 24, .3, 4)
 
 # ================= Вазон на кованой подставке, гряда цветов, стланик в ящике =================
 def tuft(s, n, c, r, h, mat, L, W, tone, R, up=.5):

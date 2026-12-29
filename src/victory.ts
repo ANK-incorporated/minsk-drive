@@ -214,6 +214,8 @@ export function buildVictory(scene: THREE.Scene, wet: (x: number, z: number) => 
   scatter(scene, 'Monument', [put(0, 0, 0, base)], { level: true });
   scatter(scene, 'Wreath', [0, 1, 2, 3].map((i) => { const a = Math.PI / 4 + (i * Math.PI) / 2; return put(Math.sin(a) * 14.95, Math.cos(a) * 14.95, a, base); }), { level: true });
   scatter(scene, 'Flame', [put(0.2, 23.3)]); scatter(scene, 'Exit', [-1, 1].map((k) => tilted(AXIS + k * EXIT.x, EXIT.z, k)), { level: true });
+  joined(scene, 'patina', [['BannerM', tilted(AXIS - EXIT.x, EXIT.z, -1)], ['Banner', tilted(AXIS + EXIT.x, EXIT.z, 1)]], 0.35);
+  joined(scene, 'stone', [['ExitRamp', tilted(AXIS + EXIT.x, EXIT.z, 1)]], 0.25); // дорожки для колясок — только у выхода к Захарова
   // Камни двенадцати городов-героев лицом к площади: порядок названий — от обелиска, за каждым чёрный светильник
   const at = (k: number, x: number, z: number, y = 0) => put(MID + k * x, z, (-k * Math.PI) / 2, y), rows = [-1, 1].flatMap((k) => ROW(k).map((z) => [k, z])), stones = rows.map(([k, z]) => at(k, 15.2, z));
   scatter(scene, 'City', stones); scatter(scene, 'Bollard', rows.map(([k, z]) => at(k, 16.05, z)));
@@ -227,7 +229,7 @@ export function buildVictory(scene: THREE.Scene, wet: (x: number, z: number) => 
     for (let row = 0; row < 4; row++) for (let w = 0; w < 3; w++) for (let t = -14; t < 14; t += 0.38) { const o = (row - 1.5) * 3.5 + (w - 1) * 0.36, x = AXIS + k * (20 + (t * 0.64 + o * 0.77)), z = 11.5 - t * 0.77 + o * 0.64; if (inRing(x, z, bed)) clump(red[k < 0 ? 0 : 1], x, z); }
   }
   r.forEach((p, i) => { const q = r[(i + 1) % r.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n: V2 = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l], s = n[0] * (AXIS - p[0]) + n[1] * (23 - p[1]) > 0 ? 1 : -1;
-    for (let t = 0.2; t < l; t += 0.38) for (let w = 0; w < 3; w++) { const x = p[0] + ((q[0] - p[0]) * t) / l + n[0] * s * w * 0.36, z = p[1] + ((q[1] - p[1]) * t) / l + n[1] * s * w * 0.36, side = Math.abs(x - AXIS); if (z > 43.4 && side > 15.4) clump(red[x < 0 ? 2 : 3], x, z); else if (z < -4.2 && side > 3 && w < 2) clump(yellow, x, z); } });
+    for (let t = 0.2; t < l; t += 0.38) for (let w = 0; w < 3; w++) { const x = p[0] + ((q[0] - p[0]) * t) / l + n[0] * s * w * 0.36, z = p[1] + ((q[1] - p[1]) * t) / l + n[1] * s * w * 0.36, side = Math.abs(x - AXIS); if (z > 43.4 && side > 15.4) { if (!inExit(...world(x, z), 0.3)) clump(red[x < 0 ? 2 : 3], x, z); } else if (z < -4.2 && side > 3 && w < 2) clump(yellow, x, z); } });
   for (const l of red) scatter(scene, 'Clump', l, { shadow: false }); scatter(scene, 'Clump', yellow, { shadow: false, petals: 0xe6b422 });
   for (const m of [...stones, ...pots]) note('monument', m.elements[12], m.elements[14]);
   // Плиты под камнями и стенка клумбы: брус от p до q, ширина откладывается вправо по ходу; развёртка в метрах / size
