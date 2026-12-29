@@ -20,17 +20,18 @@ const picture = (v: unknown): v is Picture => v instanceof HTMLImageElement || v
  */
 export function slimTextures(scene: THREE.Scene, dynamic: THREE.Object3D, limit = 512) {
   const users = new Map<Src, Set<THREE.Texture>>(), keep = new Set<Src>();
-  const see = (v: unknown, live: boolean) => {
+  const see = (v: unknown, live: boolean, whole = false) => {
     const t = v as THREE.Texture; if (!t || !t.isTexture || !t.source || !picture(t.source.data)) return;
-    if (live && t.source.data instanceof HTMLCanvasElement) { keep.add(t.source); return; }
+    if ((whole && t.source.data instanceof HTMLImageElement) || (live && t.source.data instanceof HTMLCanvasElement)) { keep.add(t.source); return; }
     let set = users.get(t.source); if (!set) users.set(t.source, (set = new Set())); set.add(t);
   };
   scene.traverse((o) => {
     const mats = (o as THREE.Mesh).material; if (!mats) return;
     let live = false; for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === dynamic) { live = true; break; }
     for (const m of [mats].flat() as (THREE.Material & { uniforms?: Record<string, { value: unknown }> })[]) {
-      const bag = m as unknown as Record<string, unknown>; for (const k in bag) see(bag[k], live);
-      if (m.uniforms) for (const k in m.uniforms) see(m.uniforms[k]?.value, live);
+      // вырезные текстуры из файлов (листва, деревья-картинки) остаются полными; нарисованные холсты с надписями уменьшаются — у уменьшенной листвы край выреза на экране телефона шёл квадратами
+      const cut = m.alphaTest > 0, bag = m as unknown as Record<string, unknown>; for (const k in bag) see(bag[k], live, cut);
+      if (m.uniforms) for (const k in m.uniforms) see(m.uniforms[k]?.value, live, cut);
     }
   });
   let saved = 0;
