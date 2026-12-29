@@ -1,64 +1,161 @@
 import * as THREE from 'three';
 
-// Город собран в сетки «по материалу»: одна сетка тянется на весь район, и видеокарта рисует её целиком,
-// даже когда в кадре один перекрёсток. Здесь большие неподвижные сетки режутся на квадраты SIZE × SIZE метров:
-// квадраты за спиной и за краем кадра (и за краем карты теней) отбрасываются сами.
+// Город собран в сетки «по материалу»: одна сетка тянется на весь район, и видеокарта рисовала её целиком,
+// даже когда в кадре один перекрёсток. Здесь большие неподвижные сетки и наборы одинаковых предметов режутся
+// на квадраты SIZE × SIZE метров: квадраты за спиной, за краем кадра и за краем карты теней отбрасываются сами.
 // Исходная сетка остаётся на месте пустой, квадраты — её дети: кто прячет или показывает её целиком, продолжает работать.
-const SIZE = 250, MIN = 3000;
+// Заодно одинаковые вершины соседних треугольников склеиваются в одну (памяти в 2–4 раза меньше),
+// а копия геометрии в памяти страницы освобождается, как только данные ушли в видеокарту.
+/** Сторона квадрата, м. */
+export const SIZE = 250;
+const MIN = 3000;
+/** Все квадраты: середина и радиус — для отсечения по дальности. */
+const cells: { o: THREE.Object3D; c: THREE.Vector3; r: number }[] = [];
+
+function drop(this: THREE.BufferAttribute) { const a = this as unknown as { array: THREE.TypedArray | null; bytes?: number }; a.bytes = a.array!.byteLength; a.array = null; } // bytes — для замера нагрузки (tools/check/perf.mjs)
+/** Копия в памяти страницы больше не нужна, когда данные ушли в видеокарту. Границы посчитаны заранее. */
+export function release(g: THREE.BufferGeometry) {
+  if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingBox) g.computeBoundingBox();
+  for (const k in g.attributes) { const a = g.attributes[k] as THREE.BufferAttribute; if (!(a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute && a.usage === THREE.StaticDrawUsage) a.onUpload(drop); }
+  if (g.index) g.index.onUpload(drop);
+}
+const keyOf = (x: number, z: number) => (Math.floor(x / SIZE) + 512) * 1024 + Math.floor(z / SIZE) + 512;
+const inherit = (tile: THREE.Mesh, m: THREE.Mesh) => {
+  tile.castShadow = m.castShadow; tile.receiveShadow = m.receiveShadow; tile.renderOrder = m.renderOrder; tile.layers.mask = m.layers.mask;
+  tile.onBeforeRender = m.onBeforeRender; tile.onAfterRender = m.onAfterRender; tile.customDepthMaterial = m.customDepthMaterial; tile.customDistanceMaterial = m.customDistanceMaterial;
+  tile.userData = { ...m.userData, tile: true }; tile.matrixAutoUpdate = false;
+};
+const note = (o: THREE.Object3D, s: THREE.Sphere) => cells.push({ o, c: s.center.clone(), r: s.radius });
+
+/** Сетка из треугольников list: одинаковые вершины склеены, индекс короткий, если хватает. */
+function part(g: THREE.BufferGeometry, list: number[] | Uint32Array, at: (t: number, k: number) => number) {
+  const names = Object.keys(g.attributes), src = names.map((n) => g.attributes[n] as THREE.BufferAttribute), n = list.length * 3;
+  const plain = src.every((a) => a.array instanceof Float32Array && !(a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute);
+  const index = new Uint32Array(n), order = new Uint32Array(n); let count = 0;
+  if (plain) {
+    // Склейка по содержимому: вершина — её числа во всех атрибутах подряд; таблица с открытой адресацией
+    const words = src.map((a) => { const f = a.array as Float32Array; return new Uint32Array(f.buffer, f.byteOffset, f.length); }), sizes = src.map((a) => a.itemSize);
+    let cap = 16; while (cap < n * 2) cap *= 2; const table = new Int32Array(cap).fill(-1), mask = cap - 1;
+    for (let i = 0; i < list.length; i++) for (let k = 0; k < 3; k++) {
+      const v = at(list[i], k); let h = 0x811c9dc5;
+      for (let a = 0; a < words.length; a++) { const w = words[a], s = sizes[a], o = v * s; for (let j = 0; j < s; j++) h = Math.imul(h ^ w[o + j], 0x01000193); }
+      let slot = (h ^ (h >>> 15)) & mask, found = -1;
+      for (;;) {
+        const e = table[slot]; if (e < 0) break;
+        const u = order[e]; let same = true;
+        for (let a = 0; a < words.length && same; a++) { const w = words[a], s = sizes[a], o1 = v * s, o2 = u * s; for (let j = 0; j < s; j++) if (w[o1 + j] !== w[o2 + j]) { same = false; break; } }
+        if (same) { found = e; break; }
+        slot = (slot + 1) & mask;
+      }
+      if (found < 0) { found = count; order[count++] = v; table[slot] = found; }
+      index[i * 3 + k] = found;
+    }
+  } else {
+    const remap = new Map<number, number>();
+    for (let i = 0; i < list.length; i++) for (let k = 0; k < 3; k++) { const v = at(list[i], k); let w = remap.get(v); if (w === undefined) { w = count; remap.set(v, w); order[count++] = v; } index[i * 3 + k] = w; }
+  }
+  const out = new THREE.BufferGeometry();
+  src.forEach((a, i) => {
+    const size = a.itemSize, from = a.array, to = new (from.constructor as { new (n: number): THREE.TypedArray })(count * size);
+    for (let v = 0; v < count; v++) { const o = order[v] * size; for (let k = 0; k < size; k++) to[v * size + k] = from[o + k]; }
+    out.setAttribute(names[i], new THREE.BufferAttribute(to, size, a.normalized));
+  });
+  if (plain || g.index) out.setIndex(new THREE.BufferAttribute(count > 65535 ? index : Uint16Array.from(index), 1));
+  else { // без склейки и без индекса исходная сетка шла тройками: порядок уже верный
+  }
+  out.computeBoundingSphere(); out.computeBoundingBox(); release(out);
+  return out;
+}
 
 export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
-  const big: THREE.Mesh[] = [];
+  const t0 = performance.now(), big: THREE.Mesh[] = [], sets: THREE.InstancedMesh[] = [], small: THREE.Mesh[] = [];
   const walk = (o: THREE.Object3D) => {
-    if (skip.includes(o)) return;
-    const m = o as THREE.Mesh;
-    if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh && !(m as unknown as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(m.material) && !m.geometry.morphAttributes.position && m.geometry.attributes.position) {
+    if (skip.includes(o) || o.userData.live) return;
+    const m = o as THREE.Mesh, inst = o as THREE.InstancedMesh;
+    if (inst.isInstancedMesh) { if (inst.frustumCulled && inst.count >= 12) sets.push(inst); }
+    else if (m.isMesh && !(m as unknown as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(m.material) && !m.geometry.morphAttributes.position && m.geometry.attributes.position) {
       const g = m.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3;
-      if (n >= MIN) { g.computeBoundingBox(); const b = g.boundingBox!; if (Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > SIZE * 1.6) big.push(m); }
+      g.computeBoundingBox(); const b = g.boundingBox!;
+      if (n >= MIN && Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > SIZE * 1.6) big.push(m); else small.push(m);
     }
     for (const c of o.children) walk(c);
   };
   walk(scene);
-  let made = 0;
+  let made = 0, before = 0, after = 0;
   for (const m of big) {
     const g = m.geometry, pos = g.attributes.position as THREE.BufferAttribute, idx = g.index, n = (idx ? idx.count : pos.count) / 3;
-    const at = (t: number, k: number) => (idx ? idx.getX(t * 3 + k) : t * 3 + k);
+    const ia = idx ? idx.array : null, at = (t: number, k: number) => (ia ? ia[t * 3 + k] : t * 3 + k);
     // треугольник — в квадрат, где лежит его середина
-    const cells = new Map<number, number[]>();
+    const lists = new Map<number, number[]>(), p = pos.array as Float32Array, step = pos.itemSize;
     for (let t = 0; t < n; t++) {
-      const a = at(t, 0), b = at(t, 1), c = at(t, 2);
-      const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
-      const key = (Math.floor(x / SIZE) + 512) * 1024 + Math.floor(z / SIZE) + 512;
-      let list = cells.get(key); if (!list) cells.set(key, (list = [])); list.push(t);
+      const a = at(t, 0) * step, b = at(t, 1) * step, c = at(t, 2) * step;
+      const key = keyOf((p[a] + p[b] + p[c]) / 3, (p[a + 2] + p[b + 2] + p[c + 2]) / 3);
+      let list = lists.get(key); if (!list) lists.set(key, (list = [])); list.push(t);
     }
-    if (cells.size < 2) continue;
     // мелкие остатки — в один общий кусок, чтобы не плодить вызовы отрисовки
     const parts: number[][] = [], rest: number[] = [];
-    for (const list of cells.values()) if (list.length < 150) rest.push(...list); else parts.push(list);
+    for (const list of lists.values()) if (list.length < 150 && lists.size > 1) rest.push(...list); else parts.push(list);
     if (rest.length) parts.push(rest);
-    const names = Object.keys(g.attributes);
+    before += pos.count;
     for (const list of parts) {
-      const out = new THREE.BufferGeometry(), remap = new Map<number, number>(), order: number[] = [], index = new Uint32Array(list.length * 3);
-      for (let i = 0; i < list.length; i++) for (let k = 0; k < 3; k++) {
-        const v = at(list[i], k); let w = remap.get(v);
-        if (w === undefined) { w = order.length; remap.set(v, w); order.push(v); }
-        index[i * 3 + k] = w;
-      }
-      for (const name of names) {
-        const src = g.attributes[name] as THREE.BufferAttribute, size = src.itemSize, from = src.array;
-        const to = new (from.constructor as { new (n: number): THREE.TypedArray })(order.length * size);
-        for (let i = 0; i < order.length; i++) for (let k = 0; k < size; k++) to[i * size + k] = from[order[i] * size + k];
-        out.setAttribute(name, new THREE.BufferAttribute(to, size, src.normalized));
-      }
-      if (idx) out.setIndex(order.length > 65535 ? new THREE.BufferAttribute(index, 1) : new THREE.BufferAttribute(Uint16Array.from(index), 1));
-      out.computeBoundingSphere(); out.computeBoundingBox();
-      const tile = new THREE.Mesh(out, m.material);
-      tile.castShadow = m.castShadow; tile.receiveShadow = m.receiveShadow; tile.renderOrder = m.renderOrder; tile.layers.mask = m.layers.mask;
-      tile.onBeforeRender = m.onBeforeRender; tile.onAfterRender = m.onAfterRender; tile.customDepthMaterial = m.customDepthMaterial; tile.customDistanceMaterial = m.customDistanceMaterial;
-      tile.userData = m.userData; tile.matrixAutoUpdate = false;
-      m.add(tile); made++;
+      const out = part(g, list, at), tile = new THREE.Mesh(out, m.material); inherit(tile, m);
+      m.add(tile); note(tile, out.boundingSphere!); made++; after += out.attributes.position.count;
     }
     g.dispose(); m.geometry = new THREE.BufferGeometry(); m.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -1e6, 0), 0);
     m.castShadow = false;
   }
-  return { split: big.length, made };
+  // Наборы одинаковых предметов (столбы, ограждения, вазоны): экземпляры — по квадратам. Наборы, которые меняются на ходу, помечены userData.live и сюда не попадают
+  let split = 0;
+  for (const s of sets) {
+    const lists = new Map<number, number[]>(), e = s.instanceMatrix.array as Float32Array;
+    for (let i = 0; i < s.count; i++) { const key = keyOf(e[i * 16 + 12], e[i * 16 + 14]); let list = lists.get(key); if (!list) lists.set(key, (list = [])); list.push(i); }
+    if (lists.size < 2) continue;
+    const g = s.geometry, own = Object.keys(g.attributes).filter((k) => (g.attributes[k] as THREE.InstancedBufferAttribute).isInstancedBufferAttribute);
+    if (!g.boundingBox) g.computeBoundingBox(); if (!g.boundingSphere) g.computeBoundingSphere();
+    for (const list of lists.values()) {
+      let geo = g;
+      if (own.length) { // у набора свои числа на каждый экземпляр (свет от фонарей): общие данные остаются общими, свои — режутся
+        geo = new THREE.BufferGeometry(); geo.index = g.index; Object.assign(geo.attributes, g.attributes); geo.boundingBox = g.boundingBox; geo.boundingSphere = g.boundingSphere;
+        for (const k of own) { const a = g.attributes[k] as THREE.InstancedBufferAttribute, size = a.itemSize, to = new (a.array.constructor as { new (n: number): THREE.TypedArray })(list.length * size); list.forEach((i, j) => { for (let q = 0; q < size; q++) to[j * size + q] = a.array[i * size + q]; }); geo.setAttribute(k, new THREE.InstancedBufferAttribute(to, size, a.normalized, a.meshPerAttribute)); }
+      }
+      const tile = new THREE.InstancedMesh(geo, s.material, list.length); inherit(tile, s);
+      list.forEach((i, j) => { (tile.instanceMatrix.array as Float32Array).set(e.subarray(i * 16, i * 16 + 16), j * 16); });
+      if (s.instanceColor) { const c = s.instanceColor.array as Float32Array; tile.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3); list.forEach((i, j) => { (tile.instanceColor!.array as Float32Array).set(c.subarray(i * 3, i * 3 + 3), j * 3); }); }
+      tile.computeBoundingSphere(); s.add(tile); note(tile, tile.boundingSphere!); made++;
+    }
+    s.count = 0; s.castShadow = false; split++;
+  }
+  for (const m of small) release(m.geometry);
+  calm(scene);
+  return { split: big.length, sets: split, made, vertices: `${before} → ${after}`, ms: Math.round(performance.now() - t0) };
+}
+
+/** Квадраты целиком за туманом не рисуются вовсе (и в тени, и в зеркалах). */
+export function cullTiles(eye: THREE.Vector3, far: number) {
+  for (const t of cells) t.o.visible = Math.hypot(t.c.x - eye.x, t.c.z - eye.z) - t.r < far;
+}
+/**
+ * Первые кадры рисуют всё подряд, без отсечения по кадру: данные уходят в видеокарту и шейдеры собираются сразу,
+ * а не рывками, когда предмет впервые попадает в кадр или в тень при езде.
+ */
+const culled = new Map<THREE.Object3D, boolean>();
+export function warmAll(scene: THREE.Scene, on: boolean) {
+  // пустые сетки-родители квадратов не трогаем: без отсечения движок стал бы собирать для них шейдер «без нормалей», а его добавки ночного света не собираются
+  if (on) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && o.frustumCulled && m.geometry.attributes.position && !(m as unknown as THREE.InstancedMesh & { count: number }).isInstancedMesh || ((m as unknown as THREE.InstancedMesh).isInstancedMesh && o.frustumCulled && (m as unknown as THREE.InstancedMesh).count > 0)) { culled.set(o, true); o.frustumCulled = false; } });
+  else { for (const o of culled.keys()) o.frustumCulled = true; culled.clear(); }
+}
+
+/**
+ * Один материал на сетке и на наборе экземпляров (или на предметах с тенью и без) заставляет движок заново подбирать ему программу
+ * при каждой смене вида предмета — до полутора сотен раз за кадр (4 мс). Порядок отрисовки сдвигается на тысячные доли,
+ * чтобы предметы одного вида шли подряд: смен остаётся по одной на вид. Прозрачные не трогаем — у них порядок значит.
+ */
+function calm(scene: THREE.Scene) {
+  const kinds = new Map<THREE.Material, Map<string, THREE.Mesh[]>>();
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh; if (!m.isMesh || Array.isArray(m.material) || m.material.transparent || !m.geometry.attributes.position) return;
+    const inst = o as THREE.InstancedMesh, g = m.geometry, kind = `${inst.isInstancedMesh ? (inst.instanceColor ? 2 : 1) : 0}${m.receiveShadow ? 1 : 0}${g.attributes.color?.itemSize === 4 ? 1 : 0}${g.attributes.tangent ? 1 : 0}`;
+    let k = kinds.get(m.material); if (!k) kinds.set(m.material, (k = new Map())); let list = k.get(kind); if (!list) k.set(kind, (list = [])); list.push(m);
+  });
+  for (const k of kinds.values()) if (k.size > 1) [...k.keys()].sort().forEach((kind, i) => { for (const m of k.get(kind)!) m.renderOrder += i * 0.001; });
 }

@@ -1,3 +1,4 @@
+import { cullTiles } from './tiles';
 import { AVENUE_EDGES, buildBridgeRails } from './avenueBridge';
 import * as THREE from 'three';
 import { Edge, quad } from './facade';
@@ -175,7 +176,7 @@ export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buil
     mirror.matrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER).applyMatrix4(eye.matrixWorldInverse), k = new THREE.Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant), pe = eye.projectionMatrix.elements; // всё ниже воды отсекается наклонной ближней плоскостью
     const q = new THREE.Vector4((Math.sign(k.x) + pe[8]) / pe[0], (Math.sign(k.y) + pe[9]) / pe[5], -1, (1 + pe[10]) / pe[14]); k.multiplyScalar(2 / k.dot(q)); pe[2] = k.x; pe[6] = k.y; pe[10] = k.z + 1; pe[14] = k.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
-    const was = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate; mesh.visible = false; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(target); renderer.state.buffers.depth.setMask(true); renderer.clear(); renderer.render(scene, eye);
+    const was = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate; mesh.visible = false; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(target); renderer.state.buffers.depth.setMask(true); renderer.clear(); cullTiles(camera.position, 400); renderer.render(scene, eye); cullTiles(camera.position, (scene.fog as THREE.Fog | null)?.far ?? Infinity);
     renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = shadows; mesh.visible = true;
   };
   surface.onBeforeCompile = (s) => { // две бегущие навстречу ряби; вдали волны сглаживаются

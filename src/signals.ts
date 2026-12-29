@@ -108,6 +108,7 @@ export class Signals {
       this.arrows = new THREE.InstancedMesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ toneMapped: false }), arrowAt.length);
       arrowAt.forEach((m, i) => this.arrows!.setMatrixAt(i, m)); scene.add(this.arrows);
     }
+    for (const o of [this.lens, this.walk, this.arrows]) if (o) o.userData.live = true; // цвета меняются на ходу: в нарезку по квадратам (src/tiles.ts) не идут
     this.update(0);
   }
   state(s: Signal): Light {

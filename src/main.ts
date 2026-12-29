@@ -9,7 +9,7 @@ import { weather } from './asphalt';
 import { NODES, SECTIONS, spawnLane } from './roadModel';
 import { squareAt, squareBox } from './squares';
 import { mirrors } from './mirrors';
-import { tiles } from './tiles';
+import { cullTiles, tiles, warmAll } from './tiles';
 import { Car } from './car';
 import { DETAIL, buildCity, type City } from './city';
 import { Rules } from './rules';
@@ -245,7 +245,7 @@ async function start() {
   };
   await stage('Карта города');
   const res = await fetch(`${import.meta.env.BASE_URL}minsk.json`); if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  map = await res.json(); await stage('Рельеф'); await loadTerrain(); city = await buildCity(map, scene, stage); await stage('Светофоры и рельеф улиц'); signals = new Signals(map.signals, scene, (x, z) => city.asphalt(x, z) || city.roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.3 && !city.onSurface(s.q[0], s.q[1]))); car.mesh.userData.level = true; drape(scene, map.bounds); if (new URLSearchParams(location.search).has('tiles')) console.info('Город по квадратам:', tiles(scene, [car.mesh])); rules = new Rules(map, city, signals, toast); mini = buildMini();
+  map = await res.json(); await stage('Рельеф'); await loadTerrain(); city = await buildCity(map, scene, stage); await stage('Светофоры и рельеф улиц'); signals = new Signals(map.signals, scene, (x, z) => city.asphalt(x, z) || city.roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.3 && !city.onSurface(s.q[0], s.q[1]))); car.mesh.userData.level = true; drape(scene, map.bounds); const TILES = !new URLSearchParams(location.search).has('notiles'); if (TILES) { const made = tiles(scene, [car.mesh]); if (import.meta.env.DEV) console.info('Город по квадратам:', made); } rules = new Rules(map, city, signals, toast); mini = buildMini();
   // Старт за рулём: проспект Независимости, перед площадью Победы; ?x=&z= — другая точка
   const q = new URLSearchParams(location.search); car.x = Number(q.get('x') ?? map.victory[0] - 190); car.z = Number(q.get('z') ?? map.victory[1] + 150); car.heading = Number(q.get('h') ?? 2.2); view = Number(q.get('view') ?? 0); respawn();
   let saved: string | null = null; try { saved = localStorage.getItem('quality'); } catch { /* без сохранённой настройки */ }
@@ -255,12 +255,20 @@ async function start() {
   // Материалы готовятся заранее, чтобы первый кадр не подвисал; если это затянется, не ждём дольше 20 секунд
   await stage('Материалы и свет'); await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise((done) => setTimeout(done, 20000))]);
   $('#load-bar').style.width = '100%'; $('#load').classList.add('done'); setTimeout(() => $('#load').remove(), 500);
+  // Счётчик кадров (?fps): кадров в секунду, треугольников и вызовов отрисовки в кадре — чтобы сравнивать «до» и «после» на своём устройстве
+  const meter = q.has('fps') ? document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:20;padding:3px 10px;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;font:600 13px system-ui,sans-serif;pointer-events:none' })) : null;
+  let frames = 0, since = performance.now(), drawn = 0; if (meter) renderer.info.autoReset = false;
+  // Видеокарта иногда «теряет» страницу (телефон в фоне): копий геометрии в памяти страницы больше нет, поэтому при возврате страница перезагружается
+  renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault()); renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
   let last = performance.now(), acc = 0; const H = 1 / 120;
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt;
+    drawn++; if (drawn === 1) warmAll(scene, true); else if (drawn === 4) warmAll(scene, false); if (TILES) { cullTiles(camera.position, plan ? Infinity : (scene.fog as THREE.Fog).far); }
+    if (meter) { frames++; if (now - since >= 1000) { meter.textContent = `${Math.round((frames * 1000) / (now - since))} кадров/с · ${(renderer.info.render.triangles / 1e6).toFixed(2)} млн треугольников · ${renderer.info.render.calls} вызовов${TILES ? '' : ' · без нарезки'}`; frames = 0; since = now; } renderer.info.reset(); }
     if (overview) { acc = 0; signals.update(dt); moveOverview(dt); }
     else { while (acc >= H) { step(H); acc -= H; } moveCamera(dt); hud(); drawMini(); }
-    if (!overview && view === 1 && car.cabin) mirrors.render(renderer, scene, car.mesh); // зеркала нужны только в виде из салона
+    // зеркала нужны только в виде из салона; обновляются через кадр: это второй полный проход по городу
+    if (!overview && view === 1 && car.cabin && (drawn & 1)) mirrors.render(renderer, scene, car.mesh);
     reflect(dt); city.tick(now / 1000);
     if (plan) { // вид строго сверху без перспективы — для сверки со снимком (tools/survey/atlas.mjs)
       const fog = scene.fog; scene.fog = null; sky.visible = false; car.mesh.visible = false; renderer.render(scene, plan); scene.fog = fog; sky.visible = true; return;

@@ -1,3 +1,4 @@
+import { SIZE } from './tiles';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -78,16 +79,32 @@ export function joined(scene: THREE.Scene, mat: string, items: [string, THREE.Ma
   const g = mergeGeometries(items.flatMap(([name, m]) => piece(name).filter((p) => p.mat === mat).map((p) => p.geo.clone().applyMatrix4(m)))); g.setAttribute('lampGlow', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(light), 1));
   const o = new THREE.Mesh(g, look()[mat]); o.castShadow = o.receiveShadow = true; o.userData.level = true; scene.add(o); return o;
 }
-/** Подробная модель вместо лёгкой у n ближайших к глазу экземпляров. Возвращает обновление на каждый кадр. */
+/**
+ * Подробная модель вместо лёгкой у n ближайших к глазу экземпляров. Возвращает обновление на каждый кадр.
+ * Лёгкие экземпляры при первом обновлении раскладываются по квадратам (src/tiles.ts): те, что не в кадре и не в тени, не рисуются.
+ */
 export function detailNear(far: THREE.InstancedMesh, fine: THREE.BufferGeometry, n = 8) {
   if (far.count <= n) { far.geometry = fine; return () => {}; }
-  const near = new THREE.InstancedMesh(fine, far.material, n), eye = new THREE.Vector3(NaN), last = new THREE.Vector3(1e9, 0, 0), m = new THREE.Matrix4(); let all: { m: THREE.Matrix4; d: number }[] = [];
+  const near = new THREE.InstancedMesh(fine, far.material, n), eye = new THREE.Vector3(NaN), last = new THREE.Vector3(1e9, 0, 0), m = new THREE.Matrix4();
+  let all: { m: THREE.Matrix4; d: number; cell: number }[] = [], cells: { mesh: THREE.InstancedMesh; items: number[]; held: string }[] = [];
   for (let i = 0; i < n; i++) { far.getMatrixAt(i, m); near.setMatrixAt(i, m); } near.castShadow = far.castShadow; near.receiveShadow = far.receiveShadow; near.frustumCulled = false; far.parent!.add(near);
+  far.userData.live = near.userData.live = true; // наборы меняются на ходу: общая нарезка их не трогает, квадраты ведёт эта функция
   near.onBeforeRender = (_r, _s, cam) => { if (cam instanceof THREE.PerspectiveCamera && cam.near <= 0.5 && cam.matrixAutoUpdate) eye.setFromMatrixPosition(cam.matrixWorld); }; // зеркала и отражения не в счёт
   return () => {
     if (Number.isNaN(eye.x) || eye.distanceToSquared(last) < 16) return; last.copy(eye);
-    if (!all.length) all = Array.from({ length: far.count }, (_, i) => { const k = new THREE.Matrix4(); far.getMatrixAt(i, k); return { m: k, d: 0 }; }); // высота рельефа уже прибавлена
-    for (const l of all) l.d = Math.hypot(l.m.elements[12] - eye.x, l.m.elements[14] - eye.z); all.sort((a, b) => a.d - b.d);
-    all.forEach((l, i) => (i < n ? near.setMatrixAt(i, l.m) : far.setMatrixAt(i - n, l.m))); far.count = all.length - n; near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
+    if (!all.length) { // высота рельефа уже прибавлена
+      const byKey = new Map<number, number>();
+      all = Array.from({ length: far.count }, (_, i) => { const k = new THREE.Matrix4(); far.getMatrixAt(i, k); const key = Math.floor(k.elements[12] / SIZE) * 4096 + Math.floor(k.elements[14] / SIZE); if (!byKey.has(key)) { byKey.set(key, cells.length); cells.push({ mesh: null!, items: [], held: '?' }); } const cell = byKey.get(key)!; cells[cell].items.push(i); return { m: k, d: 0, cell }; });
+      for (const c of cells) {
+        const o = new THREE.InstancedMesh(far.geometry, far.material, c.items.length); c.items.forEach((i, j) => o.setMatrixAt(j, all[i].m)); o.computeBoundingSphere();
+        o.castShadow = far.castShadow; o.receiveShadow = far.receiveShadow; o.renderOrder = far.renderOrder; o.onBeforeRender = far.onBeforeRender; o.userData = { ...far.userData }; o.matrixAutoUpdate = false; far.add(o); c.mesh = o;
+      }
+      far.count = 0; far.castShadow = false;
+    }
+    for (const l of all) l.d = Math.hypot(l.m.elements[12] - eye.x, l.m.elements[14] - eye.z);
+    const order = all.map((_, i) => i).sort((a, b) => all[a].d - all[b].d).slice(0, n), close = new Set(order);
+    order.forEach((i, j) => near.setMatrixAt(j, all[i].m)); near.instanceMatrix.needsUpdate = true;
+    // Квадрат переписывается, только когда изменился набор его экземпляров, отданных подробной модели
+    for (const c of cells) { const out = c.items.filter((i) => close.has(i)), held = out.join(); if (held === c.held) continue; c.held = held; let j = 0; for (const i of c.items) if (!close.has(i)) c.mesh.setMatrixAt(j++, all[i].m); c.mesh.count = j; c.mesh.instanceMatrix.needsUpdate = true; }
   };
 }

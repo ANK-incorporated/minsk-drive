@@ -110,14 +110,21 @@ export function plantForest(scene: THREE.Scene, trees: Tree[], walls: SegGrid<Bu
   });
   // Камеру узнаём от самой отрисовки: зеркала и отражения (near > 0,5) не в счёт, а отражение в воде ниже земли
   const eye = v3(1e9, 0, 0), from = v3(1e9, 0, 0), now = v3(); let sun: THREE.Light | undefined, was = 0;
+  // Куда смотрит камера и когда последний раз рисовались зеркала: деревья вне кадра в наборы не кладутся (их три тысячи, и раньше все рисовались в каждом кадре и в тени).
+  // Остаются те, что в конусе взгляда с запасом, и все ближе KEEP метров — они дают тень в кадр и видны в зеркалах; с высоты (обзор города) отсечения нет
+  const look = v3(0, 0, -1), seen = v3(0, 0, -1); let mirrorAt = -1e9, wide = false;
   const probe = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, -500, 0, 0, -500, 0, 0, -500, 0], 3)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); probe.frustumCulled = false; probe.userData.level = true; scene.add(probe);
-  probe.onBeforeRender = (_r, _s, cam) => { if (cam instanceof THREE.PerspectiveCamera && cam.near <= 0.5 && cam.matrixAutoUpdate) eye.setFromMatrixPosition(cam.matrixWorld); };
+  probe.onBeforeRender = (_r, _s, cam) => { if (!(cam instanceof THREE.PerspectiveCamera)) return; if (cam.near <= 0.5 && cam.matrixAutoUpdate) { eye.setFromMatrixPosition(cam.matrixWorld); const e = cam.matrixWorld.elements; look.set(-e[8], -e[9], -e[10]); } else if (!(cam.parent instanceof THREE.CubeCamera)) mirrorAt = performance.now(); };
   return () => {
     wind.value = (performance.now() / 1000) % 3600;
     sun ??= scene.children.find((o): o is THREE.DirectionalLight => o instanceof THREE.DirectionalLight); const k = sun?.castShadow ? 1 : 0.6; // низкое качество — без теней
-    if (eye.x > 1e8 || (now.copy(eye).distanceTo(from) < 4 && was === k)) return; from.copy(eye); was = k; for (const l of lots) l.n = 0;
+    const mirrors = performance.now() - mirrorAt < 500;
+    if (eye.x > 1e8 || (now.copy(eye).distanceTo(from) < 4 && was === k && look.dot(seen) > 0.985 && mirrors === wide)) return; from.copy(eye); was = k; seen.copy(look); wide = mirrors; for (const l of lots) l.n = 0;
+    const high = eye.y - groundAt(eye.x, eye.z) > 40, KEEP = wide ? 320 : 170;
     for (let i = 0; i < trees.length; i++) {
-      const dx = M[i * 16 + 12] - eye.x, dy = M[i * 16 + 13] + 5 - eye.y, dz = M[i * 16 + 14] - eye.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) / k; let l = d < RANGE[0] ? 0 : d < RANGE[1] ? 1 : d < RANGE[2] ? 2 : 3;
+      const dx = M[i * 16 + 12] - eye.x, dy = M[i * 16 + 13] + 5 - eye.y, dz = M[i * 16 + 14] - eye.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz), d = far / k; let l = d < RANGE[0] ? 0 : d < RANGE[1] ? 1 : d < RANGE[2] ? 2 : 3;
+      // вне конуса взгляда (половина угла 66° при поле зрения до 54° по диагонали, запас 15 м на крону) и дальше KEEP — не рисуется; поворот на 10° пересобирает наборы
+      if (!high && far > KEEP && dx * look.x + dy * look.y + dz * look.z < 0.407 * far - 15) { slot[i] = 3; continue; }
       let lot = lots[lotOf[i][l]]; while (lot.n >= lot.wood.instanceMatrix.count) lot = lots[lotOf[i][++l]]; slot[i] = l; const n = lot.n++;
       const a = M.subarray(i * 16, i * 16 + 16); (lot.wood.instanceMatrix.array as Float32Array).set(a, n * 16); (lot.leaf.instanceMatrix.array as Float32Array).set(a, n * 16); (lot.wood.instanceColor!.array as Float32Array).set(W.subarray(i * 3, i * 3 + 3), n * 3); (lot.leaf.instanceColor!.array as Float32Array).set(C.subarray(i * 3, i * 3 + 3), n * 3);
       for (const o of [lot.wood, lot.leaf]) (o.geometry.attributes.lamp.array as Float32Array).set(near.subarray(i * 3, i * 3 + 3), n * 3);
