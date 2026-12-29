@@ -15,6 +15,8 @@ import { FAR_GROUND, PHONE, SHORT } from './device';
 import { farGround } from './farGround';
 import { pbrLoaded } from './textures';
 import { settingsSheet } from './settings';
+import { Skids } from './skid';
+import { carSound } from './sound';
 import { Car } from './car';
 import { DETAIL, buildCity, type City } from './city';
 import { Rules } from './rules';
@@ -96,7 +98,7 @@ function setQuality(name: Quality) {
 const next = <T extends string>(all: Record<T, unknown>, now: T) => { const k = Object.keys(all) as T[]; return k[(k.indexOf(now) + 1) % k.length]; };
 
 const keys = new Set<string>();
-addEventListener('keydown', (e) => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') setOverview(!overview); if (e.code === 'KeyT') setTime(next(TIMES, time)); if (e.code === 'KeyO') nextDetail(); if (e.code === 'KeyP') setWet(!weather.wet.value); if (e.code === 'KeyG') setQuality(next(QUALITY, quality)); if (e.code === 'KeyC') view = (view + 1) % 3; if (e.code === 'KeyR' && !overview) respawn(); } keys.add(e.code); });
+addEventListener('keydown', (e) => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') setOverview(!overview); if (e.code === 'KeyT') setTime(next(TIMES, time)); if (e.code === 'KeyO') nextDetail(); if (e.code === 'KeyP') setWet(!weather.wet.value); if (e.code === 'KeyG') setQuality(next(QUALITY, quality)); if (e.code === 'KeyM') setSound(!sound.on); if (e.code === 'KeyC') view = (view + 1) % 3; if (e.code === 'KeyR' && !overview) respawn(); } keys.add(e.code); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 // Руль-ползунок на телефоне: отклонение пальца от середины дорожки — угол руля от −1 до 1. Вблизи середины ход «длиннее»
 // (степень 1,5): малые поправки курса получаются точными, а до упора всё равно можно довести. Отпустили — руль возвращается сам.
@@ -124,6 +126,9 @@ const down = (...k: string[]) => (k.some((x) => keys.has(x)) ? 1 : 0);
 let overview = true, view = 0, map: CityMap, city: City, rules: Rules, signals: Signals, mini: HTMLCanvasElement;
 Car.prepare = (o) => renderer.compileAsync(o, camera, scene);
 const car = new Car(); scene.add(car.mesh);
+// Следы шин и звук машины; nowSec — время кадра в секундах
+const skids = new Skids(scene), sound = carSound(); let nowSec = 0;
+function setSound(on: boolean) { sound.setOn(on); $('#sound').textContent = `Звук: ${on ? 'включён' : 'выключен'}${hint('M')}`; }
 const SC = 0.32; // пикселей миникарты на метр
 
 let toastTimer = 0;
@@ -242,6 +247,7 @@ function goDetail(level: number) {
 }
 $('#detail').textContent = `Окружение: ${DETAILS[DETAIL]}${hint('O')}`; $('#detail').onclick = nextDetail;
 $('#quality').onclick = () => { setQuality(next(QUALITY, quality)); $('#quality').blur(); };
+setSound(sound.on); $('#sound').onclick = () => { setSound(!sound.on); $('#sound').blur(); };
 // Телефон: те же настройки — под шестерёнкой, строки кнопок вверху там нет (src/settings.ts)
 const timeNames = Object.keys(TIMES) as Time[], qualityNames = Object.keys(QUALITY) as Quality[];
 settingsSheet({
@@ -250,6 +256,7 @@ settingsSheet({
     { label: 'Время', options: timeNames.map((k) => TIMES[k].label), now: () => timeNames.indexOf(time), pick: (i) => setTime(timeNames[i]) },
     { label: 'Погода', options: ['сухо', 'после дождя'], now: () => weather.wet.value, pick: (i) => setWet(i === 1) },
     { label: 'Графика', options: qualityNames.map((k) => QUALITY[k].label), now: () => qualityNames.indexOf(quality), pick: (i) => setQuality(qualityNames[i]) },
+    { label: 'Звук', options: ['включён', 'выключен'], now: () => (sound.on ? 0 : 1), pick: (i) => setSound(i === 0) },
     { label: 'Окружение (меняется с перезагрузкой)', options: DETAILS.slice(1), now: () => DETAIL - 1, pick: (i) => { if (i + 1 !== DETAIL) goDetail(i + 1); } },
   ],
 });
@@ -272,6 +279,7 @@ function hud() {
 function step(dt: number) {
   car.update(dt, { gas: down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown'), steer: Math.max(-1, Math.min(1, down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + wheelSteer)), smooth: wheelSteer !== 0, hand: keys.has('Space'), wet: weather.wet.value });
   collide(); car.sync(0); rules.update(car, dt); signals.update(dt);
+  car.eachWheel((k, x, z, skid) => skids.wheel(k, x, z, skid, nowSec));
 }
 
 async function start() {
@@ -305,7 +313,7 @@ async function start() {
   renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault()); renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
   let last = performance.now(), acc = 0; const H = 1 / 120;
   renderer.setAnimationLoop((now) => {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt; nowSec = now / 1000; skids.tick(nowSec); sound.tick({ v: car.v, throttle: car.throttle, slide: car.slide, bump: car.bumps }, dt, !overview && !document.hidden);
     drawn++; if (drawn === 1) warmAll(scene, true); else if (drawn === 4) warmAll(scene, false);
     // картинки, которые догрузились позже (листва, модель машины), уменьшаются следующими вызовами
     if (HALF_TEXTURES && drawn < 3000 && drawn % 120 === 5) slimTextures(scene, car.mesh); if (TILES) { cullTiles(camera.position, plan ? Infinity : (scene.fog as THREE.Fog).far, overview ? orbit.target : camera.position); }

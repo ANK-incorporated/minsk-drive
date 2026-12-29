@@ -23,6 +23,8 @@ export class Car {
   slip = 0;
   /** Для камеры и звука: продольное ускорение (сглаженное), скорость поворота вправо (рад/с) и скольжение шин (0…1). */
   along = 0; yaw = 0; slide = 0;
+  /** След шин: сила следа передних и задних колёс (0…1) и счётчик ударов о бордюр — для следов на асфальте и звука. */
+  skidFront = 0; skidRear = 0; bumps = 0;
   /** Задаётся игрой: на сколько покрытие под колесом выше дороги (бордюр, тротуар, газон). */
   ground: ((x: number, z: number) => number) | null = null;
   private gear = 1; private armed = true; private probe = 0; private off = 0;
@@ -93,7 +95,7 @@ export class Car {
   get dir(): V2 { return [Math.sin(this.heading), Math.cos(this.heading)]; }
   place(p: V2, d: V2) {
     [this.x, this.z] = p; this.heading = Math.atan2(d[0], d[1]); this.v = 0; this.steer = 0;
-    this.throttle = this.braking = this.slip = this.along = this.yaw = this.slide = 0; this.gear = 1; this.armed = true;
+    this.throttle = this.braking = this.slip = this.along = this.yaw = this.slide = this.skidFront = this.skidRear = 0; this.gear = 1; this.armed = true;
     Object.assign(this.body, { pitch: 0, pitchV: 0, roll: 0, rollV: 0, heave: 0, heaveV: 0 }); this.lift.fill(0); this.liftGoal.fill(0); this.off = 0;
   }
   update(dt: number, i: Input) {
@@ -126,7 +128,10 @@ export class Car {
     this.heading -= headRate * dt;
     const course = this.heading - this.slip; this.x += Math.sin(course) * this.v * dt; this.z += Math.cos(course) * this.v * dt;
     if (dt > 0) this.along += ((this.v - v0) / dt - this.along) * Math.min(1, dt * 8);
-    this.yaw += (courseRate - this.yaw) * Math.min(1, dt * 8); this.slide = clamp(Math.max(over, Math.abs(this.slip) * 2.5), 0, 1);
+    // резкое торможение (педаль в пол) оставляет след всеми колёсами, ручник и занос — задними, снос в повороте — передними
+    const hard = this.braking > 0.95 && speed > 3 ? 0.85 : 0, locked = i.hand && speed > 3 ? 0.8 : 0;
+    this.skidFront = Math.max(hard, over > 0.1 ? Math.min(1, over * 2.5) : 0); this.skidRear = Math.max(hard, locked, Math.abs(this.slip) > 0.06 ? Math.min(1, Math.abs(this.slip) * 4) : 0);
+    this.yaw += (courseRate - this.yaw) * Math.min(1, dt * 8); this.slide = clamp(Math.max(over, Math.abs(this.slip) * 2.5, hard * 0.7, locked * 0.6), 0, 1);
     this.wheelsOnGround(dt);
     // ---- Кузов на подвеске: клюёт носом при торможении, приседает при разгоне, кренится наружу в повороте, взбирается на бордюр
     const b = this.body, L = this.lift, W = this.wheels, K = 70, C = 10; let front = 0, rear = 0, left = 0, right = 0, all = 0;
@@ -136,13 +141,18 @@ export class Car {
     this.brake.emissiveIntensity = this.braking > 0.05 || i.hand ? 2.5 : 0.15;
     this.sync(dt);
   }
+  /** Где на земле стоит каждое колесо и какой силы след оно сейчас оставляет. */
+  eachWheel(f: (k: number, x: number, z: number, skid: number) => void) {
+    const s = Math.sin(this.heading), c = Math.cos(this.heading);
+    this.wheels.forEach((w, k) => { const p = w.pivot.position; f(k, this.x + s * p.z + c * p.x, this.z + c * p.z - s * p.x, this.liftGoal[k] > 0.05 ? 0 : w.front ? this.skidFront : this.skidRear); }); // на газоне и тротуаре следа нет
+  }
   /** Что под каждым колесом: на бордюре или тротуаре колесо выше, машина теряет скорость. Смотрим не каждый шаг — покрытие меняется редко. */
   private wheelsOnGround(dt: number) {
     if (this.ground && ++this.probe % 4 === 0 && Math.abs(this.v) > 0.05) {
       const s = Math.sin(this.heading), c = Math.cos(this.heading); let off = 0;
       this.wheels.forEach((w, k) => {
         const p = w.pivot.position, h = this.ground!(this.x + s * p.z + c * p.x, this.z + c * p.z - s * p.x);
-        if (h > this.liftGoal[k] + 0.05 && Math.abs(this.v) > 1) this.v *= 0.97; // удар о бордюр
+        if (h > this.liftGoal[k] + 0.05 && Math.abs(this.v) > 1) { this.v *= 0.97; this.bumps++; } // удар о бордюр
         this.liftGoal[k] = h; if (h > 0.05) off++;
       });
       this.off = off;
