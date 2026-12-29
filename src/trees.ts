@@ -3,6 +3,7 @@ import { hash, type SegGrid } from './geom';
 import { TREE_LAMP, lampsFor } from './nightlight';
 import { groundAt } from './terrain';
 import type { Building, V2 } from './types';
+import { SHORT } from './device';
 
 // Деревья: породы сделаны в Blender (tools/blender/make-trees.py), в файлах — оси ветвей и места веточек.
 // Здесь из них собираются три степени подробности, а четвёртая, для дали, — снимок самого дерева на одном прямоугольнике, повёрнутом к глазу.
@@ -16,7 +17,8 @@ const NAMES: Species[] = ['linden', 'maple', 'birch', 'chestnut', 'willow', 'pop
 export const CROWN: Record<Species, number> = { linden: 4.3, maple: 4.9, birch: 3, chestnut: 5, willow: 5, poplar: 1.8, spruce: 3.5, sapling: 1.35 };
 /** Сколько веточек остаётся, насколько они заполняют крону взамен убранных, какие ветви видны и порог прозрачности. */
 const LEVELS = [{ cards: 1, fill: 1, wood: 0, sides: [10, 6, 4, 3], cut: 0.4 }, { cards: 0.26, fill: 0.84, wood: 0.03, sides: [6, 5, 4, 3], cut: 0.34 }, { cards: 0.075, fill: 0.74, wood: 0.075, sides: [5, 4, 3, 3], cut: 0.28 }];
-const RANGE = [38, 100, 240];
+// До какого расстояния какая версия дерева; дальше последнего — снимок. На телефоне (SHORT) простые версии включаются раньше, а тень дают только две ближние
+const RANGE = SHORT ? [30, 70, 130] : [38, 100, 240], CAST = SHORT ? 2 : 3;
 let data: Record<Species, Variant[]> | undefined, tex: { leaves: THREE.Texture; bark: THREE.Texture; birch: THREE.Texture; far: THREE.Texture };
 
 export async function loadTrees() {
@@ -153,7 +155,7 @@ export function plantForest(scene: THREE.Scene, trees: Tree[], walls: SegGrid<Bu
     lotOf.push([0, 1, 2, 3].map((l) => {
       const k = key(t, l); let n = index.get(k);
       if (n === undefined) {
-        const v = lib[t.kind][variant(t, l)], cap = l === 3 ? total.get(k)! : Math.min(total.get(k)!, [260, 900, 2600][l]), mk = (g: G, mat: THREE.Material) => { const o = new THREE.InstancedMesh(g, mat, cap); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.setColorAt(0, c); o.instanceColor!.setUsage(THREE.DynamicDrawUsage); g.setAttribute('lamp', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage)); o.count = 0; o.frustumCulled = false; o.castShadow = l < 3; o.receiveShadow = l < 3; o.userData.level = true; scene.add(o); return o; };
+        const v = lib[t.kind][variant(t, l)], cap = l === 3 ? total.get(k)! : Math.min(total.get(k)!, [260, 900, 2600][l]), mk = (g: G, mat: THREE.Material) => { const o = new THREE.InstancedMesh(g, mat, cap); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.setColorAt(0, c); o.instanceColor!.setUsage(THREE.DynamicDrawUsage); g.setAttribute('lamp', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage)); o.count = 0; o.frustumCulled = false; o.castShadow = l < CAST; o.receiveShadow = l < 3; o.userData.level = true; scene.add(o); return o; };
         n = lots.push({ parts: l === 3 ? [mk(farCard(v, t.kind), far.m)] : [mk(wood(v, l, t.kind === 'birch'), t.kind === 'birch' ? birch : bark), mk(foliage(v, l, t.kind), leaf[l])], n: 0 }) - 1; if (l === 3) lots[n].parts[0].customDepthMaterial = far.dark; index.set(k, n);
       }
       return n;
@@ -171,7 +173,7 @@ export function plantForest(scene: THREE.Scene, trees: Tree[], walls: SegGrid<Bu
     sun ??= scene.children.find((o): o is THREE.DirectionalLight => o instanceof THREE.DirectionalLight); const k = sun?.castShadow ? 1 : 0.6; // низкое качество — без теней
     const mirrors = performance.now() - mirrorAt < 500;
     if (eye.x > 1e8 || (now.copy(eye).distanceTo(from) < 4 && was === k && look.dot(seen) > 0.985 && mirrors === wide)) return; from.copy(eye); was = k; seen.copy(look); wide = mirrors; for (const l of lots) l.n = 0;
-    const high = eye.y - groundAt(eye.x, eye.z) > 40, KEEP = wide ? 320 : 170;
+    const high = eye.y - groundAt(eye.x, eye.z) > 40, KEEP = wide ? 320 : SHORT ? 100 : 170;
     for (let i = 0; i < trees.length; i++) {
       const dx = M[i * 16 + 12] - eye.x, dy = M[i * 16 + 13] + 5 - eye.y, dz = M[i * 16 + 14] - eye.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz), d = far / k; let l = d < RANGE[0] ? 0 : d < RANGE[1] ? 1 : d < RANGE[2] ? 2 : 3;
       // вне конуса взгляда (половина угла 66° при поле зрения до 54° по диагонали, запас 15 м на крону) и дальше KEEP — не рисуется; поворот на 10° пересобирает наборы

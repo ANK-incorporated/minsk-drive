@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { freed } from './geom';
+import { SHORT } from './device';
 
 // Город собран в сетки «по материалу»: одна сетка тянется на весь район, и видеокарта рисовала её целиком,
 // даже когда в кадре один перекрёсток. Здесь большие неподвижные сетки и наборы одинаковых предметов режутся
@@ -86,6 +87,9 @@ export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
   // Сколько раз каждая память массива встречается в сцене: исходник большой сетки освобождается сразу, только если им владеет она одна
   const users = new Map<ArrayBufferLike, number>();
   scene.traverse((o) => { const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined; if (!g || !g.attributes) return; for (const a of [...Object.values(g.attributes), g.index]) { const arr = (a as THREE.BufferAttribute | null)?.array; if (arr) users.set(arr.buffer, (users.get(arr.buffer) ?? 0) + 1); } });
+  // Телефон (SHORT): мелкие повторяемые предметы (вазоны, столбики, цветы — меньше 3 м в поперечнике) тень не дают.
+  // Каждый из них — до 4 тыс. треугольников, а набор попадает в проход теней целиком, как только его край задел квадрат тени
+  if (SHORT) scene.traverse((o) => { const i = o as THREE.InstancedMesh; if (!i.isInstancedMesh || !i.castShadow || skip.includes(o)) return; if (!i.geometry.boundingSphere) i.geometry.computeBoundingSphere(); if (i.geometry.boundingSphere!.radius < 1.6) i.castShadow = false; });
   const walk = (o: THREE.Object3D) => {
     if (skip.includes(o) || o.userData.live) return;
     const m = o as THREE.Mesh, inst = o as THREE.InstancedMesh;

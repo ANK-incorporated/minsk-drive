@@ -11,6 +11,7 @@ import { squareAt, squareBox } from './squares';
 import { mirrors } from './mirrors';
 import { cullTiles, tiles, warmAll } from './tiles';
 import { HALF_TEXTURES, slimTextures } from './slim';
+import { SHORT } from './device';
 import { Car } from './car';
 import { DETAIL, buildCity, type City } from './city';
 import { Rules } from './rules';
@@ -53,7 +54,9 @@ const pmrem = new THREE.PMREMGenerator(renderer); let envMap: THREE.WebGLRenderT
 const hemi = new THREE.HemisphereLight(0xcfe3f5, 0x8a8470, 1); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffeccc, 3), SUN = new THREE.Vector3(-90, 130, 70);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.15;
-Object.assign(sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 1, far: 420 }); scene.add(sun, sun.target);
+// Квадрат, внутри которого предметы дают тень: на компьютере ±110 м вокруг машины, на телефоне ±65 м со сдвигом на 30 м вперёд по взгляду (SHORT)
+const SHADOW = SHORT ? { r: 65, ahead: 30 } : { r: 110, ahead: 0 };
+Object.assign(sun.shadow.camera, { left: -SHADOW.r, right: SHADOW.r, top: SHADOW.r, bottom: -SHADOW.r, near: 1, far: 420 }); scene.add(sun, sun.target);
 
 const TIMES = {
   day: { label: 'день', el: 46, az: -18, sun: 0xfff0dc, power: 7, hemi: 1.1, sky: 0xcfe3f5, env: 0.3, exposure: 0.3, fog: 0xdbe7f6, rayleigh: 2.2, night: 0 },
@@ -75,7 +78,7 @@ function setTime(name: Time) {
   $('#time').textContent = `Время: ${t.label}${hint('T')}`;
 }
 // На телефоне точек на дюйм втрое больше: при ratio 1 картинка мутная, поэтому низкое качество там — 1,5 без теней
-const QUALITY = { low: { label: 'низкая', ratio: TOUCH ? 1.5 : 1, shadow: 0 }, medium: { label: 'средняя', ratio: 1.5, shadow: 2048 }, high: { label: 'высокая', ratio: 2, shadow: 4096 } };
+const QUALITY = { low: { label: 'низкая', ratio: TOUCH ? 1.5 : 1, shadow: 0 }, medium: { label: 'средняя', ratio: 1.5, shadow: SHORT ? 1024 : 2048 }, high: { label: 'высокая', ratio: 2, shadow: 4096 } };
 type Quality = keyof typeof QUALITY;
 let quality: Quality = 'medium';
 function setQuality(name: Quality) {
@@ -172,7 +175,8 @@ function moveCamera(dt: number) {
     car.mesh.updateMatrixWorld(); camera.position.copy(car.mesh.localToWorld(eye.copy(car.cabin))); camera.up.set(0, 1, 0); camera.lookAt(car.mesh.localToWorld(eye.set(0, car.cabin.y - 0.12, 20)));
   } else if (view === 1) { const [dx, dz] = car.dir; eye.set(car.x + dx * 0.6, groundAt(car.x, car.z) + 1.25, car.z + dz * 0.6); camera.position.copy(eye); camera.lookAt(car.x + dx * 20, groundAt(car.x + dx * 20, car.z + dz * 20) + 1.2, car.z + dz * 20); }
   else { const [D, H, A] = view === 0 ? [7.5, 3, 8] : [38, 42, 12], sx = Math.sin(camYaw), cz = Math.cos(camYaw); const g = (k: number) => groundAt(car.x + sx * k, car.z + cz * k); camera.position.set(car.x - sx * D, Math.max(g(0) + (view === 0 ? (g(-D) - g(0)) * 0.7 : 0) + H, g(-D) + 1.2), car.z - cz * D); camera.lookAt(car.x + sx * A, g(A) + 1.2, car.z + cz * A); }
-  sky.position.copy(camera.position); sun.target.position.set(car.x, groundAt(car.x, car.z), car.z); sun.position.copy(sun.target.position).add(SUN);
+  const fx = car.x + Math.sin(camYaw) * SHADOW.ahead, fz = car.z + Math.cos(camYaw) * SHADOW.ahead;
+  sky.position.copy(camera.position); sun.target.position.set(fx, groundAt(fx, fz), fz); sun.position.copy(sun.target.position).add(SUN);
 }
 // ---------- Обзор города: свободная камера ----------
 const orbit = new MapControls(camera, renderer.domElement);
@@ -191,7 +195,7 @@ function setOverview(on: boolean) {
   overview = on; orbit.enabled = on; keys.clear(); document.body.classList.toggle('overview', on); car.mesh.visible = true;
   $('#mode').textContent = (on ? 'Сесть за руль' : 'Обзор города') + hint('F'); (document.activeElement as HTMLElement | null)?.blur();
   const fog = scene.fog as THREE.Fog; fog.near = on ? 900 : 250; fog.far = on ? 3000 : 1500;
-  const r = on ? 420 : 110; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: on ? 1400 : 420 }); sun.shadow.camera.updateProjectionMatrix();
+  const r = on ? 420 : SHADOW.r; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: on ? 1400 : 420 }); sun.shadow.camera.updateProjectionMatrix();
   if (on) { const y = groundAt(car.x, car.z); orbit.target.set(car.x, y, car.z); camera.position.set(car.x - 60, y + 90, car.z + 130); } else snapCamera();
 }
 function moveOverview(dt: number) {

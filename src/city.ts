@@ -6,6 +6,7 @@ import { settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
 import { FAR_ONLY } from './tiles';
+import { SHORT } from './device';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape, smoothRing } from './geom';
 import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportFar, passportNear, passportColonnades, passportOutline, passportPlants, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
@@ -644,7 +645,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   const lampSets = [{ g: kindsOf.old, list: lamps.filter((l) => old(l.p)) }, { g: kindsOf.new, list: lamps.filter((l) => !old(l.p)) }].filter((e) => e.list.length);
   const placeLamps = (g: THREE.BufferGeometry, mat: THREE.Material, list: typeof lamps) => { const o = new THREE.InstancedMesh(g, mat, list.length); list.forEach((l, i) => o.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], l.y ?? 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one))); scene.add(o); return o; };
   // Простая модель — вдали; у старых фонарей между ней и подробной есть средняя
-  const swapLamps = (o: THREE.InstancedMesh, g: LampKind, k: 'post' | 'bulb') => detailNear(o, g.near[k], g.mid ? 8 : 26, g.mid && { geo: g.mid[k], n: 26 });
+  const swapLamps = (o: THREE.InstancedMesh, g: LampKind, k: 'post' | 'bulb') => detailNear(o, g.near[k], g.mid ? (SHORT ? 4 : 8) : SHORT ? 10 : 26, g.mid && { geo: g.mid[k], n: SHORT ? 12 : 26 });
   for (const e of lampSets) { const o = placeLamps(e.g.post, lampPaint(e.g === kindsOf.old), e.list); o.castShadow = true; tickHooks.push(swapLamps(o, e.g, 'post')); }
   // Украшения на опорах площади и вазоны с цветами вдоль бордюров
   if (!ROADS_ONLY && island.length) {
