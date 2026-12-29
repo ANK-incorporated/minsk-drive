@@ -63,16 +63,17 @@ export function look() {
 /** Сколько света от площади и проспекта предмет получает ночью помимо ближних фонарей. */
 const LIT: Record<string, number> = { City: 0.4, Clump: 0.1, Juniper: 0.1, Juniper2: 0.1, Pier: 0.12, Urn: 0.12, Bowl: 0.12, Exit: 0.12 };
 /** Расставляет предмет экземплярами. level — матрицы уже на своей высоте, иначе предмет поднимет рельеф. */
-export function scatter(scene: THREE.Scene, name: string, at: THREE.Matrix4[], { level = false, shadow = true, petals }: { level?: boolean; shadow?: boolean; petals?: number } = {}) {
-  if (!at.length) return;
+export function scatter(scene: THREE.Scene, name: string, at: THREE.Matrix4[], { level = false, shadow = true, petals }: { level?: boolean; shadow?: boolean; petals?: number } = {}): THREE.InstancedMesh[] {
+  const sets: THREE.InstancedMesh[] = []; if (!at.length) return sets;
   if (at.length === 1) { // набор из одного экземпляра видеокарта рисует с испорченной матрицей: огромные плоскости во весь экран
-    const g = new THREE.Group(); at[0].decompose(g.position, g.quaternion, g.scale); g.userData.level = level; for (const { mat, geo } of piece(name)) { const o = new THREE.Mesh(geo, look()[mat]); o.castShadow = shadow && mat !== 'bulb'; o.receiveShadow = true; g.add(o); } scene.add(g); return;
+    const g = new THREE.Group(); at[0].decompose(g.position, g.quaternion, g.scale); g.userData.level = level; for (const { mat, geo } of piece(name)) { const o = new THREE.Mesh(geo, look()[mat]); o.castShadow = shadow && mat !== 'bulb'; o.receiveShadow = true; g.add(o); } scene.add(g); return sets;
   }
   for (const { mat, geo } of piece(name)) {
     const own = new THREE.BufferGeometry(); own.index = geo.index; Object.assign(own.attributes, geo.attributes); own.setAttribute('lampGlow', new THREE.InstancedBufferAttribute(new Float32Array(at.map((m) => glow(m.elements[12], m.elements[14]) + (LIT[name] ?? 0))), 1));
     const o = new THREE.InstancedMesh(own, look()[name === 'RingStar' && mat === 'flower' ? 'star' : mat], at.length), c = new THREE.Color(petals ?? 0xc81a18); at.forEach((m, i) => { o.setMatrixAt(i, m); if (mat === 'flower') o.setColorAt(i, c); });
-    o.castShadow = shadow && mat !== 'bulb'; o.receiveShadow = true; o.userData.level = level; o.computeBoundingSphere(); scene.add(o);
+    o.castShadow = shadow && mat !== 'bulb'; o.receiveShadow = true; o.userData.level = level; o.computeBoundingSphere(); scene.add(o); sets.push(o);
   }
+  return sets;
 }
 /** Разные предметы одного материала — одной сеткой; матрицы уже на своей высоте. */
 export function joined(scene: THREE.Scene, mat: string, items: [string, THREE.Matrix4][], light = 0.4) {
@@ -80,31 +81,39 @@ export function joined(scene: THREE.Scene, mat: string, items: [string, THREE.Ma
   const o = new THREE.Mesh(g, look()[mat]); o.castShadow = o.receiveShadow = true; o.userData.level = true; scene.add(o); return o;
 }
 /**
- * Подробная модель вместо лёгкой у n ближайших к глазу экземпляров. Возвращает обновление на каждый кадр.
+ * Подробная модель вместо лёгкой у n ближайших к глазу экземпляров; middle — ещё одна ступень, для следующих за ними. Возвращает обновление на каждый кадр.
  * Лёгкие экземпляры при первом обновлении раскладываются по квадратам (src/tiles.ts): те, что не в кадре и не в тени, не рисуются.
  */
-export function detailNear(far: THREE.InstancedMesh, fine: THREE.BufferGeometry, n = 8) {
-  if (far.count <= n) { far.geometry = fine; return () => {}; }
-  const near = new THREE.InstancedMesh(fine, far.material, n), eye = new THREE.Vector3(NaN), last = new THREE.Vector3(1e9, 0, 0), m = new THREE.Matrix4();
-  let all: { m: THREE.Matrix4; d: number; cell: number }[] = [], cells: { mesh: THREE.InstancedMesh; items: number[]; held: string }[] = [];
-  for (let i = 0; i < n; i++) { far.getMatrixAt(i, m); near.setMatrixAt(i, m); } near.castShadow = far.castShadow; near.receiveShadow = far.receiveShadow; near.frustumCulled = false; far.parent!.add(near);
-  far.userData.live = near.userData.live = true; // наборы меняются на ходу: общая нарезка их не трогает, квадраты ведёт эта функция
-  near.onBeforeRender = (_r, _s, cam) => { if (cam instanceof THREE.PerspectiveCamera && cam.near <= 0.5 && cam.matrixAutoUpdate) eye.setFromMatrixPosition(cam.matrixWorld); }; // зеркала и отражения не в счёт
+export function detailNear(far: THREE.InstancedMesh, fine: THREE.BufferGeometry, n = 8, middle?: { geo: THREE.BufferGeometry; n: number }) {
+  // Свет фонарей (lampGlow) у каждого экземпляра свой и переезжает вместе с ним
+  const light = far.geometry.attributes.lampGlow instanceof THREE.InstancedBufferAttribute ? (far.geometry.attributes.lampGlow.array as Float32Array).slice() : undefined;
+  const shell = (geo: THREE.BufferGeometry, room: number) => { if (!light) return geo; const g = new THREE.BufferGeometry(); g.index = geo.index; Object.assign(g.attributes, geo.attributes); g.setAttribute('lampGlow', new THREE.InstancedBufferAttribute(new Float32Array(room), 1).setUsage(THREE.DynamicDrawUsage)); g.boundingSphere = geo.boundingSphere; return g; };
+  if (!far.geometry.boundingSphere) far.geometry.computeBoundingSphere(); // позже копии вершин в памяти уже не будет (release в src/tiles.ts)
+  const m = new THREE.Matrix4(), all = [] as { m: THREE.Matrix4; d: number; cell: number }[], cells: { mesh: THREE.InstancedMesh; items: number[]; held: string }[] = [], eye = new THREE.Vector3(NaN), last = new THREE.Vector3(1e9, 0, 0);
+  /** Кладёт в набор экземпляры списка. Одиночка кладётся дважды на одно место: набор из одного экземпляра видеокарта рисует с испорченной матрицей (см. scatter). */
+  const fill = (o: THREE.InstancedMesh, list: number[], at: (i: number) => THREE.Matrix4) => {
+    const twice = list.length === 1 ? [list[0], list[0]] : list; twice.forEach((i, j) => { o.setMatrixAt(j, at(i)); if (light) (o.geometry.attributes.lampGlow.array as Float32Array)[j] = light[i]; });
+    o.count = twice.length; o.instanceMatrix.needsUpdate = true; if (light) o.geometry.attributes.lampGlow.needsUpdate = true;
+  };
+  const range = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i), total = far.count, steps: { geo: THREE.BufferGeometry; n: number }[] = [{ geo: fine, n }, ...(middle ? [middle] : [])]; let from = 0;
+  const sets = steps.map((s) => { const a = from, b = (from = Math.min(total, from + s.n)), room = Math.max(2, b - a), o = new THREE.InstancedMesh(shell(s.geo, room), far.material, room); fill(o, range(a, b), (i) => { far.getMatrixAt(i, m); return m; }); o.castShadow = far.castShadow; o.receiveShadow = far.receiveShadow; o.frustumCulled = false; o.userData = { ...far.userData, live: true }; far.parent!.add(o); return { o, a, b }; });
+  far.userData.live = true; // наборы меняются на ходу: общая нарезка их не трогает, квадраты ведёт эта функция
+  sets[0].o.onBeforeRender = (_r, _s, cam) => { if (cam instanceof THREE.PerspectiveCamera && cam.near <= 0.5 && cam.matrixAutoUpdate) eye.setFromMatrixPosition(cam.matrixWorld); }; // зеркала и отражения не в счёт
   return () => {
     if (Number.isNaN(eye.x) || eye.distanceToSquared(last) < 16) return; last.copy(eye);
     if (!all.length) { // высота рельефа уже прибавлена
       const byKey = new Map<number, number>();
-      all = Array.from({ length: far.count }, (_, i) => { const k = new THREE.Matrix4(); far.getMatrixAt(i, k); const key = Math.floor(k.elements[12] / SIZE) * 4096 + Math.floor(k.elements[14] / SIZE); if (!byKey.has(key)) { byKey.set(key, cells.length); cells.push({ mesh: null!, items: [], held: '?' }); } const cell = byKey.get(key)!; cells[cell].items.push(i); return { m: k, d: 0, cell }; });
+      for (let i = 0; i < total; i++) { const k = new THREE.Matrix4(); far.getMatrixAt(i, k); const key = Math.floor(k.elements[12] / SIZE) * 4096 + Math.floor(k.elements[14] / SIZE); if (!byKey.has(key)) { byKey.set(key, cells.length); cells.push({ mesh: null!, items: [], held: '?' }); } const cell = byKey.get(key)!; cells[cell].items.push(i); all.push({ m: k, d: 0, cell }); }
       for (const c of cells) {
-        const o = new THREE.InstancedMesh(far.geometry, far.material, Math.max(2, c.items.length)); c.items.forEach((i, j) => o.setMatrixAt(j, all[i].m)); if (c.items.length === 1) o.setMatrixAt(1, all[c.items[0]].m); o.computeBoundingSphere();
+        const room = Math.max(2, c.items.length), o = new THREE.InstancedMesh(shell(far.geometry, room), far.material, room); fill(o, c.items, (i) => all[i].m); o.computeBoundingSphere();
         o.castShadow = far.castShadow; o.receiveShadow = far.receiveShadow; o.renderOrder = far.renderOrder; o.onBeforeRender = far.onBeforeRender; o.userData = { ...far.userData }; o.matrixAutoUpdate = false; far.add(o); c.mesh = o;
       }
       far.count = 0; far.castShadow = false;
     }
     for (const l of all) l.d = Math.hypot(l.m.elements[12] - eye.x, l.m.elements[14] - eye.z);
-    const order = all.map((_, i) => i).sort((a, b) => all[a].d - all[b].d).slice(0, n), close = new Set(order);
-    order.forEach((i, j) => near.setMatrixAt(j, all[i].m)); near.instanceMatrix.needsUpdate = true;
-    // Квадрат переписывается, только когда изменился набор его экземпляров, отданных подробной модели. Одиночка кладётся дважды на одно место: набор из одного экземпляра видеокарта рисует с испорченной матрицей (см. scatter)
-    for (const c of cells) { const out = c.items.filter((i) => close.has(i)), held = out.join(); if (held === c.held) continue; c.held = held; let j = 0, one = -1; for (const i of c.items) if (!close.has(i)) { c.mesh.setMatrixAt(j++, all[i].m); one = i; } if (j === 1) c.mesh.setMatrixAt(j++, all[one].m); c.mesh.count = j; c.mesh.instanceMatrix.needsUpdate = true; }
+    const order = all.map((_, i) => i).sort((a, b) => all[a].d - all[b].d).slice(0, from), close = new Set(order);
+    for (const { o, a, b } of sets) fill(o, order.slice(a, b), (i) => all[i].m);
+    // Квадрат переписывается, только когда изменился набор его экземпляров, отданных подробным моделям
+    for (const c of cells) { const held = c.items.filter((i) => close.has(i)).join(); if (held === c.held) continue; c.held = held; fill(c.mesh, c.items.filter((i) => !close.has(i)), (i) => all[i].m); }
   };
 }

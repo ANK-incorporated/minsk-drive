@@ -114,6 +114,7 @@ export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buil
     });
   });
 
+  const swaps: (() => void)[] = []; // подмена решётки моста на простую вдали
   for (const k of decks) {
     const { e, half, L, road } = k, H = (s: number, o: number) => { const p = e.pt(s, 0, o); return groundAt(p[0], p[2]); };
     const wet = (s: number, o: number) => { const p = e.pt(s, 0, o); return rings.some((r) => inRing(p[0], p[2], r)); }, N = road ? 28 : 8;
@@ -129,7 +130,7 @@ export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buil
         if (road) { const T = 0.55, ta = Math.min(ga - 0.35, a[1] + T), tb = Math.min(gb - 0.35, b[1] + T); quad(stone, [out(a, a[1], 0.1), out(b, b[1], 0.1), out(b, tb, 0.1), out(a, ta, 0.1)], n, i % 2 ? cap : C('#b0a795'), [[u[0], 0], [u[1], 0], [u[1], 0.18], [u[0], 0.18]]); quad(stone, [a, b, out(b, b[1], 0.1), out(a, a[1], 0.1)], [0, -1, 0], cap, [[0, 0], [1, 0], [1, 0.1], [0, 0.1]]); quad(stone, [out(a, ta, 0), out(b, tb, 0), out(b, tb, 0.1), out(a, ta, 0.1)], [0, 1, 0], cap, [[0, 0], [1, 0], [1, 0.1], [0, 0.1]]); }
       }
     }
-    if (k.avenue) buildBridgeRails(scene, solid);
+    if (k.avenue) swaps.push(buildBridgeRails(scene, solid));
     // Карниз, решётка и тумбы
     for (const side of [-1, 1]) {
       const [a, b] = ends[side < 0 ? 0 : 1], s0 = a - (road ? 9 : 1), s1 = b + (road ? 9 : 1), o = side * half, P = (s: number, y: number, d = 0): P3 => e.pt(s, H(s, o * 0.97) + y, o + side * d), step = road ? 2.3 : 2, n = Math.max(2, Math.round((s1 - s0) / step)), w = (s1 - s0) / n;
@@ -194,7 +195,7 @@ export function buildRiver(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buil
   };
   add(water, surface, false); const sheet = scene.children.at(-1) as THREE.Mesh; sheet.onBeforeRender = (renderer, _scene, camera) => reflect(sheet, renderer as THREE.WebGLRenderer, camera);
   return {
-    tick: (t: number) => { time.value = t % 3600; },
+    tick: (t: number) => { time.value = t % 3600; for (const f of swaps) f(); },
     night: (k: number) => { bulb.color.set(0xe4e4dc).lerp(C('#ffe2b0'), Math.min(1, k * 2)).multiplyScalar(k < 0.1 ? 1 : 1 + k * 2); pool.opacity = k * 0.5; pools.visible = k > 0.02; },
   };
 }

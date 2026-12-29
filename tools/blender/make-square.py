@@ -365,6 +365,13 @@ for k in range(4):
     T = Matrix.Rotation(TAU / 8 + k * TAU / 4, 4, 'Z'); P.tube([T @ Vector((x, 0, z)) for x, z in ((.08, 10.02), (.34, 10.74), (.86, 11.0), (1.12, 10.76), (1.06, 10.44))], [.05, .045, .038, .03, .02], 'cast', 4); P.tube([T @ Vector((x, 0, z)) for x, z in ((.2, 10.42), (.62, 10.76), (.9, 10.6))], .024, 'cast', 3, ends=False)
     at = T @ Vector((1.06, 0, 10.1)); P.lathe([(.325, -.03), (.33, .02), (.2, .24), (.06, .33), (0, .39)], 'dome', 10, at); G.lathe([(0, -.29), (.17, -.24), (.27, -.12), (.29, 0)], 'bulb', 10, at)
 build('LampFar', P, 0, 40, .3); build('LampFarBulb', G, None, 4, 1)
+# И для дали, где фонарь — несколько точек экрана: только тумба, столб, рога и плафоны
+P = Part(); G = Part(); sq4 = lambda a, z: [Vector((a * x, a * y, z)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+P.stack([sq4(.5, -.25), sq4(.4, .3), sq4(.33, 1.41)], 'cast', 9); P.lathe([(.27, 1.41), (.16, 2.03)], 'cast', 4); P.lathe([(.125, 2.0), (.105, 9.4)], 'pole', 4); P.lathe([(.16, 9.4), (.13, 9.95), (0, 11.0)], 'cast', 4)
+for k in range(4):
+    T = Matrix.Rotation(TAU / 8 + k * TAU / 4, 4, 'Z'); P.tube([T @ Vector((x, 0, z)) for x, z in ((.1, 10.1), (.55, 10.95), (1.08, 10.6))], .05, 'cast', 3, ends=False)
+    at = T @ Vector((1.06, 0, 10.1)); P.lathe([(.33, 0), (0, .39)], 'dome', 5, at); G.lathe([(0, -.29), (.29, 0)], 'bulb', 5, at)
+build('LampMini', P, 0, 40, .3); build('LampMiniBulb', G, None, 4, 1)
 # Праздничные украшения на опоре: каркасы «пламя со звездой» и звезда в кольце
 N = Part()
 for s in (-1, 1):
@@ -404,6 +411,17 @@ for sx in (-1, 1):
             for e in (-1, 1): I.tube([X(x, sz * z), X(x - .05, sz * (z + e * .05)), X(x - .11, sz * (z + e * .075))], [.008, .02, .004], 'iron', 4)
         I.tube([X(.85, sz * .37), X(.8, sz * .2), X(.72, sz * .1)], [.012, .012, .02], 'iron', 4)
 build('Rail', I, 0, 24, .45)
+# Та же секция для дали: плоские полоски вместо прутьев (материал двусторонний)
+I = Part(); IZ = .47
+def bar(x0, z0, x1, z1, w): n = Vector((z0 - z1, 0, x1 - x0)).normalized() * w; a, b = Vector((x0, 0, z0)), Vector((x1, 0, z1)); I.face([a - n, b - n, b + n, a + n], 'iron')
+for z0, z1, t in ((.05, .1, .03), (.86, .91, .035)): I.box((0, -t, z0), (2, t, z1), 'iron', 9, 1, '-x +x')
+for x in (.13, 1.87): bar(x, .1, x, .86, .014)
+for i in range(12): a, b = i * TAU / 12, (i + 1) * TAU / 12; bar(1 + math.cos(a) * .35, IZ + math.sin(a) * .35, 1 + math.cos(b) * .35, IZ + math.sin(b) * .35, .038)
+for i in range(4): a = i * TAU / 8 + .2; bar(1 - math.cos(a) * .3, IZ - math.sin(a) * .3, 1 + math.cos(a) * .3, IZ + math.sin(a) * .3, .03)
+for sx in (-1, 1):
+    for a in (-.75, 0, .75): bar(1 + sx * .37, IZ, 1 + sx * (.37 + math.cos(a) * .3), IZ + math.sin(a) * .22, .02)
+    for sz in (-1, 1): bar(1 + sx * .85, IZ + sz * .37, 1 + sx * .42, IZ + sz * .3, .035)
+build('RailFar', I, 0, 24, .45)
 I = Part(); I.box((-.075, -.075, -.05), (.075, .075, .97), 'iron', 9)
 for z in (.3, .62, .9): I.box((-.09, -.09, z), (.09, .09, z + .03), 'iron', 9)
 I.lathe([(.06, .97), (.035, .99), (.035, 1.0), (.055, 1.02), (.068, 1.06), (.055, 1.1), (.03, 1.12), (0, 1.13)], 'iron', 10); build('RailPost', I, 0, 24, .45)

@@ -28,15 +28,22 @@ function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => voi
 }
 
 // ---------- Фонари ----------
+interface LampPair { post: G; bulb: G }
+/** Сам фонарь — модель для дали; near — у ближайших к глазу, mid — у следующих за ними. */
+export interface LampKind extends LampPair { near: LampPair; mid?: LampPair }
 /** Старый фонарь проспекта: белая литая тумба с орнаментом, стальная опора, четыре рога с шарами. Модель из Blender. */
-const oldLamp = () => ({ post: painted('LampFar'), bulb: painted('LampFarBulb'), near: { post: painted('Lamp'), bulb: painted('LampBulb') } });
+const oldLamp = (): LampKind => ({ post: painted('LampMini'), bulb: painted('LampMiniBulb'), near: { post: painted('Lamp'), bulb: painted('LampBulb') }, mid: { post: painted('LampFar'), bulb: painted('LampFarBulb') } });
 /** Обычный уличный фонарь: опора плавно загнута к дороге, ниже — шар над тротуаром. Местная ось z смотрит на дорогу. */
-function newLamp() {
+function newLamp(): LampKind {
   const post = [new THREE.CylinderGeometry(0.12, 0.15, 1.1, 10).translate(0, 0.55, 0), tube([v3(0, 1, 0), v3(0, 4, 0), v3(0, 7.2, 0), v3(0, 8.4, 0.35), v3(0, 9.1, 1.25), v3(0, 9.35, 2.1)], 0.075, 14, 7),
     new THREE.SphereGeometry(0.2, 12, 8).scale(0.85, 0.42, 2.1).translate(0, 9.38, 2.4), tube([v3(0, 3.7, 0), v3(0, 4.35, -0.12), v3(0, 4.55, -0.55), v3(0, 4.4, -0.85)], 0.035, 12), new THREE.CylinderGeometry(0.06, 0.15, 0.16, 10).translate(0, 4.33, -0.85)];
-  return { post: join(post), bulb: join([new THREE.SphereGeometry(0.17, 10, 6).scale(0.8, 0.2, 2).translate(0, 9.3, 2.4), new THREE.SphereGeometry(0.17, 12, 9).translate(0, 4.12, -0.85)]) };
+  const near = { post: join(post), bulb: join([new THREE.SphereGeometry(0.17, 10, 6).scale(0.8, 0.2, 2).translate(0, 9.3, 2.4), new THREE.SphereGeometry(0.17, 12, 9).translate(0, 4.12, -0.85)]) };
+  // Вдали: гранёный столб с тремя изломами, короб светильника, прямой кронштейн; плафоны — восьмигранники
+  const bent = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([v3(0, 7.6, 0), v3(0, 8.7, 0.6), v3(0, 9.35, 2.1)]), 3, 0.075, 3);
+  return { near, post: join([new THREE.CylinderGeometry(0.075, 0.12, 7.6, 4, 1, true).translate(0, 3.8, 0), bent, box(0.3, 0.15, 0.8, 0, 9.38, 2.4), new THREE.CylinderGeometry(0.04, 0.04, 0.95, 3, 1, true).rotateX(1.2).translate(0, 4.3, -0.42)]),
+    bulb: join([new THREE.OctahedronGeometry(0.19).scale(0.8, 0.25, 2).translate(0, 9.28, 2.4), new THREE.OctahedronGeometry(0.2).translate(0, 4.12, -0.85)]) };
 }
-export const lampKinds = (): Record<'old' | 'new', { post: G; bulb: G; near?: { post: G; bulb: G } }> => ({ old: oldLamp(), new: newLamp() });
+export const lampKinds = (): Record<'old' | 'new', LampKind> => ({ old: oldLamp(), new: newLamp() });
 export const lampPaint = (old: boolean) => underLamp(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: old, color: old ? 0xffffff : 0xc4c9ca, roughness: 0.5, metalness: 0.15 }));
 
 // ---------- Скамейки, урны, остановки ----------

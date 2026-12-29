@@ -19,7 +19,7 @@ import { buildPromenade, onPromenade, promenadeLawns, promenadePlants, promenade
 import { buildTram, tramGround, tramLamps, tramPlatforms, tramStop, tramStreet, tramWalls } from './tram';
 import { avenueLamps, buildRealSigns, signsKnown } from './realSigns';
 import { detailNear, scatter as placeModel } from './squareKit';
-import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type Plant } from './street';
+import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type LampKind, type Plant } from './street';
 import * as tex from './textures';
 import { buildMetro, inMetro, loadMetro, metroHoles, placeMetro } from './metro';
 import { byRiver, flood, lampPosts, lightPools, rooted, setNightlight } from './nightlight';
@@ -636,7 +636,9 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   const one = new THREE.Vector3(1, 1, 1), kindsOf = lampKinds(), old = (p: V2) => square.some((l) => l.p === p) || /Независимости|Незалежнасці/.test(roads.near(p[0], p[1]).filter((e) => e.o.cls >= 2).sort((a, b) => a.dist - b.dist)[0]?.o.name ?? '');
   const lampSets = [{ g: kindsOf.old, list: lamps.filter((l) => old(l.p)) }, { g: kindsOf.new, list: lamps.filter((l) => !old(l.p)) }].filter((e) => e.list.length);
   const placeLamps = (g: THREE.BufferGeometry, mat: THREE.Material, list: typeof lamps) => { const o = new THREE.InstancedMesh(g, mat, list.length); list.forEach((l, i) => o.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], l.y ?? 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one))); scene.add(o); return o; };
-  for (const e of lampSets) { const o = placeLamps(e.g.post, lampPaint(e.g === kindsOf.old), e.list); o.castShadow = true; if (e.g.near) tickHooks.push(detailNear(o, e.g.near.post)); }
+  // Простая модель — вдали; у старых фонарей между ней и подробной есть средняя
+  const swapLamps = (o: THREE.InstancedMesh, g: LampKind, k: 'post' | 'bulb') => detailNear(o, g.near[k], g.mid ? 8 : 26, g.mid && { geo: g.mid[k], n: 26 });
+  for (const e of lampSets) { const o = placeLamps(e.g.post, lampPaint(e.g === kindsOf.old), e.list); o.castShadow = true; tickHooks.push(swapLamps(o, e.g, 'post')); }
   // Украшения на опорах площади и вазоны с цветами вдоль бордюров
   if (!ROADS_ONLY && island.length) {
     const deck = (k: 'star' | 'talk' | 'wire') => square.filter((l) => l[k]).map((l) => m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a), one).clone()), vases = squareVases((x, z) => onSurface(map, x, z)).filter((p) => !inMetro(p[0], p[1], 0.8) && !square.some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 1.8));
@@ -647,7 +649,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   if (!ROADS_ONLY) plants.push(...(island.length ? [...victoryPlants(), ...streetSaplings((x, z) => onSurface(map, x, z)), ...gardenPlants((x, z) => !onRoad(x, z, 0.9) && !map.buildings.some((b) => inRing(x, z, b.outer)), wallAt)] : []), ...promenadePlants(), ...avenuePlants(map, lamps.map((l) => l.p), free)); if (!ROADS_ONLY) plantBeds(scene, plants); lampPosts.push(...lamps.map((l) => ({ p: l.p, h: 7 }))); if (!ROADS_ONLY) tickHooks.push(plantForest(scene, [...trees, ...plants.map(treeOf)], walls));
   // Плафоны и пятна света под фонарями: включаются в сумерках. Пятно умножает цвет земли, а не прибавляется к нему: видно, где трава, а где асфальт; проёмы лестниц (трафарет 1) не закрывает
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xe4e4dc }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, premultipliedAlpha: true, opacity: 0, stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1 });
-  for (const e of lampSets) { const o = placeLamps(e.g.bulb, bulbMat, e.list); if (e.g.near) tickHooks.push(detailNear(o, e.g.near.bulb)); }
+  for (const e of lampSets) { tickHooks.push(swapLamps(placeLamps(e.g.bulb, bulbMat, e.list), e.g, 'bulb')); }
   const flat = lamps.filter((l) => !byRiver(l.p)), shore = lightPools(lamps.filter((l) => byRiver(l.p)).map((l) => ({ p: l.p, a: l.a + Math.PI / 2 })), 30, 2.2, glowMat, overWater(map)); shore.visible = false; scene.add(shore);
   const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2).translate(0, 0.04, 2.2), glowMat, flat.length);
   flat.forEach((l, i) => pools.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one)));

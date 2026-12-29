@@ -3,7 +3,7 @@ import { Mesher } from './geom';
 import { lampTouched } from './nightlight';
 import { weathered } from './passportLook';
 import { placeAt } from './roadModel';
-import { lampSpots, scatter } from './squareKit';
+import { detailNear, lampSpots, piece, scatter } from './squareKit';
 import { groundAt } from './terrain';
 import type { V2 } from './types';
 
@@ -61,7 +61,7 @@ function walks(scene: THREE.Scene) {
 }
 
 /** Перила и тумбы. solid держит машину с той стороны, куда смотрит нормаль [dz, −dx] отрезка. */
-export function buildBridgeRails(scene: THREE.Scene, solid: (p: V2, q: V2) => void) {
+export function buildBridgeRails(scene: THREE.Scene, solid: (p: V2, q: V2) => void): () => void {
   const rails: THREE.Matrix4[] = [], posts: THREE.Matrix4[] = [], white = new THREE.MeshStandardMaterial({ color: 0xe6e3da, roughness: 0.8 }), stone = new THREE.MeshStandardMaterial({ color: 0xa8a59b, roughness: 0.9 });
   const h = (s: number, o: number) => groundAt(...pt(s, o)) + WALK; walks(scene);
   RAIL.forEach((o, k) => {
@@ -74,7 +74,8 @@ export function buildBridgeRails(scene: THREE.Scene, solid: (p: V2, q: V2) => vo
       }
     });
   });
-  scatter(scene, 'Rail', rails, { level: true, shadow: false }); scatter(scene, 'RailPost', posts, { level: true });
+  // Кованый рисунок виден только вблизи: дальше секция из плоских полосок
+  const swap = detailNear(scatter(scene, 'RailFar', rails, { level: true, shadow: false })[0], piece('Rail')[0].geo, 14); scatter(scene, 'RailPost', posts, { level: true });
   // Белёные тумбы с каменной крышкой
   const body = new THREE.BoxGeometry(1.36, 1.72, 0.66).translate(0, 0.56, 0), lid = new THREE.CylinderGeometry(0.98, 1.12, 0.1, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.54).translate(0, 1.47, 0);
   weathered(white, 0.35); const worn = white.onBeforeCompile; lampTouched(white); const lit = white.onBeforeCompile; white.onBeforeCompile = (s, r) => { worn.call(white, s, r); lit.call(white, s, r); }; white.customProgramCacheKey = () => 'bridge-block'; lampTouched(stone);
@@ -83,4 +84,5 @@ export function buildBridgeRails(scene: THREE.Scene, solid: (p: V2, q: V2) => vo
     const o = new THREE.InstancedMesh(g, m, POSTS.length * 2); RAIL.forEach((e, k) => POSTS.forEach((s, i) => { const p = pt(s, e); o.setMatrixAt(k * POSTS.length + i, new THREE.Matrix4().makeRotationY(Math.atan2(-D[1], D[0])).setPosition(p[0], h(s, e), p[1])); }));
     o.castShadow = o.receiveShadow = true; o.userData.level = true; o.computeBoundingSphere(); scene.add(o);
   }
+  return swap;
 }
