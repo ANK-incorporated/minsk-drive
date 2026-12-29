@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Edge, quad } from './facade';
+import { Edge, lite, quad } from './facade';
 import { bar, block, column, lathe, pinnacle } from './ornament';
-import { pane, parts, shade } from './passportLook';
+import { glyph, pane, parts, shade } from './passportLook';
 import type { V2 } from './types';
 
 // Детали ансамбля площади Победы: лепные медальоны, портик с фронтоном, угловая башенка, колоннада между домами.
@@ -115,4 +115,58 @@ export function buildColonnade({ ring: r, front }: Colonnade, ground: Ground, li
   }
   block(e, m, mid - 0.5, mid + 0.5, y + 1.9, y + 2.1, -0.95, -0.05, trim); lathe(m, e.pt(mid, 0, -0.5), y + 2.1, [[0.34, 0], [0.34, 0.08], [0.13, 0.18], [0.13, 0.34], [0.24, 0.46], [0.46, 0.66], [0.5, 0.8], [0.42, 1.2], [0.46, 1.42], [0.62, 1.58], [0.6, 1.64], [0.05, 1.5]], 18, trim);
   shade(e, 0, L, y1 - 0.6, y1 + 0.02, 0.03, 0.25);
+}
+
+/** Открытое крыльцо на углу дома: две арки в лепных венцах, угловой столб между ними, вход в глубине и ступени на обе стороны. Размеры — по панораме x+0417_z-0325, h303. */
+export interface Porch { /** пролёт арки и её высота от пола */ arch: V2; /** ширина венца */ band: number; /** глубина до двери */ depth: number; /** вывеска над аркой */ sign?: string }
+export function buildPorch(e: Edge, D: number, { arch: [span, tall], band, depth, sign }: Porch, y0: number, y1: number, ground: Ground, light: THREE.Color, trim: THREE.Color, stone: THREE.Color, frame: THREE.Color) {
+  const m = parts.wall, G = parts.granite, L = e.len, at = (s: number, o: number): V2 => { const q = e.pt(s, 0, o); return [q[0], q[2]]; };
+  const other = new Edge(at(L, 0), at(L, -D)), r = span / 2, T = 0.8, spring = y0 + tall - r, dim = trim.clone().multiplyScalar(0.86), N = lite.on ? 6 : 14, DARK = C('#20262c');
+  for (const [w, a] of [[e, L - D], [other, 0]] as [Edge, number][]) {
+    const c = a + D / 2, X = (t: number, k = r) => c - Math.cos(t) * k, Y = (t: number, k = r) => spring + Math.sin(t) * k, n = flat(w);
+    for (const [o, k] of [[0, 1], [-T, -1]]) { // стена с проёмом: снаружи и изнутри
+      const f: P3 = [n[0] * k, 0, n[2] * k]; for (const [s0, s1] of [[a, c - r], [c + r, a + D]]) quad(m, [w.pt(s0, y0, o), w.pt(s1, y0, o), w.pt(s1, y1, o), w.pt(s0, y1, o)], f, light, [[s0 / 3, y0 / 3], [s1 / 3, y0 / 3], [s1 / 3, y1 / 3], [s0 / 3, y1 / 3]]);
+      for (let i = 0; i < N; i++) { const t0 = (i / N) * Math.PI, t1 = ((i + 1) / N) * Math.PI; quad(m, [w.pt(X(t0), Y(t0), o), w.pt(X(t1), Y(t1), o), w.pt(X(t1), y1, o), w.pt(X(t0), y1, o)], f, light, UNIT); }
+    }
+    w.side(m, c - r, y0, spring, -T, 0, 1, light); w.side(m, c + r, y0, spring, -T, 0, -1, light);
+    for (let i = 0; i < N; i++) { // свод арки и венец вокруг неё
+      const t0 = (i / N) * Math.PI, t1 = ((i + 1) / N) * Math.PI, t = (t0 + t1) / 2, up = (k: number): P3 => [-w.u[0] * Math.cos(t) * k, Math.sin(t) * k, -w.u[1] * Math.cos(t) * k];
+      quad(m, [w.pt(X(t0), Y(t0), -T), w.pt(X(t1), Y(t1), -T), w.pt(X(t1), Y(t1), 0.14), w.pt(X(t0), Y(t0), 0.14)], up(-1), light, UNIT);
+      quad(m, [w.pt(X(t0), Y(t0), 0.14), w.pt(X(t1), Y(t1), 0.14), w.pt(X(t1, r + band), Y(t1, r + band), 0.14), w.pt(X(t0, r + band), Y(t0, r + band), 0.14)], n, trim, UNIT);
+      quad(m, [w.pt(X(t0, r + band), Y(t0, r + band), 0), w.pt(X(t1, r + band), Y(t1, r + band), 0), w.pt(X(t1, r + band), Y(t1, r + band), 0.14), w.pt(X(t0, r + band), Y(t0, r + band), 0.14)], up(1), trim, UNIT);
+    }
+    for (const [s0, s1] of [[c - r - band, c - r], [c + r, c + r + band]]) { w.box(m, s0, s1, y0, spring, 0, 0.14, trim); w.box(m, s0 - 0.06, s1 + 0.06, y0, y0 + 0.4, 0, 0.2, trim); }
+    // Розетки по венцу и столбам, валики по краям
+    const mid = r + band / 2, step = 0.56, legs = Math.floor((spring - y0 - 0.5) / step), turns = Math.round((Math.PI * mid) / step), R = band * 0.3;
+    const rosette = (s: number, y: number) => { ring(w, s, y, R * 0.45, R, 0.2, trim, 1, 0, 6.2832, 8); ring(w, s, y, 0, R * 0.45, 0.23, dim, 1, 0, 6.2832, 6); };
+    if (!lite.on) {
+      for (const k of [-1, 1]) for (let i = 0; i < legs; i++) rosette(c + k * mid, spring - 0.3 - i * step); for (let i = 0; i < turns; i++) { const t = ((i + 0.5) / turns) * Math.PI; rosette(X(t, mid), Y(t, mid)); }
+      for (const k of [r + 0.05, r + band - 0.05]) { ring(w, c, spring, k - 0.045, k + 0.045, 0.19, dim, 1, 0, Math.PI, 20); for (const d of [-1, 1]) w.front(m, c + d * k - 0.045, c + d * k + 0.045, y0 + 0.4, spring, 0.19, dim); }
+    }
+    shade(w, c - r - band, c + r + band, spring + r + band - 0.05, spring + r + band + 0.5, 0.03, 0.25, 'bottom');
+    if (sign) { // снаружи начало стены справа, поэтому буквы идут с конца
+      const size = 0.62, gap = Math.min(0.24, (D - 0.4) / sign.length), y = Math.max(y1, spring + r + band) + 0.12, from = c + (gap * (sign.length - 1)) / 2;
+      [...sign].forEach((ch, i) => { if (ch !== ' ' && !lite.on) glyph(w, from - i * gap, y, 0.12, size, ch, 'dark', 0.5); });
+    }
+  }
+  // Внутри: пол, потолок, две стены с дверью и окном
+  const I = D - 0.02, A = new Edge(at(L - D, -depth), at(L, -depth)), B = new Edge(at(L - depth, 0), at(L - depth, -D));
+  e.cap(G, L - D, L, y0, -I, 0, 1, stone); e.cap(m, L - D, L, y1 - 0.05, -I, 0, -1, light);
+  for (const [w, door] of [[A, D - (T + depth) / 2], [B, (T + depth) / 2]] as [Edge, number][]) {
+    w.front(m, 0, D, y0, y1, 0, light); const h = 2.7, q = 0.85;
+    w.box(m, door - q - 0.12, door + q + 0.12, y0, y0 + h, 0, 0.06, frame); pane(w, door - q, door - 0.03, y0 + 0.12, y0 + h, 0.08, 31); pane(w, door + 0.03, door + q, y0 + 0.12, y0 + h, 0.08, 47);
+    ring(w, door, y0 + h, 0, q + 0.12, 0.07, frame, 1, 0, Math.PI, 12); ring(w, door, y0 + h + 0.06, 0, q, 0.09, DARK, 1, 0, Math.PI, 12);
+    shade(w, 0, D, y0, y1, 0.13, 0.55); shade(w, 0, D, y1 - 2, y1, 0.14, 0.6);
+  }
+  // Ступени огибают угол; нижняя доходит до земли
+  const s0 = L - D / 2 - r - band - 0.2, end = D / 2 + r + band + 0.2, low = Math.min(...[[s0, 1.6], [L, 1.6], [L + 1.6, 0], [L + 1.6, -end]].map(([s, o]) => ground(...at(s, o)))), n = Math.max(2, Math.round((y0 - low) / 0.155)), run = 0.33;
+  for (let k = 0; k < n; k++) {
+    const y = y0 - (k * (y0 - low)) / n, o = 0.45 + (k + 1) * run, x = k * 0.16; block(e, G, s0 - x, L + o, low - 0.6, y, 0, o, stone); block(other, G, 0, end + x, low - 0.6, y, 0, o, stone);
+    if (!lite.on) for (const [w, a, b] of [[e, s0 - x, L + o], [other, -o, end + x]] as [Edge, number, number][]) w.front(G, a, b, y - 0.045, y, o + 0.008, stone.clone().lerp(WHITE, 0.3));
+  }
+  const reach = 0.45 + n * run;
+  for (const [w, s] of [[e, s0 - 0.1], [other, end + 0.1]] as [Edge, number][]) { // перила и вазоны по концам
+    for (const h of [0.55, 0.92]) bar(m, w.pt(s, y0 + h, 0.3), w.pt(s, low + h, reach), 0.022, GREY); for (const o of [0.35, reach / 2 + 0.2, reach]) { const y = y0 - ((y0 - low) * (o - 0.3)) / (reach - 0.3); bar(m, w.pt(s, y - 0.1, o), w.pt(s, y + 0.92, o), 0.022, GREY); }
+    const p = w.pt(s + (w === e ? -0.75 : 0.75), 0, 0.75); lathe(m, p, ground(p[0], p[2]), [[0.3, 0], [0.42, 0.78], [0.44, 0.84], [0.36, 0.84], [0.3, 0.7], [0.02, 0.7]], 12, C('#d9d8d2'));
+  }
 }

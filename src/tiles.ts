@@ -137,8 +137,9 @@ export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
 }
 
 /** Квадраты целиком за туманом не рисуются вовсе (и в тени, и в зеркалах); из двух версий (userData.lod) рисуется одна — по расстоянию. */
+let warm = false; // первые кадры: обе версии уходят в видеокарту, копия в памяти страницы освобождается, и подмена потом идёт без рывка
 export function cullTiles(eye: THREE.Vector3, far: number, focus: THREE.Vector3 = eye) {
-  for (const t of cells) t.o.visible = Math.hypot(t.c.x - eye.x, t.c.z - eye.z) - t.r < far && (!t.lod || (Math.hypot(t.x - focus.x, t.z - focus.z) < LOD) === (t.lod === 'near'));
+  for (const t of cells) t.o.visible = Math.hypot(t.c.x - eye.x, t.c.z - eye.z) - t.r < far && (!t.lod || warm || (Math.hypot(t.x - focus.x, t.z - focus.z) < LOD) === (t.lod === 'near'));
 }
 /**
  * Первые кадры рисуют всё подряд, без отсечения по кадру: данные уходят в видеокарту и шейдеры собираются сразу,
@@ -146,6 +147,7 @@ export function cullTiles(eye: THREE.Vector3, far: number, focus: THREE.Vector3 
  */
 const culled = new Map<THREE.Object3D, boolean>();
 export function warmAll(scene: THREE.Scene, on: boolean) {
+  warm = on;
   // пустые сетки-родители квадратов не трогаем: без отсечения движок стал бы собирать для них шейдер «без нормалей», а его добавки ночного света не собираются
   if (on) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && o.frustumCulled && m.geometry.attributes.position && !(m as unknown as THREE.InstancedMesh & { count: number }).isInstancedMesh || ((m as unknown as THREE.InstancedMesh).isInstancedMesh && o.frustumCulled && (m as unknown as THREE.InstancedMesh).count > 0)) { culled.set(o, true); o.frustumCulled = false; } });
   else { for (const o of culled.keys()) o.frustumCulled = true; culled.clear(); }

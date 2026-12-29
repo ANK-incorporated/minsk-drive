@@ -75,9 +75,9 @@ const labelMap = () => canvas(2048, 1024, (c) => {
 
 // ---------- Объёмные буквы на крыше: по букве на клетку, ночью светятся ----------
 const glyphs: string[] = [], GRID = 8;
-export function glyph(e: Edge, s: number, y: number, o: number, size: number, ch: string, style: 'red' | 'dark' = 'red') {
+export function glyph(e: Edge, s: number, y: number, o: number, size: number, ch: string, style: 'red' | 'dark' = 'red', /** узкие буквы */ slim = 1) {
   const id = style + ch; let k = glyphs.indexOf(id); if (k < 0) k = glyphs.push(id) - 1; if (k >= GRID * GRID) throw new Error('Слишком много разных букв');
-  const u = (k % GRID) / GRID, v = 1 - Math.floor(k / GRID) / GRID, d = 1 / GRID, w = size / 2;
+  const u = (k % GRID) / GRID, v = 1 - Math.floor(k / GRID) / GRID, d = 1 / GRID, w = (size / 2) * slim;
   quad(parts.neon, [e.pt(s - w, y, o), e.pt(s + w, y, o), e.pt(s + w, y + size, o), e.pt(s - w, y + size, o)], [e.n[0], 0, e.n[1]], WHITE, [[u + d, v - d], [u, v - d], [u, v], [u + d, v]]);
 }
 const glyphMap = () => canvas(1024, 1024, (c) => { c.textAlign = 'center'; c.textBaseline = 'middle'; glyphs.forEach((id, k) => { const red = id.startsWith('red'), g = id.slice(red ? 3 : 4); c.font = red ? '900 118px "Arial Black", Arial, sans-serif' : '600 112px "PT Serif", Georgia, serif'; c.fillStyle = c.strokeStyle = red ? '#d3202a' : '#3d3c39'; c.lineWidth = red ? 5 : 2; const x = (k % GRID) * 128 + 64, y = Math.floor(k / GRID) * 128 + 68; c.fillText(g, x, y, 112); c.strokeText(g, x, y, 112); }); });
