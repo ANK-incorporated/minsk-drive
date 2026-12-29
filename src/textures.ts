@@ -75,13 +75,16 @@ const shared = new Map<string, { first: THREE.Texture; copies: THREE.Texture[]; 
  * До 29.12.2026 каждый вызов грузил файл заново: «трава» лежала в видеокарте семь раз, всего около 170 МБ лишних.
  * Настройки, от которых зависит сама текстура в видеокарте (фильтр, wrap, anisotropy, colorSpace), у копий не менять.
  */
+const waits: Promise<void>[] = [];
+/** Ждёт, пока придут все фототекстуры (не дольше ms): «дальней земле» (src/farGround.ts) нужен их средний цвет. */
+export const pbrLoaded = (ms = 6000) => Promise.race([Promise.all(waits), new Promise((done) => setTimeout(done, ms))]);
 export function pbr(name: string, repeat: number, diffuse = true): Pbr {
   const load = (kind: string, srgb = false) => {
     const url = `${import.meta.env.BASE_URL}tex/${name}_${kind}.jpg`; let e = shared.get(url), t: THREE.Texture;
     if (!e) {
       const made = { first: null as unknown as THREE.Texture, copies: [] as THREE.Texture[], ready: false };
       // копия создана до загрузки картинки: когда та придёт, её нужно отметить обновлённой, иначе останется чёрной
-      made.first = loader.load(url, () => { made.ready = true; for (const c of made.copies) c.needsUpdate = true; });
+      waits.push(new Promise<void>((done) => { made.first = loader.load(url, () => { made.ready = true; for (const c of made.copies) c.needsUpdate = true; done(); }, undefined, () => done()); }));
       t = made.first; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; shared.set(url, made);
     } else { t = e.first.clone(); e.copies.push(t); if (e.ready) t.needsUpdate = true; }
     t.repeat.setScalar(repeat); return t;

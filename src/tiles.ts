@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { freed } from './geom';
 import { SHORT } from './device';
+import { weather } from './asphalt';
 
 // Город собран в сетки «по материалу»: одна сетка тянется на весь район, и видеокарта рисовала её целиком,
 // даже когда в кадре один перекрёсток. Здесь большие неподвижные сетки и наборы одинаковых предметов режутся
@@ -12,7 +13,7 @@ import { SHORT } from './device';
 export const SIZE = 250;
 const MIN = 3000;
 /** Все квадраты: середина и радиус — для отсечения по дальности. */
-const cells: { o: THREE.Object3D; c: THREE.Vector3; r: number; lod?: 'near' | 'far'; x: number; z: number }[] = [];
+const cells: { o: THREE.Object3D; c: THREE.Vector3; r: number; lod?: 'near' | 'far'; x: number; z: number; ground?: boolean }[] = [];
 /**
  * Две версии одного и того же (дома вблизи и вдали): сетка с userData.lod = 'near' рисуется, пока середина её квадрата ближе LOD метров от глаза,
  * сетка с userData.lod = 'far' — когда дальше. Решает середина квадрата сетки, а не самой сетки: обе версии переключаются в один и тот же миг.
@@ -33,16 +34,16 @@ export function release(g: THREE.BufferGeometry) {
   for (const k in g.attributes) { const a = g.attributes[k] as THREE.BufferAttribute; if (!(a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute && a.usage === THREE.StaticDrawUsage) a.onUpload(drop); }
   if (g.index) g.index.onUpload(drop);
 }
-const keyOf = (x: number, z: number) => (Math.floor(x / SIZE) + 512) * 1024 + Math.floor(z / SIZE) + 512;
+export const keyOf = (x: number, z: number, size = SIZE) => (Math.floor(x / size) + 512) * 1024 + Math.floor(z / size) + 512;
 const inherit = (tile: THREE.Mesh, m: THREE.Mesh) => {
   tile.castShadow = m.castShadow; tile.receiveShadow = m.receiveShadow; tile.renderOrder = m.renderOrder; tile.layers.mask = m.layers.mask;
   tile.onBeforeRender = m.onBeforeRender; tile.onAfterRender = m.onAfterRender; tile.customDepthMaterial = m.customDepthMaterial; tile.customDistanceMaterial = m.customDistanceMaterial;
   tile.userData = { ...m.userData, tile: true }; tile.matrixAutoUpdate = false;
 };
-const note = (o: THREE.Object3D, s: THREE.Sphere, lod?: 'near' | 'far', key = 0) => cells.push({ o, c: s.center.clone(), r: s.radius, lod, x: (Math.floor(key / 1024) - 512 + 0.5) * SIZE, z: ((key % 1024) - 512 + 0.5) * SIZE });
+export const note = (o: THREE.Object3D, s: THREE.Sphere, lod?: 'near' | 'far', key = 0) => cells.push({ o, c: s.center.clone(), r: s.radius, lod, x: (Math.floor(key / 1024) - 512 + 0.5) * SIZE, z: ((key % 1024) - 512 + 0.5) * SIZE, ground: !!o.userData.ground });
 
 /** Сетка из треугольников list: одинаковые вершины склеены, индекс короткий, если хватает. */
-function part(g: THREE.BufferGeometry, list: number[] | Uint32Array, at: (t: number, k: number) => number) {
+export function part(g: THREE.BufferGeometry, list: number[] | Uint32Array, at: (t: number, k: number) => number) {
   const names = Object.keys(g.attributes), src = names.map((n) => g.attributes[n] as THREE.BufferAttribute), n = list.length * 3;
   const plain = src.every((a) => a.array instanceof Float32Array && !(a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute);
   const index = new Uint32Array(n), order = new Uint32Array(n); let count = 0;
@@ -107,10 +108,11 @@ export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
     const g = m.geometry, pos = g.attributes.position as THREE.BufferAttribute, idx = g.index, n = (idx ? idx.count : pos.count) / 3;
     const ia = idx ? idx.array : null, at = (t: number, k: number) => (ia ? ia[t * 3 + k] : t * 3 + k);
     // треугольник — в квадрат, где лежит его середина
-    const lists = new Map<number, number[]>(), p = pos.array as Float32Array, step = pos.itemSize;
+    // userData.coarse — квадраты вдвое крупнее: для редкой сетки (основа земли — 2 тыс. треугольников на квадрат) вызов отрисовки дороже лишних треугольников
+    const lists = new Map<number, number[]>(), p = pos.array as Float32Array, step = pos.itemSize, size = m.userData.coarse && !m.userData.lod ? SIZE * 2 : SIZE;
     for (let t = 0; t < n; t++) {
       const a = at(t, 0) * step, b = at(t, 1) * step, c = at(t, 2) * step;
-      const key = keyOf((p[a] + p[b] + p[c]) / 3, (p[a + 2] + p[b + 2] + p[c + 2]) / 3);
+      const key = keyOf((p[a] + p[b] + p[c]) / 3, (p[a + 2] + p[b + 2] + p[c + 2]) / 3, size);
       let list = lists.get(key); if (!list) lists.set(key, (list = [])); list.push(t);
     }
     // мелкие остатки — в один общий кусок, чтобы не плодить вызовы отрисовки
@@ -156,7 +158,14 @@ export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
 /** Квадраты целиком за туманом не рисуются вовсе (и в тени, и в зеркалах); из двух версий (userData.lod) рисуется одна — по расстоянию. */
 let warm = false; // первые кадры: обе версии уходят в видеокарту, копия в памяти страницы освобождается, и подмена потом идёт без рывка
 export function cullTiles(eye: THREE.Vector3, far: number, focus: THREE.Vector3 = eye) {
-  for (const t of cells) t.o.visible = Math.hypot(t.c.x - eye.x, t.c.z - eye.z) - t.r < far && (!t.lod || warm || FAR_ONLY || (Math.hypot(t.x - focus.x, t.z - focus.z) < LOD) === (t.lod === 'near'));
+  // Дома на телефоне (FAR_ONLY) — всегда дальняя версия. Земля: вблизи слои, вдали одна сетка (src/farGround.ts);
+  // после дождя — слоями везде: мокрый блеск асфальта рисует только его собственный материал
+  const wet = weather.wet.value > 0;
+  for (const t of cells) {
+    let show = Math.hypot(t.c.x - eye.x, t.c.z - eye.z) - t.r < far;
+    if (show && t.lod && !warm && (t.ground || !FAR_ONLY)) show = ((t.ground && wet) || Math.hypot(t.x - focus.x, t.z - focus.z) < LOD) === (t.lod === 'near');
+    t.o.visible = show;
+  }
 }
 /**
  * Первые кадры рисуют всё подряд, без отсечения по кадру: данные уходят в видеокарту и шейдеры собираются сразу,

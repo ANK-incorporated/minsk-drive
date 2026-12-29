@@ -11,7 +11,9 @@ import { squareAt, squareBox } from './squares';
 import { mirrors } from './mirrors';
 import { cullTiles, tiles, warmAll } from './tiles';
 import { HALF_TEXTURES, slimTextures } from './slim';
-import { SHORT } from './device';
+import { FAR_GROUND, PHONE, SHORT } from './device';
+import { farGround } from './farGround';
+import { pbrLoaded } from './textures';
 import { Car } from './car';
 import { DETAIL, buildCity, type City } from './city';
 import { Rules } from './rules';
@@ -37,7 +39,8 @@ composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloo
 const cubeTarget = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, stencilBuffer: true }), cubeCamera = new THREE.CubeCamera(1, 4500, cubeTarget), cubeAt = new THREE.Vector3(1e9, 0, 0);
 let cubeWait = 0;
 function reflect(dt: number) {
-  if (quality !== 'high' || overview) { car.setEnv(null, 1); cubeAt.setScalar(1e9); return; }
+  // На телефоне отражения города в кузове нет и на «высокой»: это шесть проходов по городу за один кадр (10 млн треугольников — вкладку закрывало), а сама цель у iPhone выходила чёрной
+  if (quality !== 'high' || overview || PHONE) { car.setEnv(null, 1); cubeAt.setScalar(1e9); return; }
   cubeWait -= dt; if (cubeWait > 0 || car.mesh.position.distanceTo(cubeAt) < 5) return;
   cubeWait = 1; cubeAt.copy(car.mesh.position); const shown = car.mesh.visible; car.mesh.visible = false;
   cubeCamera.position.copy(car.mesh.position); cubeCamera.position.y += 1.2; cubeCamera.update(renderer, scene);
@@ -78,7 +81,7 @@ function setTime(name: Time) {
   $('#time').textContent = `Время: ${t.label}${hint('T')}`;
 }
 // На телефоне точек на дюйм втрое больше: при ratio 1 картинка мутная, поэтому низкое качество там — 1,5 без теней
-const QUALITY = { low: { label: 'низкая', ratio: TOUCH ? 1.5 : 1, shadow: 0 }, medium: { label: 'средняя', ratio: 1.5, shadow: SHORT ? 1024 : 2048 }, high: { label: 'высокая', ratio: 2, shadow: 4096 } };
+const QUALITY = { low: { label: 'низкая', ratio: TOUCH ? 1.5 : 1, shadow: 0 }, medium: { label: 'средняя', ratio: 1.5, shadow: SHORT ? 1024 : 2048 }, high: { label: 'высокая', ratio: 2, shadow: SHORT ? 2048 : 4096 } };
 type Quality = keyof typeof QUALITY;
 let quality: Quality = 'medium';
 function setQuality(name: Quality) {
@@ -250,7 +253,7 @@ async function start() {
   };
   await stage('Карта города');
   const res = await fetch(`${import.meta.env.BASE_URL}minsk.json`); if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  map = await res.json(); await stage('Рельеф'); await loadTerrain(); city = await buildCity(map, scene, stage); await stage('Светофоры и рельеф улиц'); signals = new Signals(map.signals, scene, (x, z) => city.asphalt(x, z) || city.roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.3 && !city.onSurface(s.q[0], s.q[1]))); car.mesh.userData.level = true; drape(scene, map.bounds); const TILES = !new URLSearchParams(location.search).has('notiles'); if (TILES) { const made = tiles(scene, [car.mesh]); if (import.meta.env.DEV) console.info('Город по квадратам:', made); } if (HALF_TEXTURES) slimTextures(scene, car.mesh); rules = new Rules(map, city, signals, toast); mini = buildMini();
+  map = await res.json(); await stage('Рельеф'); await loadTerrain(); city = await buildCity(map, scene, stage); await stage('Светофоры и рельеф улиц'); signals = new Signals(map.signals, scene, (x, z) => city.asphalt(x, z) || city.roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.3 && !city.onSurface(s.q[0], s.q[1]))); car.mesh.userData.level = true; drape(scene, map.bounds); const TILES = !new URLSearchParams(location.search).has('notiles'); if (TILES && FAR_GROUND) { await pbrLoaded(); const far = farGround(scene); if (import.meta.env.DEV) console.info('Дальняя земля:', far); } if (TILES) { const made = tiles(scene, [car.mesh]); if (import.meta.env.DEV) console.info('Город по квадратам:', made); } if (HALF_TEXTURES) slimTextures(scene, car.mesh); rules = new Rules(map, city, signals, toast); mini = buildMini();
   // Старт за рулём: проспект Независимости, перед площадью Победы; ?x=&z= — другая точка
   const q = new URLSearchParams(location.search); car.x = Number(q.get('x') ?? map.victory[0] - 190); car.z = Number(q.get('z') ?? map.victory[1] + 150); car.heading = Number(q.get('h') ?? 2.2); view = Number(q.get('view') ?? 0); respawn();
   let saved: string | null = null; try { saved = localStorage.getItem('quality'); } catch { /* без сохранённой настройки */ }
@@ -261,6 +264,8 @@ async function start() {
   await stage('Материалы и свет'); await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise((done) => setTimeout(done, 20000))]);
   $('#load-bar').style.width = '100%'; $('#load').classList.add('done'); setTimeout(() => $('#load').remove(), 500);
   // Счётчик кадров (?fps): кадров в секунду, треугольников и вызовов отрисовки в кадре — чтобы сравнивать «до» и «после» на своём устройстве
+  // Время сборки сайта (минское) — чтобы на телефоне было видно, новая версия открыта или старая из памяти браузера
+  const BUILD = (import.meta.env.VITE_BUILD as string | undefined) ?? '';
   const meter = q.has('fps') ? document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:20;padding:3px 10px;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;font:600 13px system-ui,sans-serif;pointer-events:none' })) : null;
   let frames = 0, since = performance.now(), drawn = 0; if (meter) renderer.info.autoReset = false;
   // Видеокарта иногда «теряет» страницу (телефон в фоне): копий геометрии в памяти страницы больше нет, поэтому при возврате страница перезагружается
@@ -271,7 +276,7 @@ async function start() {
     drawn++; if (drawn === 1) warmAll(scene, true); else if (drawn === 4) warmAll(scene, false);
     // картинки, которые догрузились позже (листва, модель машины), уменьшаются следующими вызовами
     if (HALF_TEXTURES && drawn < 3000 && drawn % 120 === 5) slimTextures(scene, car.mesh); if (TILES) { cullTiles(camera.position, plan ? Infinity : (scene.fog as THREE.Fog).far, overview ? orbit.target : camera.position); }
-    if (meter) { frames++; if (now - since >= 1000) { meter.textContent = `${Math.round((frames * 1000) / (now - since))} кадров/с · ${(renderer.info.render.triangles / 1e6).toFixed(2)} млн треугольников · ${renderer.info.render.calls} вызовов${TILES ? '' : ' · без нарезки'}`; frames = 0; since = now; } renderer.info.reset(); }
+    if (meter) { frames++; if (now - since >= 1000) { meter.textContent = `${Math.round((frames * 1000) / (now - since))} кадров/с · ${(renderer.info.render.triangles / 1e6).toFixed(2)} млн треугольников · ${renderer.info.render.calls} вызовов${TILES ? '' : ' · без нарезки'}${BUILD ? ` · сборка ${BUILD}` : ''}`; frames = 0; since = now; } renderer.info.reset(); }
     if (overview) { acc = 0; signals.update(dt); moveOverview(dt); }
     else { while (acc >= H) { step(H); acc -= H; } moveCamera(dt); hud(); drawMini(); }
     // зеркала нужны только в виде из салона; обновляются через кадр: это второй полный проход по городу

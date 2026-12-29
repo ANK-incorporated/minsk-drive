@@ -8,3 +8,8 @@ export const PHONE = asked.has('touch') || matchMedia('(pointer: coarse)').match
  * ?near=full — как на компьютере, ?near=short — проверить на компьютере.
  */
 export const SHORT = asked.get('near') === 'short' || (asked.get('near') !== 'full' && PHONE);
+/**
+ * «Дальняя земля»: дальше 320 м все слои земли (трава, плитка, асфальт, разметка) рисуются одной сеткой на квадрат, закрашенной средним цветом,
+ * вместо отдельного вызова отрисовки на каждый слой (src/farGround.ts). Пока только на телефоне; ?ground=far — проверить на компьютере, ?ground=full — выключить.
+ */
+export const FAR_GROUND = asked.get('ground') === 'far' || (asked.get('ground') !== 'full' && SHORT);

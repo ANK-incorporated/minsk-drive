@@ -6,7 +6,7 @@
   "scripts": {
     "map": "node tools/build-map.mjs",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && VITE_BUILD=\"$(TZ=Europe/Minsk date +'%d.%m %H:%M')\" vite build",
     "preview": "vite preview",
     "check": "node tools/check/rules.mjs",
     "shot": "node tools/check/shot.mjs",

@@ -5,6 +5,8 @@ export const weather = { wet: { value: 0 } };
 
 /** Делает асфальт неоднородным: разводы, заплатки, люки, а после дождя — мокрый блеск и лужи с отражением неба. */
 export function detailAsphalt(mat: THREE.MeshStandardMaterial) {
+  // Для «дальней земли» (src/farGround.ts): во сколько раз шейдер ниже в среднем меняет цвет и шероховатость
+  mat.userData.far = { tone: 0.93, rough: 0.93 };
   mat.onBeforeCompile = (s) => {
     s.uniforms.uWet = weather.wet;
     s.vertexShader = s.vertexShader
