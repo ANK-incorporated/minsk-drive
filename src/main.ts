@@ -98,7 +98,7 @@ function setQuality(name: Quality) {
 const next = <T extends string>(all: Record<T, unknown>, now: T) => { const k = Object.keys(all) as T[]; return k[(k.indexOf(now) + 1) % k.length]; };
 
 const keys = new Set<string>();
-addEventListener('keydown', (e) => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') setOverview(!overview); if (e.code === 'KeyT') setTime(next(TIMES, time)); if (e.code === 'KeyO') nextDetail(); if (e.code === 'KeyP') setWet(!weather.wet.value); if (e.code === 'KeyG') setQuality(next(QUALITY, quality)); if (e.code === 'KeyM') setSound(!sound.on); if (e.code === 'KeyC') view = (view + 1) % 3; if (e.code === 'KeyR' && !overview) respawn(); } keys.add(e.code); });
+addEventListener('keydown', (e) => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') setOverview(!overview); if (e.code === 'KeyT') setTime(next(TIMES, time)); if (e.code === 'KeyO') nextDetail(); if (e.code === 'KeyP') setWet(!weather.wet.value); if (e.code === 'KeyG') setQuality(next(QUALITY, quality)); if (e.code === 'KeyM') setSound(!sound.on); if (e.code === 'KeyH') setAssist(!car.assist); if (e.code === 'KeyC') view = (view + 1) % 3; if (e.code === 'KeyR' && !overview) respawn(); } keys.add(e.code); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 // Руль-ползунок на телефоне: отклонение пальца от середины дорожки — угол руля от −1 до 1. Вблизи середины ход «длиннее»
 // (степень 1,5): малые поправки курса получаются точными, а до упора всё равно можно довести. Отпустили — руль возвращается сам.
@@ -128,7 +128,9 @@ Car.prepare = (o) => renderer.compileAsync(o, camera, scene);
 const car = new Car(); scene.add(car.mesh);
 // Следы шин и звук машины; nowSec — время кадра в секундах
 const skids = new Skids(scene), sound = carSound(); let nowSec = 0;
-function setSound(on: boolean) { sound.setOn(on); $('#sound').textContent = `Звук: ${on ? 'включён' : 'выключен'}${hint('M')}`; }
+// Помощники водителя (ABS, стабилизация, антипробуксовка): выключаются «для азарта», выбор запоминается
+function setAssist(on: boolean) { car.assist = on; $('#assist').textContent = `Помощники: ${on ? 'вкл' : 'выкл'}${hint('H')}`; try { localStorage.setItem('assist', on ? 'on' : 'off'); } catch { /* не запомнится */ } }
+function setSound(on: boolean) { sound.setOn(on); $('#sound').textContent = `Звук: ${on ? 'вкл' : 'выкл'}${hint('M')}`; }
 const SC = 0.32; // пикселей миникарты на метр
 
 let toastTimer = 0;
@@ -161,17 +163,17 @@ function collide() {
     for (const w of city.walls.near(x, z)) {
       if (w.o.kind === 'tree') { // ствол круглый: отталкивает от своей оси, поперечник — длина отрезка
         const tx = x - w.a[0] - (w.d[0] * w.len) / 2, tz = z - w.a[1] - (w.d[1] * w.len) / 2, l = Math.hypot(tx, tz) || 1e-3, k = R + w.len / 2 - l; if (k <= 0) continue;
-        car.x += (tx / l) * k; car.z += (tz / l) * k; const hit = (Math.abs(d[0] * tx + d[1] * tz) / l) * Math.abs(car.v); rules.crash(hit, 'с деревом'); car.v *= hit > 1 ? -0.15 : 0.97; continue;
+        car.x += (tx / l) * k; car.z += (tz / l) * k; const hit = (Math.abs(d[0] * tx + d[1] * tz) / l) * Math.abs(car.v); car.jolt(); rules.crash(hit, 'с деревом'); car.v *= hit > 1 ? -0.15 : 0.97; continue;
       }
       if (w.dist >= R) continue;
       const nx = w.d[1], nz = -w.d[0], out = (x - w.q[0]) * nx + (z - w.q[1]) * nz; if (out < -1) continue;
       const k = R - w.dist, l = w.dist || 1, ux = w.dist ? (x - w.q[0]) / l : nx, uz = w.dist ? (z - w.q[1]) / l : nz, s = out < 0 ? -1 : 1;
       car.x += ux * s * k; car.z += uz * s * k;
-      const hit = Math.abs(d[0] * nx + d[1] * nz) * Math.abs(car.v); rules.crash(hit, w.o.kind === 'metro' ? 'с парапетом перехода' : w.o.kind === 'barrier' ? 'с отбойником' : undefined); car.v *= hit > 1 ? -0.15 : 0.97;
+      const hit = Math.abs(d[0] * nx + d[1] * nz) * Math.abs(car.v); car.jolt(); rules.crash(hit, w.o.kind === 'metro' ? 'с парапетом перехода' : w.o.kind === 'barrier' ? 'с отбойником' : undefined); car.v *= hit > 1 ? -0.15 : 0.97;
     }
   }
   const [x0, z0, x1, z1] = map.bounds; const cx = Math.max(x0, Math.min(x1, car.x)), cz = Math.max(z0, Math.min(z1, car.z));
-  if (cx !== car.x || cz !== car.z) { car.x = cx; car.z = cz; car.v *= 0.8; }
+  if (cx !== car.x || cz !== car.z) { car.x = cx; car.z = cz; car.v *= 0.8; car.jolt(); }
 }
 function buildMini() {
   const [x0, z0, x1, z1] = map.bounds, c = document.createElement('canvas'); c.width = (x1 - x0) * SC; c.height = (z1 - z0) * SC;
@@ -248,6 +250,8 @@ function goDetail(level: number) {
 $('#detail').textContent = `Окружение: ${DETAILS[DETAIL]}${hint('O')}`; $('#detail').onclick = nextDetail;
 $('#quality').onclick = () => { setQuality(next(QUALITY, quality)); $('#quality').blur(); };
 setSound(sound.on); $('#sound').onclick = () => { setSound(!sound.on); $('#sound').blur(); };
+{ let saved = 'on'; try { saved = localStorage.getItem('assist') ?? 'on'; } catch { /* хранилище недоступно */ } setAssist(saved !== 'off'); }
+$('#assist').onclick = () => { setAssist(!car.assist); $('#assist').blur(); };
 // Телефон: те же настройки — под шестерёнкой, строки кнопок вверху там нет (src/settings.ts)
 const timeNames = Object.keys(TIMES) as Time[], qualityNames = Object.keys(QUALITY) as Quality[];
 settingsSheet({
@@ -256,6 +260,7 @@ settingsSheet({
     { label: 'Время', options: timeNames.map((k) => TIMES[k].label), now: () => timeNames.indexOf(time), pick: (i) => setTime(timeNames[i]) },
     { label: 'Погода', options: ['сухо', 'после дождя'], now: () => weather.wet.value, pick: (i) => setWet(i === 1) },
     { label: 'Графика', options: qualityNames.map((k) => QUALITY[k].label), now: () => qualityNames.indexOf(quality), pick: (i) => setQuality(qualityNames[i]) },
+    { label: 'Помощники водителя: ABS и стабилизация', options: ['включены', 'выключены'], now: () => (car.assist ? 0 : 1), pick: (i) => setAssist(i === 0) },
     { label: 'Звук', options: ['включён', 'выключен'], now: () => (sound.on ? 0 : 1), pick: (i) => setSound(i === 0) },
     { label: 'Окружение (меняется с перезагрузкой)', options: DETAILS.slice(1), now: () => DETAIL - 1, pick: (i) => { if (i + 1 !== DETAIL) goDetail(i + 1); } },
   ],
