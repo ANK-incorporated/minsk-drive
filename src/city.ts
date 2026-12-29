@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
-import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces } from './roadModel';
+import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces } from './roadModel';
 import { settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
@@ -324,7 +324,9 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   }
   for (const c of map.crossings) {
     if (inSection(c.p[0], c.p[1], 3) || atKozlova(c.p[0], c.p[1])) continue; // на участках единой модели переход задаётся по снимку (src/victoryMarks.ts)
-    const put = (s: number, o: number, along: number, across: number) => mark.quad(c.p[0] + c.d[0] * s - c.d[1] * o, c.p[1] + c.d[1] * s + c.d[0] * o, c.d, along, across, 0, white);
+    // У перекрёстка сети асфальт уже настоящий, а переход ещё по общим правилам: его куски, выпавшие за бордюр, не рисуются
+    const clip = onSurface(map, c.p[0], c.p[1]) && nearJunction(c.p[0], c.p[1], 8);
+    const put = (s: number, o: number, along: number, across: number) => { const x = c.p[0] + c.d[0] * s - c.d[1] * o, z = c.p[1] + c.d[1] * s + c.d[0] * o; if (!clip || onSurface(map, x, z)) mark.quad(x, z, c.d, along, across, 0, white); };
     if (c.lit) for (let o = -c.w / 2 + 0.4; o < c.w / 2 - 0.2; o += 0.8) for (const s of [-2.6, 2.6]) put(s, o, 0.2, 0.4); // со светофором — две пунктирные линии, «зебры» нет
     else for (let o = -c.w / 2 + 0.5; o < c.w / 2 - 0.2; o += 1) put(0, o, 4, 0.5);
   }
