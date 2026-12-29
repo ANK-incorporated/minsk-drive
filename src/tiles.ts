@@ -112,8 +112,9 @@ export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
     if (lists.size < 2) continue;
     const g = s.geometry, own = Object.keys(g.attributes).filter((k) => (g.attributes[k] as THREE.InstancedBufferAttribute).isInstancedBufferAttribute);
     if (!g.boundingBox) g.computeBoundingBox(); if (!g.boundingSphere) g.computeBoundingSphere();
-    for (const list of lists.values()) {
-      let geo = g;
+    for (const only of lists.values()) {
+      // набор из одного экземпляра видеокарта этой машины рисует с испорченной матрицей (полосы через весь экран): одиночка кладётся дважды на одно место
+      const list = only.length === 1 ? [only[0], only[0]] : only; let geo = g;
       if (own.length) { // у набора свои числа на каждый экземпляр (свет от фонарей): общие данные остаются общими, свои — режутся
         geo = new THREE.BufferGeometry(); geo.index = g.index; Object.assign(geo.attributes, g.attributes); geo.boundingBox = g.boundingBox; geo.boundingSphere = g.boundingSphere;
         for (const k of own) { const a = g.attributes[k] as THREE.InstancedBufferAttribute, size = a.itemSize, to = new (a.array.constructor as { new (n: number): THREE.TypedArray })(list.length * size); list.forEach((i, j) => { for (let q = 0; q < size; q++) to[j * size + q] = a.array[i * size + q]; }); geo.setAttribute(k, new THREE.InstancedBufferAttribute(to, size, a.normalized, a.meshPerAttribute)); }

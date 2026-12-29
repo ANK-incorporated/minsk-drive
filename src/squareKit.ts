@@ -96,7 +96,7 @@ export function detailNear(far: THREE.InstancedMesh, fine: THREE.BufferGeometry,
       const byKey = new Map<number, number>();
       all = Array.from({ length: far.count }, (_, i) => { const k = new THREE.Matrix4(); far.getMatrixAt(i, k); const key = Math.floor(k.elements[12] / SIZE) * 4096 + Math.floor(k.elements[14] / SIZE); if (!byKey.has(key)) { byKey.set(key, cells.length); cells.push({ mesh: null!, items: [], held: '?' }); } const cell = byKey.get(key)!; cells[cell].items.push(i); return { m: k, d: 0, cell }; });
       for (const c of cells) {
-        const o = new THREE.InstancedMesh(far.geometry, far.material, c.items.length); c.items.forEach((i, j) => o.setMatrixAt(j, all[i].m)); o.computeBoundingSphere();
+        const o = new THREE.InstancedMesh(far.geometry, far.material, Math.max(2, c.items.length)); c.items.forEach((i, j) => o.setMatrixAt(j, all[i].m)); if (c.items.length === 1) o.setMatrixAt(1, all[c.items[0]].m); o.computeBoundingSphere();
         o.castShadow = far.castShadow; o.receiveShadow = far.receiveShadow; o.renderOrder = far.renderOrder; o.onBeforeRender = far.onBeforeRender; o.userData = { ...far.userData }; o.matrixAutoUpdate = false; far.add(o); c.mesh = o;
       }
       far.count = 0; far.castShadow = false;
@@ -104,7 +104,7 @@ export function detailNear(far: THREE.InstancedMesh, fine: THREE.BufferGeometry,
     for (const l of all) l.d = Math.hypot(l.m.elements[12] - eye.x, l.m.elements[14] - eye.z);
     const order = all.map((_, i) => i).sort((a, b) => all[a].d - all[b].d).slice(0, n), close = new Set(order);
     order.forEach((i, j) => near.setMatrixAt(j, all[i].m)); near.instanceMatrix.needsUpdate = true;
-    // Квадрат переписывается, только когда изменился набор его экземпляров, отданных подробной модели
-    for (const c of cells) { const out = c.items.filter((i) => close.has(i)), held = out.join(); if (held === c.held) continue; c.held = held; let j = 0; for (const i of c.items) if (!close.has(i)) c.mesh.setMatrixAt(j++, all[i].m); c.mesh.count = j; c.mesh.instanceMatrix.needsUpdate = true; }
+    // Квадрат переписывается, только когда изменился набор его экземпляров, отданных подробной модели. Одиночка кладётся дважды на одно место: набор из одного экземпляра видеокарта рисует с испорченной матрицей (см. scatter)
+    for (const c of cells) { const out = c.items.filter((i) => close.has(i)), held = out.join(); if (held === c.held) continue; c.held = held; let j = 0, one = -1; for (const i of c.items) if (!close.has(i)) { c.mesh.setMatrixAt(j++, all[i].m); one = i; } if (j === 1) c.mesh.setMatrixAt(j++, all[one].m); c.mesh.count = j; c.mesh.instanceMatrix.needsUpdate = true; }
   };
 }

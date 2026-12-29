@@ -130,7 +130,10 @@ export function plantForest(scene: THREE.Scene, trees: Tree[], walls: SegGrid<Bu
       for (const o of [lot.wood, lot.leaf]) (o.geometry.attributes.lamp.array as Float32Array).set(near.subarray(i * 3, i * 3 + 3), n * 3);
     }
     for (const lot of lots) for (const o of [lot.wood, lot.leaf]) {
-      o.count = lot.n; o.visible = lot.n > 0; if (!lot.n) continue; for (const [b, size] of [[o.instanceMatrix, 16], [o.instanceColor!, 3], [o.geometry.attributes.lamp as THREE.InstancedBufferAttribute, 3]] as const) { b.clearUpdateRanges(); b.addUpdateRange(0, lot.n * size); b.needsUpdate = true; }
+      // набор из одного дерева видеокарта рисует с испорченной матрицей (полосы через экран): одиночка кладётся дважды на одно место
+      if (lot.n === 1 && o.instanceMatrix.count > 1) { for (const [b, size] of [[o.instanceMatrix, 16], [o.instanceColor!, 3], [o.geometry.attributes.lamp as THREE.InstancedBufferAttribute, 3]] as const) (b.array as Float32Array).copyWithin(size, 0, size); if (o === lot.leaf) lot.n = 2; }
+      const n = lot.n === 1 && o === lot.wood && o.instanceMatrix.count > 1 ? 2 : lot.n;
+      o.count = n; o.visible = lot.n > 0; if (!lot.n) continue; for (const [b, size] of [[o.instanceMatrix, 16], [o.instanceColor!, 3], [o.geometry.attributes.lamp as THREE.InstancedBufferAttribute, 3]] as const) { b.clearUpdateRanges(); b.addUpdateRange(0, n * size); b.needsUpdate = true; }
     }
   };
 }
