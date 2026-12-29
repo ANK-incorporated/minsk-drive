@@ -16,7 +16,7 @@ import type { V2 } from './types';
 const inRing = (x: number, z: number, r: V2[]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 const toKT = (x: number, z: number): V2 => { const a = x - 554.99, b = z + 553.98; return [a * 0.78904 + b * 0.61434, b * 0.78904 - a * 0.61434]; };
 /** Перекрёстки, где вся разметка задана по замеру. */
-const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot', 'proezd-38-frunze', 'rumyanceva-zapad', 'kommunisticheskaya-krasnaya'].includes(j.id)).map((j) => j.outer);
+const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot', 'proezd-38-frunze', 'rumyanceva-zapad', 'kommunisticheskaya-krasnaya', 'prospekt-kupaly'].includes(j.id)).map((j) => j.outer);
 const WHOLE = new Set(['kommunisticheskaya-reka', 'kommunisticheskaya-krasnaya', 'kommunisticheskaya-sz', 'krasnaya', 'frunze-sz', 'frunze-yuv', 'proezd-doma-38', 'bronevoy']);
 /** Первомайская: начало прямой, её направление и длина (системы pea, pec, peb в src/streetMarks.ts). */
 const PERVO = [[380, 631.5, 0.7708, -0.6371, 290], [602.5, 447.6, 0.798, -0.6027, 49], [640.3, 419.05, 0.8441, -0.5362, 75]];
@@ -117,8 +117,27 @@ const BEND: [number, number, number, number][] = [
 /** Зигзаги остановок: от и до по t, o у бордюра и у полосы; по краям замкнуты поперечной линией. */
 const ZIGZAGS: [number, number, number, number][] = [[6.3, 38.2, -15.05, -13.2], [111.5, 139.5, 12.5, 10.6]];
 
+/**
+ * Переходы и велопереезды других перекрёстков сети (внесено сессией «Дороги и игра» по просьбе владельца 30.12.2026).
+ * Система каждого: точка p и направление d вдоль улицы, o вправо. rows — ряды меток поперёк улицы [путь t, размер вдоль улицы]: 0,2 — граница перехода, 0,42 — квадраты велопереезда;
+ * lean — на сколько ряд уходит вдоль улицы на метр вправо; o — от бордюра до бордюра; green — зелёное покрытие велопереезда [от, до по t].
+ * Перекрёсток проспекта с Янки Купалы: снимок Esri 07.06.2025, места рядов — tools/survey/along.py (до 0,3 м), по панорамам не проверено. Направляющих пунктиров внутри перекрёстка пока нет.
+ */
+const CROSSINGS: { p: V2; d: V2; o: V2; lean?: number; rows: [number, number][]; green?: V2 }[] = [
+  { p: [-183.59, 231.42], d: [0.756, -0.655], o: [-11.8, 11.9], lean: -0.033, rows: [[40.6, 0.2], [44.45, 0.42], [47, 0.42]], green: [44.75, 46.7] }, // через проспект с запада
+  { p: [55.68, 26.4], d: [0.756, -0.655], o: [-12.4, 11.3], lean: -0.058, rows: [[-233.5, 0.2], [-237.25, 0.42], [-240.3, 0.42]], green: [-240, -237.55] }, // через проспект с востока
+  { p: [-164.69, 149.37], d: [0.6175, 0.7866], o: [-6.6, 10.2], rows: [[27.6, 0.2], [33, 0.2]] }, // через Янки Купалы с севера
+  { p: [-120, 213], d: [0.6326, 0.7744], o: [-7.9, 9.1], rows: [[-9.5, 0.2], [-4.45, 0.2]] }, // через Янки Купалы с юга
+];
+
 export function junctionMarks(mark: Mesher, dry: (x: number, z: number) => boolean) {
   const white = new THREE.Color('#fbfbf7'), yellow = new THREE.Color('#e8b400'), green = new THREE.Color('#3d8f86');
+  for (const { p, d, o, lean = 0, rows, green: g } of CROSSINGS) {
+    const at = (t: number, c: number): V2 => [p[0] + d[0] * (t + lean * c) - d[1] * c, p[1] + d[1] * (t + lean * c) + d[0] * c];
+    const piece = (t0: number, t1: number, c0: number, c1: number, col: THREE.Color) => { if (dry(...at((t0 + t1) / 2, (c0 + c1) / 2))) mark.flat([at(t0, c0), at(t1, c0), at(t1, c1), at(t0, c1)], [], 0, col); };
+    if (g) { const n = Math.ceil((o[1] - o[0]) / 0.8); for (let i = 0; i < n; i++) piece(g[0], g[1], o[0] + ((o[1] - o[0]) * i) / n, o[0] + ((o[1] - o[0]) * (i + 1)) / n, green); }
+    for (const [t, size] of rows) for (let c = o[0]; c + 0.42 <= o[1]; c += 0.83) piece(t - size / 2, t + size / 2, c, c + 0.42, white);
+  }
   const box = (t0: number, t1: number, o0: number, o1: number, c: THREE.Color) => { if (dry(...KT((t0 + t1) / 2, (o0 + o1) / 2))) mark.flat([KT(t0, o0), KT(t1, o0), KT(t1, o1), KT(t0, o1)], [], 0, c); };
   /** Штрихи вдоль ломаной: каждый штрих прямой. */
   const dashes = (pts: V2[], stroke: number, period: number, w: number) => {
