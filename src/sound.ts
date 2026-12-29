@@ -21,7 +21,9 @@ export function carSound() {
   let master!: GainNode, engine!: GainNode, road!: GainNode, wind!: GainNode, squeal!: GainNode, squealRate: AudioParam | null = null, roadRate: AudioParam | null = null, load = 0;
   const sets: { rate: AudioParam; gain: AudioParam; rpm: number }[][] = [[], []];
   const start = () => {
-    if (ctx) { void ctx.resume(); return; }
+    // iPhone с выключенным боковым переключателем звука глушит и звук страницы; вид «воспроизведение» говорит телефону, что это звук игры, а не уведомление
+    try { const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (session && session.type !== 'playback') session.type = 'playback'; } catch { /* старый браузер */ }
+    if (ctx) { if (ctx.state !== 'running') void ctx.resume(); return; }
     const A = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; if (!A) return;
     ctx = new A(); const c = ctx, gain = (v: number, to: AudioNode) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
     const band = (type: BiquadFilterType, f: number, q: number, to: AudioNode) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
@@ -37,10 +39,14 @@ export function carSound() {
     ENGINE.forEach((e) => { void read(e.file).then((b) => { const g = gain(0, engine), list = sets[e.load ? 1 : 0]; list.push({ rate: loop(b, g).playbackRate, gain: g.gain, rpm: e.rpm }); list.sort((x, y) => x.rpm - y.rpm); }).catch(fail); });
     void read(SQUEAL).then((b) => { squealRate = loop(b, squeal).playbackRate; }).catch(fail); void read(ROAD).then((b) => { roadRate = loop(b, road).playbackRate; }).catch(fail);
   };
-  for (const e of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(e, start, { passive: true });
+  // браузеры считают «нажатием пользователя» разные события (iPhone — отпускание пальца), поэтому слушаем все
+  for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const) addEventListener(e, start, { passive: true, capture: true });
+  document.addEventListener('visibilitychange', () => { if (ctx && !document.hidden && ctx.state !== 'running') void ctx.resume(); });
   const to = (p: AudioParam, v: number, t = 0.06) => p.setTargetAtTime(v, ctx!.currentTime, t);
   return {
     get on() { return on; },
+    /** Что со звуком сейчас: для подсказки в настройках. */
+    get state() { return !ctx ? 'ждёт первого нажатия' : ctx.state === 'running' ? 'играет' : 'остановлен браузером'; },
     setOn(v: boolean) { on = v; try { localStorage.setItem('sound', v ? 'on' : 'off'); } catch { /* не запомнится */ } if (ctx) to(master.gain, v ? 0.7 : 0); },
     /** active — машиной управляют (не обзор города, вкладка видна). */
     tick(h: Heard, dt: number, active: boolean) {
