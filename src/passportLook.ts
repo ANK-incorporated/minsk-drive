@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { quad, type Edge } from './facade';
+import { lite, quad, type Edge } from './facade';
 import { Mesher, hash } from './geom';
 import { flood, rooted } from './nightlight';
 import { pbr } from './textures';
 import type { V2 } from './types';
 
 /** Материалы домов с паспортом: штукатурка с подтёками, гранит, кровля, стёкла и мягкие тени. */
-export const parts = { wall: new Mesher(), granite: new Mesher(), roof: new Mesher(), glass: new Mesher(), lit: new Mesher(), shade: new Mesher(), lawn: new Mesher(), sign: new Mesher(), neon: new Mesher() };
+const set = () => ({ wall: new Mesher(), granite: new Mesher(), roof: new Mesher(), glass: new Mesher(), lit: new Mesher(), shade: new Mesher(), lawn: new Mesher(), sign: new Mesher(), neon: new Mesher() });
+/** Подробные дома, они же издалека (см. lite в facade.ts) и набор, в который дом строится сейчас. */
+export const near = set(), far = set(), parts = { ...near };
+export function build(simple: boolean, make: () => void) { lite.on = simple; Object.assign(parts, simple ? far : near); make(); lite.on = false; Object.assign(parts, near); }
 const WHITE = new THREE.Color('#ffffff');
 
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, srgb = true) {
@@ -48,7 +51,7 @@ export function pane(e: Edge, s0: number, s1: number, y0: number, y1: number, o:
 // ---------- Мягкие тени и подтёки: полупрозрачные накладки ----------
 /** Тень гаснет от стороны from к противоположной; k — плотность у края. */
 export function shade(e: Edge, s0: number, s1: number, y0: number, y1: number, o: number, k: number, from: 'top' | 'bottom' | 'start' | 'end' = 'top', streaks = false) {
-  if (s1 - s0 < 0.02 || y1 - y0 < 0.02) return;
+  if (s1 - s0 < 0.02 || y1 - y0 < 0.02 || (lite.on && s1 - s0 < 2.6)) return;
   const [a, b] = streaks ? [0.52, 0.52 + Math.min(0.46, (s1 - s0) / 16)] : [0.1, 0.4], q = (u: number, v: number): V2 => [a + (b - a) * u, 0.01 + v * k * 0.98];
   const uv: Record<string, V2[]> = { top: [q(0, 0), q(1, 0), q(1, 1), q(0, 1)], bottom: [q(0, 1), q(1, 1), q(1, 0), q(0, 0)], start: [q(0, 1), q(0, 0), q(1, 0), q(1, 1)], end: [q(0, 0), q(0, 1), q(1, 1), q(1, 0)] };
   quad(parts.shade, [e.pt(s0, y0, o), e.pt(s1, y0, o), e.pt(s1, y1, o), e.pt(s0, y1, o)], [e.n[0], 0, e.n[1]], WHITE, uv[from]);
@@ -104,18 +107,19 @@ const seams = () => tiled(canvas(64, 64, (c) => { c.fillStyle = '#eee'; c.fillRe
 
 /** Собирает сетки и возвращает переключатель дня и ночи. */
 export function finish(scene: THREE.Scene, plaster: { normalMap: THREE.Texture; roughnessMap: THREE.Texture }) {
-  const add = (m: Mesher, mat: THREE.Material, cast = true) => { const o = new THREE.Mesh(m.geometry(), mat); o.castShadow = cast; o.receiveShadow = true; o.userData.level = true; scene.add(o); return o; };
+  type Kind = keyof typeof parts;
+  const add = (k: Kind, mat: THREE.Material, cast = true) => ([['near', near], ['far', far]] as const).flatMap(([lod, from]) => { if (!from[k].pos.length) return []; const o = new THREE.Mesh(from[k].geometry(), mat); o.castShadow = cast; o.receiveShadow = true; Object.assign(o.userData, { level: true, lod }); scene.add(o); return [o]; });
   // Ночью фасады подсвечены прожекторами снизу
-  const lamp = (m: Mesher, mat: THREE.MeshStandardMaterial, name: string, power: number) => { rooted(add(m, flood(mat, { name, power })).geometry); };
-  lamp(parts.wall, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, ...plaster, normalScale: new THREE.Vector2(0.6, 0.6) }), 0.2), 'passport-wall', 1);
-  lamp(parts.granite, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: granite(), roughness: 0.62 }), 0.22), 'passport-granite', 1);
-  add(parts.roof, weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: seams(), roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide }), 0.3));
-  add(parts.lawn, new THREE.MeshStandardMaterial({ vertexColors: true, ...pbr('grass', 0.17) }));
+  const lamp = (k: Kind, mat: THREE.MeshStandardMaterial, name: string, power: number) => { for (const o of add(k, flood(mat, { name, power }))) rooted(o.geometry); };
+  lamp('wall', weathered(new THREE.MeshStandardMaterial({ vertexColors: true, ...plaster, normalScale: new THREE.Vector2(0.6, 0.6) }), 0.2), 'passport-wall', 1);
+  lamp('granite', weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: granite(), roughness: 0.62 }), 0.22), 'passport-granite', 1);
+  add('roof', weathered(new THREE.MeshStandardMaterial({ vertexColors: true, map: seams(), roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide }), 0.3));
+  add('lawn', new THREE.MeshStandardMaterial({ vertexColors: true, ...pbr('grass', 0.17) }));
   const day = atlas(false), glass = { map: day, roughness: 0.06, metalness: 0.35, envMapIntensity: 2.6 };
-  add(parts.glass, new THREE.MeshStandardMaterial(glass));
-  const lit = new THREE.MeshStandardMaterial({ ...glass, emissive: 0xffd09a, emissiveMap: atlas(true), emissiveIntensity: 0 }); add(parts.lit, lit);
-  add(parts.sign, new THREE.MeshStandardMaterial({ map: labelMap(), alphaTest: 0.4, roughness: 0.9 }), false);
-  const letters = glyphMap(), neon = new THREE.MeshStandardMaterial({ map: letters, emissiveMap: letters, emissive: 0xffffff, emissiveIntensity: 0.25, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }); add(parts.neon, neon);
-  const sh = add(parts.shade, new THREE.MeshBasicMaterial({ map: shadeMap(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false); sh.renderOrder = 1;
+  add('glass', new THREE.MeshStandardMaterial(glass));
+  const lit = new THREE.MeshStandardMaterial({ ...glass, emissive: 0xffd09a, emissiveMap: atlas(true), emissiveIntensity: 0 }); add('lit', lit);
+  add('sign', new THREE.MeshStandardMaterial({ map: labelMap(), alphaTest: 0.4, roughness: 0.9 }), false);
+  const letters = glyphMap(), neon = new THREE.MeshStandardMaterial({ map: letters, emissiveMap: letters, emissive: 0xffffff, emissiveIntensity: 0.25, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }); add('neon', neon);
+  for (const sh of add('shade', new THREE.MeshBasicMaterial({ map: shadeMap(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false)) sh.renderOrder = 1;
   return (k: number) => { lit.emissiveIntensity = k * 1.4; neon.emissiveIntensity = 0.25 + k * 2.2; };
 }

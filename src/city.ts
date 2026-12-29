@@ -4,9 +4,9 @@ import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './mar
 import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces } from './roadModel';
 import { settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
-import { buildFacade, type FacadeMeshers } from './facade';
+import { buildFacade, lite, type FacadeMeshers } from './facade';
 import { Mesher, SegGrid, hash, inRing, offsetRing, sameShape, smoothRing } from './geom';
-import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportParts, passportColonnades, passportOutline, passportPlants, passports } from './passport';
+import { buildPassport, covered, finishPassports, passportFront, passportMeshers, passportFar, passportNear, passportColonnades, passportOutline, passportPlants, passports } from './passport';
 import { buildingLevels, groundAt, lifter } from './terrain';
 import { buildPark, parkParts } from './park';
 import { buildPlates } from './plates';
@@ -509,7 +509,8 @@ function buildBoxes(map: CityMap, scene: THREE.Scene, walls: SegGrid<Building>) 
 // ---------- Здания ----------
 function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Building>) {
   const classic = new Mesher(), modern = new Mesher(), shop = new Mesher(), plain = new Mesher();
-  const fm: FacadeMeshers = { wall: new Mesher(), rust: new Mesher(), glass: new Mesher(), lit: new Mesher() };
+  const facades = (): FacadeMeshers => ({ wall: new Mesher(), rust: new Mesher(), glass: new Mesher(), lit: new Mesher() });
+  const fm = facades(), fmFar = facades(); // подробные фасады и они же издалека: подмена по расстоянию в tiles.ts (userData.lod)
   // Подробные фасады — вдоль проспекта Независимости от Свислочи до площади Победы
   const axis = map.roads.filter((r) => /Независимости|Незалежнасці|Победы|Перамогі/.test(r.name));
   const nearAxis = ([x, z]: V2) => x > 150 && axis.some((r) => r.pts.some((a, i) => {
@@ -517,7 +518,7 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
     return Math.hypot(x - a[0] - (b[0] - a[0]) * t, z - a[1] - (b[1] - a[1]) * t) < 80;
   }));
   const fronts = new Map(map.buildings.flatMap((b) => { const p = passports.get(b.id); return p ? [[b.id, passportFront(b.outer, p)] as [number, V2[]]] : []; }));
-  const levels = buildingLevels(map, fronts), lift = lifter([classic, modern, shop, plain, fm.wall, fm.rust, fm.glass, fm.lit, ...passportMeshers]), stone = C('#8d877e');
+  const levels = buildingLevels(map, fronts), lift = lifter([classic, modern, shop, plain, ...Object.values(fm), ...Object.values(fmFar), ...passportMeshers]), stone = C('#8d877e');
   for (const b of map.buildings) {
     if (covered.has(b.id) || parkParts(b.id)) continue; const level = levels.get(b)!; lift(level);
     if (b.min < 0.5 && b.kind !== 'roof' && !passports.has(b.id)) for (const r of [b.outer, ...b.holes]) r.forEach((p, i) => { // цоколь вниз по склону
@@ -547,7 +548,7 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
     const windows = !isRoof && y1 - y0 > 2.6 && perim > 22, target = !windows ? plain : glassy ? modern : classic;
     const ground = windows && !glassy && b.min === 0 && y1 > 8 ? 4.2 : 0, floors = Math.max(1, Math.round((y1 - y0 - ground) / 3.4));
     const fine = windows && !glassy && !b.part && b.min === 0 && y1 > 9 && b.outer.some(nearAxis);
-    if (fine) buildFacade(fm, rings, y1, body, seed); else {
+    if (fine) { buildFacade(fm, rings, y1, body, seed); lite.on = true; buildFacade(fmFar, rings, y1, body, seed); lite.on = false; } else {
     for (const r of rings) r.forEach((p, i) => {
       const q = r[(i + 1) % r.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), bays = len < 1.8 ? 0.05 : Math.max(1, Math.round(len / 3.3));
       if (ground) shop.wall(p, q, 0, p, q, ground, body, [0, bays / 4], [0, 1]);
@@ -573,7 +574,7 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
     }
     if (y0 > 0.5) plain.flat(b.outer, b.holes, y0, body, false);
   }
-  lift(0); const pp = passportParts;
+  lift(0); const pp = passportNear;
   buildPlates(map, scene, [modern, plain, fm.wall, fm.rust, pp.wall, pp.granite, pp.roof], [fm.glass, fm.lit, pp.glass, pp.lit, pp.sign], [classic], [shop]);
   nightHooks.push(finishPassports(scene));
   const add = (m: Mesher, map: THREE.Texture | null, roughness = 0.88) => {
@@ -581,14 +582,14 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
     mesh.castShadow = mesh.receiveShadow = true; mesh.userData.level = true; scene.add(mesh);
   };
   add(classic, tex.classic()); add(modern, tex.modern(), 0.4); add(shop, tex.shops()); add(plain, null);
-  const solid = (m: Mesher, mat: THREE.MeshStandardMaterial) => { const mesh = new THREE.Mesh(m.geometry(), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.level = true; scene.add(mesh); return mesh; };
-  rooted(solid(fm.wall, flood(new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color(1.3, 1.36, 1.48), ...tex.pbr('plaster', 1) }), { name: 'facade', power: 0.35, reach: 10 })).geometry);
-  solid(fm.rust, new THREE.MeshStandardMaterial({ vertexColors: true, map: tex.rust(), roughness: 0.9 }));
+  const solid = (k: keyof FacadeMeshers, mat: THREE.MeshStandardMaterial) => ([['near', fm], ['far', fmFar]] as const).map(([lod, from]) => { const mesh = new THREE.Mesh(from[k].geometry(), mat); mesh.castShadow = mesh.receiveShadow = true; Object.assign(mesh.userData, { level: true, lod }); scene.add(mesh); return mesh; });
+  for (const m of solid('wall', flood(new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color(1.3, 1.36, 1.48), ...tex.pbr('plaster', 1) }), { name: 'facade', power: 0.35, reach: 10 }))) rooted(m.geometry);
+  solid('rust', new THREE.MeshStandardMaterial({ vertexColors: true, map: tex.rust(), roughness: 0.9 }));
   const win = tex.windowMaps();
-  solid(fm.glass, new THREE.MeshStandardMaterial({ map: win.map, roughnessMap: win.roughnessMap, envMapIntensity: 1.6 }));
-  const lit = new THREE.MeshStandardMaterial({ map: win.map, roughnessMap: win.roughnessMap, envMapIntensity: 1.6, emissive: 0xffc67a, emissiveMap: win.emissiveMap, emissiveIntensity: 0 }); solid(fm.lit, lit);
+  solid('glass', new THREE.MeshStandardMaterial({ map: win.map, roughnessMap: win.roughnessMap, envMapIntensity: 1.6 }));
+  const lit = new THREE.MeshStandardMaterial({ map: win.map, roughnessMap: win.roughnessMap, envMapIntensity: 1.6, emissive: 0xffc67a, emissiveMap: win.emissiveMap, emissiveIntensity: 0 }); solid('lit', lit);
   nightHooks.push((k) => { lit.emissiveIntensity = k * 1.6; });
-  if (import.meta.env.DEV) console.info('Подробные фасады, треугольников:', (fm.wall.pos.length + fm.rust.pos.length + fm.glass.pos.length + fm.lit.pos.length) / 9);
+  if (import.meta.env.DEV) console.info('Подробные фасады, треугольников:', [fm, fmFar, passportNear, passportFar].map((q) => Object.values(q).reduce((s, m) => s + m.pos.length / 9, 0)), '(проспект: вблизи, вдали; по фотографиям: вблизи, вдали)');
 }
 
 // ---------- Деревья, фонари, знаки ----------

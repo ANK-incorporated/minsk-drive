@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Edge, quad } from './facade';
+import { Edge, lite, quad } from './facade';
 import type { Mesher } from './geom';
 import { bar, block, column, figure, lathe } from './ornament';
 import { glyph, parts } from './passportLook';
@@ -13,7 +13,7 @@ const RAD = Math.PI / 180, UNIT: V2[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const at = (t: Rotunda, a: number, r: number): V2 => [t.centre[0] + Math.cos(a * RAD) * r, t.centre[1] + Math.sin(a * RAD) * r];
 /** Касательная в точке дуги: наружу — от центра, s растёт вместе с углом. */
 const tangent = (t: Rotunda, a: number, r: number) => { const p = at(t, a, r); return new Edge(p, [p[0] - Math.sin(a * RAD), p[1] + Math.cos(a * RAD)]); };
-const steps = (a: number, b: number, d: number) => { const n = Math.max(1, Math.round((b - a) / d)); return Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n); };
+const steps = (a: number, b: number, d: number) => { if (lite.on && d < 4) d *= 2.5; const n = Math.max(1, Math.round((b - a) / d)); return Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n); };
 
 /** Контур стен и фасад для каждой из них. */
 export function rotundaWalls(t: Rotunda): { pts: V2[]; faces: string[] } {
@@ -52,7 +52,7 @@ export function buildRotunda(t: Rotunda, H: number, colors: Record<string, strin
   // Кровля, купол из чешуи, корона
   const tin = C(colors.roof), D = t.dome, y0 = yC + 0.9;
   band(parts.roof, t.from, t.to, [[t.front + 1.1, yC], [D.r, y0]], tin, 3); band(parts.roof, t.to, back, [[t.r + 1.1, yC], [D.r, y0]], tin, 3);
-  const N = 72, M = 16, ring = (k: number): V2 => { const q = (k / M) * 1.42; return [D.r * Math.cos(q), y0 + 0.5 + (D.rise * Math.sin(q)) / Math.sin(1.42)]; };
+  const N = lite.on ? 24 : 72, M = lite.on ? 6 : 16, ring = (k: number): V2 => { const q = (k / M) * 1.42; return [D.r * Math.cos(q), y0 + 0.5 + (D.rise * Math.sin(q)) / Math.sin(1.42)]; };
   band(w, 0, 360, [[D.r, y0 - 0.2], [D.r, y0 + 0.5]], trim, 5);
   for (let k = 0; k < M; k++) for (let j = 0; j < N; j++) { const [r0, h0] = ring(k), [r1, h1] = ring(k + 1), a = (j + (k % 2) * 0.5) * (360 / N), b = a + 360 / N; parts.roof.wall(at(t, a, r0 + 0.1), at(t, b, r0 + 0.1), h0, at(t, a, r1), at(t, b, r1), h1, tin.clone().multiplyScalar(0.86 + ((j * 7 + k * 5) % 6) * 0.05), [0.1, 0.9], [0, 1]); }
   const [rt, ht] = ring(M), c: P3 = [t.centre[0], 0, t.centre[1]]; lathe(w, c, ht - 0.3, [[rt + 0.9, 0], [rt + 0.9, 0.9], [rt + 1.1, 1], [rt + 0.7, 1.15], [0.05, 1.25]], 24, C('#8b9196'));

@@ -6,9 +6,16 @@ type P3 = [number, number, number];
 export interface FacadeMeshers { wall: Mesher; rust: Mesher; glass: Mesher; lit: Mesher }
 const T = 3; // размер плитки текстуры штукатурки, м
 const DEPTH = 0.22; // глубина оконного проёма
+/**
+ * Дальняя версия дома строится тем же кодом, что и подробная, но с lite.on: стены, окна и цвета на тех же местах, а всё мельче SPECK м²
+ * (рамы, откосы, балясины, зубцы) пропускается. Дальше 320 м такая деталь меньше точки экрана. Кто строит — city.ts, кто подменяет — tiles.ts.
+ */
+export const lite = { on: false };
+const SPECK = 0.16;
 
 export function quad(m: Mesher, p: P3[], n: P3, c: THREE.Color, uv: V2[]) {
   const [a, b, , d] = p, e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+  if (lite.on && Math.hypot(...e1) * Math.hypot(...e2) < SPECK) return;
   const g = (e1[1] * e2[2] - e1[2] * e2[1]) * n[0] + (e1[2] * e2[0] - e1[0] * e2[2]) * n[1] + (e1[0] * e2[1] - e1[1] * e2[0]) * n[2];
   const o = g < 0 ? [0, 3, 2, 1] : [0, 1, 2, 3]; // вершины должны идти против часовой стрелки, если смотреть снаружи
   m.tri(p[o[0]], p[o[1]], p[o[2]], n, c, [uv[o[0]], uv[o[1]], uv[o[2]]]); m.tri(p[o[0]], p[o[2]], p[o[3]], n, c, [uv[o[0]], uv[o[2]], uv[o[3]]]);
@@ -30,6 +37,7 @@ export class Edge {
     quad(m, [this.pt(s0, y, o0), this.pt(s1, y, o0), this.pt(s1, y, o1), this.pt(s0, y, o1)], [0, dir, 0], c, [[s0 / T, o0 / T], [s1 / T, o0 / T], [s1 / T, o1 / T], [s0 / T, o1 / T]]);
   }
   box(m: Mesher, s0: number, s1: number, y0: number, y1: number, o0: number, o1: number, c: THREE.Color, caps = true) {
+    if (lite.on && (Math.min(s1 - s0, y1 - y0) < 0.13 || (s1 - s0) * (y1 - y0) < SPECK)) return;
     this.front(m, s0, s1, y0, y1, o1, c); this.side(m, s0, y0, y1, o0, o1, -1, c); this.side(m, s1, y0, y1, o0, o1, 1, c);
     if (caps) { this.cap(m, s0, s1, y1, o0, o1, 1, c); this.cap(m, s0, s1, y0, o0, o1, -1, c); }
   }
@@ -57,6 +65,7 @@ function windowCell(e: Edge, fm: FacadeMeshers, m: Mesher, s0: number, s1: numbe
 
 /** Объёмный фасад в духе застройки проспекта: рустованный первый этаж, пояс, наличники, пилястры, балконы, карниз с зубцами. */
 export function buildFacade(fm: FacadeMeshers, rings: V2[][], top: number, body: THREE.Color, seed: number) {
+  if (lite.on) return farFacade(fm, rings, top, body, seed);
   const base = body.clone().multiplyScalar(0.84), G = 4.4, FRIEZE = 1;
   const floors = Math.max(1, Math.round((top - G - FRIEZE) / 3.3)), fh = (top - G - FRIEZE) / floors, style = Math.floor(seed * 3) % 3;
   const profile = (pts: V2[], c: THREE.Color) => {
@@ -100,5 +109,35 @@ export function buildFacade(fm: FacadeMeshers, rings: V2[][], top: number, body:
       e.box(fm.wall, s - 0.27, s + 0.27, y0, yTop, 0, 0.12, TRIM, false);
       e.box(fm.wall, s - 0.35, s + 0.35, y0, y0 + 0.35, 0, 0.2, TRIM); e.box(fm.wall, s - 0.35, s + 0.35, yTop - 0.45, yTop, 0, 0.2, TRIM);
     }
+  }));
+}
+
+/** Тот же фасад издалека: стены полосами, окно — один прямоугольник на том же месте (наличник — белый край той же картинки), ночью горят те же окна. */
+function farFacade(fm: FacadeMeshers, rings: V2[][], top: number, body: THREE.Color, seed: number) {
+  const base = body.clone().multiplyScalar(0.84), G = 4.4, FRIEZE = 1, floors = Math.max(1, Math.round((top - G - FRIEZE) / 3.3)), fh = (top - G - FRIEZE) / floors, yTop = G + floors * fh, style = Math.floor(seed * 3) % 3, rail = body.clone().lerp(IRON, 0.4);
+  const profile = (pts: V2[]) => { for (const r of rings) { const o = pts.map(([d]) => (d === 0 ? r : offsetRing(r, d))); for (let k = 1; k < pts.length; k++) r.forEach((_, i) => { const j = (i + 1) % r.length; fm.wall.wall(o[k - 1][i], o[k - 1][j], pts[k - 1][1], o[k][i], o[k][j], pts[k][1], TRIM); }); } };
+  profile([[0, G - 0.2], [0.2, G - 0.1], [0, G + 0.18]]); profile([[0, top - 0.95], [0.1, top - 0.5], [0.6, top - 0.42], [0.6, top - 0.04], [0, top]]);
+  rings.forEach((r, ri) => r.forEach((p, i) => {
+    const e = new Edge(p, r[(i + 1) % r.length]), len = e.len, bays = len < 2.2 ? 0 : Math.max(1, Math.round(len / 3.3));
+    if (!bays) { e.front(fm.rust, 0, len, 0, G, 0, base); e.front(fm.wall, 0, len, G, top, 0, body); return; }
+    const cw = len / bays;
+    /** Ряд окон: полосы под и над ними, простенки между ними. at — середина окна в ячейке. */
+    const row = (m: Mesher, y0: number, y1: number, w0: number, w1: number, ww: number, trim: number, c: THREE.Color, lit: (b: number) => boolean) => {
+      const W = ww + 2 * trim, a0 = w0 - trim * 0.7, a1 = w1 + trim, u = trim / ww, v = trim / (w1 - w0); let from = 0;
+      e.front(m, 0, len, y0, a0, 0, c); e.front(m, 0, len, a1, y1, 0, c);
+      for (let b = 0; b < bays; b++) {
+        const s = (b + 0.5) * cw; e.front(m, from, s - W / 2, a0, a1, 0, c); from = s + W / 2;
+        e.front(lit(b) ? fm.lit : fm.glass, s - W / 2, from, a0, a1, 0, WHITE, [[-u, -v * 0.7], [1 + u, -v * 0.7], [1 + u, 1 + v], [-u, 1 + v]]);
+      }
+      e.front(m, from, len, a0, a1, 0, c);
+    };
+    const id = (b: number) => seed * 1000 + ri * 7919 + i * 131 + b * 17;
+    row(fm.rust, 0, G, 0.75, 3.6, Math.min(2.3, cw * 0.62), 0, base, (b) => !(cw > 2.6 && b % 6 === 2) && hash(id(b)) < 0.7);
+    for (let f = 0; f < floors; f++) { const y = G + f * fh; row(fm.wall, y, y + fh, y + fh * 0.24, y + fh * 0.82, Math.min(1.25, cw * 0.42), 0.15, body, (b) => hash(id(b) + f * 3.7) < 0.36); }
+    for (let b = 1; b < bays && cw > 2.7 && bays >= 3; b += 3) if (hash(seed * 77 + ri * 13 + i * 3 + b) < 0.55) for (let f = 1; f < floors - (floors > 3 ? 1 : 0); f++) { // балкон: решётка сплошным тоном
+      const s0 = b * cw + 0.25, s1 = (b + 1) * cw - 0.25, y = G + f * fh; e.front(fm.wall, s0, s1, y - 0.08, y + 1.06, 0.94, rail); e.side(fm.wall, s0, y - 0.08, y + 1.06, 0, 0.94, -1, rail); e.side(fm.wall, s1, y - 0.08, y + 1.06, 0, 0.94, 1, rail);
+    }
+    e.front(fm.wall, 0, len, yTop, top, 0, body);
+    if (style === 0 && floors >= 3 && len > 5) for (let b = 0; b <= bays; b += 2) { const s = Math.max(0.4, Math.min(len - 0.4, b * cw)); e.front(fm.wall, s - 0.27, s + 0.27, G + 0.2, yTop, 0.12, TRIM); }
   }));
 }

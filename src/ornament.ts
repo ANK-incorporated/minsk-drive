@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Edge, quad } from './facade';
+import { Edge, lite, quad } from './facade';
 import type { Mesher } from './geom';
 import { label, parts, shade } from './passportLook';
 import type { V2 } from './types';
@@ -24,6 +24,10 @@ export function bar(m: Mesher, a: P3, b: P3, r: number, c: THREE.Color) {
 }
 /** Точёная деталь: профиль [радиус, высота] вокруг вертикальной оси. */
 export function lathe(m: Mesher, [x, , z]: P3, y: number, prof: V2[], n: number, c: THREE.Color, k = 1) {
+  if (lite.on) { // издалека: меньше граней, без мелких изломов профиля
+    if (Math.max(...prof.map((p) => p[0])) * k < 0.2) return;
+    n = Math.max(6, Math.ceil(n / 3)); let last = prof[0]; prof = prof.filter((p, i) => { if (i && i < prof.length - 1 && Math.hypot(p[0] - last[0], p[1] - last[1]) * k < 0.5) return false; last = p; return true; });
+  }
   const q = (r: number, a: number): V2 => [x + Math.cos((a / n) * 6.28319) * r * k, z + Math.sin((a / n) * 6.28319) * r * k];
   for (let i = 1; i < prof.length; i++) for (let j = 0; j < n; j++) { const [r0, y0] = prof[i - 1], [r1, y1] = prof[i]; m.wall(q(r0, j), q(r0, j + 1), y + y0 * k, q(r1, j), q(r1, j + 1), y + y1 * k, c); }
 }
