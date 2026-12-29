@@ -589,7 +589,7 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
   solid('glass', new THREE.MeshStandardMaterial({ map: win.map, roughnessMap: win.roughnessMap, envMapIntensity: 1.6 }));
   const lit = new THREE.MeshStandardMaterial({ map: win.map, roughnessMap: win.roughnessMap, envMapIntensity: 1.6, emissive: 0xffc67a, emissiveMap: win.emissiveMap, emissiveIntensity: 0 }); solid('lit', lit);
   nightHooks.push((k) => { lit.emissiveIntensity = k * 1.6; });
-  if (import.meta.env.DEV) console.info('Подробные фасады, треугольников:', [fm, fmFar, passportNear, passportFar].map((q) => Object.values(q).reduce((s, m) => s + m.pos.length / 9, 0)), '(проспект: вблизи, вдали; по фотографиям: вблизи, вдали)');
+  if (import.meta.env.DEV) console.info('Подробные фасады, треугольников:', [fm, fmFar, passportNear, passportFar].map((q) => Object.values(q).reduce((s, m) => s + m.tris, 0)), '(проспект: вблизи, вдали; по фотографиям: вблизи, вдали)');
 }
 
 // ---------- Деревья, фонари, знаки ----------

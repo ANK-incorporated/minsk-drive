@@ -50,10 +50,28 @@ export const sameShape = (a: V2[], b: V2[]) => a.every((p, i) => {
 type P3 = [number, number, number];
 /** Накопитель треугольников с цветом и UV. */
 export class Mesher {
-  pos: number[] = []; nor: number[] = []; uv: number[] = []; col: number[] = [];
+  // Числа лежат сразу в массивах по 4 байта и растут вдвое. Раньше это были обычные списки (8–12 байт на число, копия при выдаче геометрии):
+  // при полном окружении на них уходило около 400 МБ во время загрузки — телефон на этом закрывал вкладку.
+  private P = new Float32Array(288); private N = new Float32Array(288); private U = new Float32Array(192); private K = new Float32Array(288);
+  private n = 0; private cap = 96; private done = -1;
+  private seen: { n: number; pos: Float32Array; nor: Float32Array; uv: Float32Array; col: Float32Array } | null = null;
+  private view() { if (!this.seen || this.seen.n !== this.n) { const n = this.n; this.seen = { n, pos: this.P.subarray(0, n * 3), nor: this.N.subarray(0, n * 3), uv: this.U.subarray(0, n * 2), col: this.K.subarray(0, n * 3) }; } return this.seen; }
+  /** Накопленные числа (по 9 на треугольник у pos, nor, col и по 6 у uv): читать и править на месте можно, добавлять — только через tri. */
+  get pos() { return this.view().pos; }
+  get nor() { return this.view().nor; }
+  get uv() { return this.view().uv; }
+  get col() { return this.view().col; }
+  private grow() {
+    const cap = this.cap * 2, more = (a: Float32Array, k: number) => { const b = new Float32Array(cap * k); b.set(a.subarray(0, this.n * k)); return b; };
+    this.P = more(this.P, 3); this.N = more(this.N, 3); this.U = more(this.U, 2); this.K = more(this.K, 3); this.cap = cap;
+  }
   tri(a: P3, b: P3, c: P3, n: P3, color: THREE.Color, uv: [V2, V2, V2] = [[a[0], a[2]], [b[0], b[2]], [c[0], c[2]]]) {
-    this.pos.push(...a, ...b, ...c); this.nor.push(...n, ...n, ...n);
-    for (let i = 0; i < 3; i++) { this.uv.push(...uv[i]); this.col.push(color.r, color.g, color.b); }
+    if (this.n + 3 > this.cap) this.grow();
+    const { P, N, U, K } = this, i = this.n * 3, j = this.n * 2, r = color.r, g = color.g, bl = color.b;
+    P[i] = a[0]; P[i + 1] = a[1]; P[i + 2] = a[2]; P[i + 3] = b[0]; P[i + 4] = b[1]; P[i + 5] = b[2]; P[i + 6] = c[0]; P[i + 7] = c[1]; P[i + 8] = c[2];
+    for (let k = 0; k < 9; k += 3) { N[i + k] = n[0]; N[i + k + 1] = n[1]; N[i + k + 2] = n[2]; K[i + k] = r; K[i + k + 1] = g; K[i + k + 2] = bl; }
+    U[j] = uv[0][0]; U[j + 1] = uv[0][1]; U[j + 2] = uv[1][0]; U[j + 3] = uv[1][1]; U[j + 4] = uv[2][0]; U[j + 5] = uv[2][1];
+    this.n += 3;
   }
   /** Вертикальная или наклонная грань между ребром a→b внизу и c→d вверху. */
   wall(a: V2, b: V2, y0: number, c: V2, d: V2, y1: number, color: THREE.Color, u: V2 = [0, 1], v: V2 = [0, 1]) {
@@ -97,12 +115,17 @@ export class Mesher {
       this.tri(v(p), v([p[0] + Math.sin(a) * h, p[1] + Math.cos(a) * h]), v([p[0] + Math.sin(b) * h, p[1] + Math.cos(b) * h]), up, color);
     }
   }
-  geometry() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+  /** Сколько треугольников накоплено (и после того, как массивы отданы). */
+  get tris() { return this.done >= 0 ? this.done : this.n / 3; }
+  /**
+   * Готовая геометрия. Массивы после этого отдаются ей, накопитель пустеет: до 29.12.2026 он держал свои числа в памяти страницы навсегда.
+   * Если из одного накопителя нужны две геометрии, первую брать с keep = true. Добавлять треугольники после вызова нельзя.
+   */
+  geometry(keep = false) {
+    if (this.done >= 0 && import.meta.env.DEV) console.error('Накопитель уже отдал геометрию и пуст: первую брать через geometry(true)');
+    const g = new THREE.BufferGeometry(), n = this.n, cut = (a: Float32Array, k: number) => new THREE.BufferAttribute(a.slice(0, n * k), k);
+    g.setAttribute('position', cut(this.P, 3)); g.setAttribute('normal', cut(this.N, 3)); g.setAttribute('uv', cut(this.U, 2)); g.setAttribute('color', cut(this.K, 3));
+    if (!keep) { this.done = n / 3; this.n = 0; this.cap = 0; this.seen = null; this.P = this.N = this.U = this.K = new Float32Array(0); }
     return g;
   }
 }

@@ -65,7 +65,7 @@ export function riverStencil(map: CityMap, scene: THREE.Scene, base: THREE.Objec
   const holes = new Mesher(), decks = new Mesher(), white = C('#ffffff');
   for (const r of [...river(map), ...pits]) holes.flat(r, [], 0, white); // pits — лестницы в подземные переходы
   for (const { e, half, L } of riverDecks(map)) decks.flat(([[-3, -half], [L + 3, -half], [L + 3, half], [-3, half]] as V2[]).map(([s, o]) => { const p = e.pt(s, 0, o); return [p[0], p[2]]; }), [], 0, white);
-  const add = (m: Mesher, order: number, o: THREE.MeshBasicMaterialParameters) => { const mat = new THREE.MeshBasicMaterial({ depthWrite: false, stencilWrite: true, ...o }), mesh = new THREE.Mesh(m.geometry(), mat); mesh.renderOrder = order; mesh.userData.ground = true; scene.add(mesh); return mat; };
+  const add = (m: Mesher, order: number, o: THREE.MeshBasicMaterialParameters) => { const mat = new THREE.MeshBasicMaterial({ depthWrite: false, stencilWrite: true, ...o }), mesh = new THREE.Mesh(m.geometry(true), mat); mesh.renderOrder = order; mesh.userData.ground = true; scene.add(mesh); return mat; };
   add(holes, -99.9, { colorWrite: false, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp });
   decks.pos.forEach((_, i) => { if (i % 3 === 1) decks.pos[i] = -0.08; });
   add(decks, -99.8, { colorWrite: false, depthWrite: true, stencilRef: 0, stencilZPass: THREE.ReplaceStencilOp });
