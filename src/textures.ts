@@ -68,11 +68,23 @@ export const giveWaySign = () => canvas(128, 128, (c) => {
 
 export type Pbr = { map?: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture };
 const loader = new THREE.TextureLoader();
-/** Фототекстура из public/tex (Poly Haven, CC0): цвет, рельеф и шероховатость. repeat — повторов на единицу UV. */
+/** Один файл — одна текстура в видеокарте: повторные запросы получают копию с общей картинкой (у копии свой repeat). */
+const shared = new Map<string, { first: THREE.Texture; copies: THREE.Texture[]; ready: boolean }>();
+/**
+ * Фототекстура из public/tex (Poly Haven, CC0): цвет, рельеф и шероховатость. repeat — повторов на единицу UV.
+ * До 29.12.2026 каждый вызов грузил файл заново: «трава» лежала в видеокарте семь раз, всего около 170 МБ лишних.
+ * Настройки, от которых зависит сама текстура в видеокарте (фильтр, wrap, anisotropy, colorSpace), у копий не менять.
+ */
 export function pbr(name: string, repeat: number, diffuse = true): Pbr {
   const load = (kind: string, srgb = false) => {
-    const t = loader.load(`${import.meta.env.BASE_URL}tex/${name}_${kind}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.setScalar(repeat); t.anisotropy = 8;
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+    const url = `${import.meta.env.BASE_URL}tex/${name}_${kind}.jpg`; let e = shared.get(url), t: THREE.Texture;
+    if (!e) {
+      const made = { first: null as unknown as THREE.Texture, copies: [] as THREE.Texture[], ready: false };
+      // копия создана до загрузки картинки: когда та придёт, её нужно отметить обновлённой, иначе останется чёрной
+      made.first = loader.load(url, () => { made.ready = true; for (const c of made.copies) c.needsUpdate = true; });
+      t = made.first; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; shared.set(url, made);
+    } else { t = e.first.clone(); e.copies.push(t); if (e.ready) t.needsUpdate = true; }
+    t.repeat.setScalar(repeat); return t;
   };
   return { ...(diffuse ? { map: load('diff', true) } : {}), normalMap: load('nor'), roughnessMap: load('rough') };
 }
