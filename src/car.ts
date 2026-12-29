@@ -3,12 +3,31 @@ import { groundAt, slopeAt } from './terrain';
 import { loadCarModel } from './carModel';
 import type { V2 } from './types';
 
-/** steer — от −1 до 1; smooth — руль задан плавно (ползунок на телефоне): машина идёт за пальцем быстрее, чем за клавишей, которая сразу даёт упор. */
-export interface Input { gas: number; steer: number; hand: boolean; smooth?: boolean }
+/**
+ * gas — газ (+1) или тормоз и задний ход (−1); steer — от −1 до 1; smooth — руль задан плавно (ползунок на телефоне): машина идёт за пальцем быстрее,
+ * чем за клавишей, которая сразу даёт упор; wet — дорога после дождя (0…1): сцепление ниже.
+ */
+export interface Input { gas: number; steer: number; hand: boolean; smooth?: boolean; wet?: number }
 const BASE = 2.65, TURN = new THREE.Quaternion();
+/** Сколько ускорения держат шины, м/с²: сухой асфальт и мокрый. От этого зависят тормозной путь, предел в повороте и разгон без пробуксовки. */
+const GRIP_DRY = 8.6, GRIP_WET = 5.6;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+/** Педаль идёт к цели не мгновенно: up и down — доли хода в секунду при нажатии и отпускании. */
+const ramp = (now: number, goal: number, up: number, down: number, dt: number) => now + clamp(goal - now, -down * dt, up * dt);
 
 export class Car {
   x = 0; z = 0; heading = 0; v = 0; steer = 0; mesh = new THREE.Group();
+  /** Педали: 0 — отпущена, 1 — в пол. Нарастают, пока кнопку держат. */
+  throttle = 0; braking = 0;
+  /** Занос: угол между тем, куда смотрит кузов, и тем, куда машина едет. */
+  slip = 0;
+  /** Для камеры и звука: продольное ускорение (сглаженное), скорость поворота вправо (рад/с) и скольжение шин (0…1). */
+  along = 0; yaw = 0; slide = 0;
+  /** Задаётся игрой: на сколько покрытие под колесом выше дороги (бордюр, тротуар, газон). */
+  ground: ((x: number, z: number) => number) | null = null;
+  private gear = 1; private armed = true; private probe = 0; private off = 0;
+  private body = { pitch: 0, pitchV: 0, roll: 0, rollV: 0, heave: 0, heaveV: 0 };
+  private lift = [0, 0, 0, 0]; private liftGoal = [0, 0, 0, 0];
   /** Задаётся игрой: подготовить объект к показу заранее. */
   static prepare: ((o: THREE.Object3D) => Promise<unknown>) | null = null;
   /** Точка глаз водителя в системе машины; null, пока подробная модель не загружена. */
@@ -72,24 +91,72 @@ export class Car {
     this.mesh.traverse((o) => { const m = (o as THREE.Mesh).material; if (m instanceof THREE.MeshStandardMaterial) { if (m.envMap !== map) { m.envMap = map; m.needsUpdate = true; } m.envMapIntensity = intensity; } });
   }
   get dir(): V2 { return [Math.sin(this.heading), Math.cos(this.heading)]; }
-  place(p: V2, d: V2) { [this.x, this.z] = p; this.heading = Math.atan2(d[0], d[1]); this.v = 0; this.steer = 0; }
+  place(p: V2, d: V2) {
+    [this.x, this.z] = p; this.heading = Math.atan2(d[0], d[1]); this.v = 0; this.steer = 0;
+    this.throttle = this.braking = this.slip = this.along = this.yaw = this.slide = 0; this.gear = 1; this.armed = true;
+    Object.assign(this.body, { pitch: 0, pitchV: 0, roll: 0, rollV: 0, heave: 0, heaveV: 0 }); this.lift.fill(0); this.liftGoal.fill(0); this.off = 0;
+  }
   update(dt: number, i: Input) {
-    const braking = i.gas !== 0 && Math.sign(i.gas) !== Math.sign(this.v) && Math.abs(this.v) > 0.3;
-    let a = braking ? i.gas * 9 : i.gas > 0 ? 5.2 * Math.max(0, 1 - this.v / 45) : i.gas < 0 && this.v > -7 ? -3.2 : 0;
-    const drag = (i.gas === 0 ? 0.9 : 0.15) + (i.hand ? 8 : 0) + 0.0006 * this.v * this.v;
-    this.v += a * dt; this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), drag * dt);
-    // Предел угла руля падает с ростом скорости: боковое ускорение не выше ~7 м/с²
-    const max = Math.min(0.58, Math.atan((7 * BASE) / Math.max(1, this.v * this.v)));
-    this.steer += (i.steer * max - this.steer) * Math.min(1, dt * (i.smooth ? 14 : 6));
-    this.heading -= (this.v / BASE) * Math.tan(this.steer) * dt;
-    const d = this.dir; this.x += d[0] * this.v * dt; this.z += d[1] * this.v * dt;
-    this.brake.emissiveIntensity = braking || i.hand ? 2.5 : 0.15;
+    const grip = GRIP_DRY + (GRIP_WET - GRIP_DRY) * (i.wet ?? 0), v0 = this.v, speed = Math.abs(v0);
+    // ---- Педали. Одна кнопка — тормоз и задний ход: затормозив до остановки, машина стоит; назад едет только после нового нажатия
+    let gasGoal = 0, brakeGoal = 0, drive = 0;
+    if (i.gas > 0) { if (v0 < -0.3) brakeGoal = 1; else { gasGoal = 1; drive = 1; } }
+    else if (i.gas < 0) { if (v0 > 0.3 || !this.armed) brakeGoal = 1; else { gasGoal = 1; drive = -1; } }
+    if (i.gas < 0 && v0 > 0.3) this.armed = false; else if (i.gas >= 0 && speed < 0.3) this.armed = true;
+    this.throttle = ramp(this.throttle, gasGoal, 1.8, 5, dt); this.braking = ramp(this.braking, brakeGoal, 3.5, 8, dt); if (drive) this.gear = drive;
+    // ---- Вдоль: тяга ограничена мощностью (62 Вт на кг — разгон до 100 км/ч примерно за 9 с) и сцеплением, тормоза — сцеплением
+    const push = clamp(this.gear > 0 ? this.throttle * Math.min(4.6, 62 / Math.max(speed, 1)) : v0 > -7 ? -this.throttle * 2.8 : 0, -grip * 0.6, grip * 0.6);
+    const brake = this.braking * Math.min(9.2, grip * 1.07) + (i.hand ? (speed > 0.1 ? grip * 0.5 : 8) : 0);
+    // ---- Поперёк: шины держат ограниченное ускорение, и то, что ушло на тормоз или разгон, в повороте уже не поможет
+    const cap = Math.sqrt(Math.max((0.4 * grip) ** 2, grip * grip - Math.min(grip, Math.abs(push) + brake) ** 2));
+    // Предел угла руля падает с ростом скорости. Клавиша даёт упор сразу — её предел ниже сцепления на сухой дороге; ползунком можно попросить больше, чем держат шины
+    const most = Math.min(0.58, Math.atan(((i.smooth ? 1.1 : 0.82) * GRIP_DRY * BASE) / Math.max(1, v0 * v0)));
+    this.steer += (i.steer * most - this.steer) * Math.min(1, dt * (i.smooth ? 14 : 6));
+    const want = (v0 / BASE) * Math.tan(this.steer), limit = cap / Math.max(speed, 0.5), turn = clamp(want, -limit, limit);
+    // руль просит круче, чем держат шины: машину сносит наружу, скорость гаснет
+    const over = speed > 2 ? Math.max(0, Math.abs(want) / limit - 1) : 0, scrub = Math.min(3, 2 * over);
+    // ручник на ходу срывает задние колёса: кузов доворачивается быстрее, чем меняется направление движения
+    // (чем больше занос, тем медленнее он растёт: дальше 30° кузов не уходит)
+    const drift = i.hand && v0 > 5, room = Math.max(0, 1 - Math.abs(this.slip) / 0.52), courseRate = drift ? turn * 0.6 : turn, headRate = drift ? courseRate + (clamp(want * 1.5, -1.6, 1.6) - courseRate) * room : turn;
+    this.slip -= (headRate - courseRate) * dt; if (!drift) this.slip -= this.slip * Math.min(1, (dt * 3 * grip) / GRIP_DRY);
+    const skid = 5 * Math.abs(Math.sin(this.slip));
+    // ---- Скорость: тяга, потом всё, что тормозит (педаль, качение, воздух, торможение двигателем, колёса вне дороги, скольжение)
+    const resist = 0.12 + 0.0006 * v0 * v0 + (this.throttle < 0.05 ? 0.55 : 0) + this.off * 0.35;
+    this.v += push * dt; this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), (brake + resist + scrub + skid) * dt);
+    this.heading -= headRate * dt;
+    const course = this.heading - this.slip; this.x += Math.sin(course) * this.v * dt; this.z += Math.cos(course) * this.v * dt;
+    if (dt > 0) this.along += ((this.v - v0) / dt - this.along) * Math.min(1, dt * 8);
+    this.yaw += (courseRate - this.yaw) * Math.min(1, dt * 8); this.slide = clamp(Math.max(over, Math.abs(this.slip) * 2.5), 0, 1);
+    this.wheelsOnGround(dt);
+    // ---- Кузов на подвеске: клюёт носом при торможении, приседает при разгоне, кренится наружу в повороте, взбирается на бордюр
+    const b = this.body, L = this.lift, W = this.wheels, K = 70, C = 10; let front = 0, rear = 0, left = 0, right = 0, all = 0;
+    W.forEach((w, k) => { const h = L[k] ?? 0; all += h / W.length; if (w.pivot.position.z > 0) front += h / 2; else rear += h / 2; if (w.pivot.position.x > 0) left += h / 2; else right += h / 2; });
+    const goals = { pitch: clamp(-this.along * 0.0045, -0.05, 0.05) - (front - rear) / BASE, roll: clamp(-this.v * courseRate * 0.0055, -0.06, 0.06) + (left - right) / 1.6, heave: all };
+    for (const k of ['pitch', 'roll', 'heave'] as const) { const vk = `${k}V` as const; b[vk] += (K * (goals[k] - b[k]) - C * b[vk]) * dt; b[k] += b[vk] * dt; }
+    this.brake.emissiveIntensity = this.braking > 0.05 || i.hand ? 2.5 : 0.15;
     this.sync(dt);
   }
+  /** Что под каждым колесом: на бордюре или тротуаре колесо выше, машина теряет скорость. Смотрим не каждый шаг — покрытие меняется редко. */
+  private wheelsOnGround(dt: number) {
+    if (this.ground && ++this.probe % 4 === 0 && Math.abs(this.v) > 0.05) {
+      const s = Math.sin(this.heading), c = Math.cos(this.heading); let off = 0;
+      this.wheels.forEach((w, k) => {
+        const p = w.pivot.position, h = this.ground!(this.x + s * p.z + c * p.x, this.z + c * p.z - s * p.x);
+        if (h > this.liftGoal[k] + 0.05 && Math.abs(this.v) > 1) this.v *= 0.97; // удар о бордюр
+        this.liftGoal[k] = h; if (h > 0.05) off++;
+      });
+      this.off = off;
+    }
+    for (let k = 0; k < 4; k++) this.lift[k] += (this.liftGoal[k] - this.lift[k]) * Math.min(1, dt * 25);
+  }
   sync(dt: number) {
-    const [gx, gz] = slopeAt(this.x, this.z), [dx, dz] = this.dir; // кузов наклоняется вместе с дорогой
-    this.mesh.position.set(this.x, groundAt(this.x, this.z), this.z); this.mesh.rotation.set(-Math.atan(gx * dx + gz * dz), this.heading, Math.atan(gx * dz - gz * dx), 'YXZ');
-    for (const w of this.wheels) { w.roll.rotation.x += (this.v / this.wheelRadius) * dt; if (w.front) w.pivot.rotation.y = -this.steer; }
+    const [gx, gz] = slopeAt(this.x, this.z), [dx, dz] = this.dir, b = this.body; // кузов наклоняется вместе с дорогой и качается на подвеске
+    this.mesh.position.set(this.x, groundAt(this.x, this.z) + b.heave, this.z); this.mesh.rotation.set(-Math.atan(gx * dx + gz * dz) + b.pitch, this.heading, Math.atan(gx * dz - gz * dx) + b.roll, 'YXZ');
+    this.wheels.forEach((w, k) => {
+      w.roll.rotation.x += (this.v / this.wheelRadius) * dt; if (w.front) w.pivot.rotation.y = -this.steer;
+      // колёса остаются на земле: их место в кузове сдвигается навстречу его наклону и подъёму
+      const p = w.pivot.position, y0 = ((w.pivot.userData.y0 as number | undefined) ??= p.y); p.y = y0 + clamp((this.lift[k] ?? 0) - b.heave + p.z * b.pitch - p.x * b.roll, -0.14, 0.14);
+    });
     this.gauges?.(Math.abs(this.v) * 3.6, this.night);
     if (this.steering) this.steering.node.quaternion.copy(this.steering.base).multiply(TURN.setFromAxisAngle(this.steering.axis, -this.steer * 7)); // ось смотрит на водителя: руль вправо — по часовой стрелке
   }

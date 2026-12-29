@@ -182,16 +182,18 @@ function drawMini() {
   g.translate(110, 110); g.drawImage(mini, -(car.x - x0) * SC, -(car.z - z0) * SC);
   g.rotate(Math.PI - car.heading); g.fillStyle = '#ff3b30'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(-6, 7); g.closePath(); g.fill(); g.stroke();
 }
-let camYaw = 0; const eye = new THREE.Vector3();
-function snapCamera() { camYaw = car.heading; }
+let camYaw = 0, camPull = 0, camLook = 0; const eye = new THREE.Vector3();
+function snapCamera() { camYaw = car.heading; camPull = camLook = 0; }
 function moveCamera(dt: number) {
   const diff = Math.atan2(Math.sin(car.heading - camYaw), Math.cos(car.heading - camYaw)); camYaw += diff * Math.min(1, dt * 4);
+  // Камера сзади чуть отстаёт при разгоне, подтягивается при торможении и заглядывает в поворот
+  camPull += (Math.max(-0.6, Math.min(0.6, car.along * 0.07)) - camPull) * Math.min(1, dt * 3); camLook += (Math.max(-1.2, Math.min(1.2, car.yaw * 2.2)) - camLook) * Math.min(1, dt * 3);
   car.mesh.visible = view !== 1 || car.cabin !== null;
   const near = view === 1 && car.cabin ? 0.08 : 0.3; if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
   if (view === 1 && car.cabin) { // вид с места водителя: видны руль, панель и капот
     car.mesh.updateMatrixWorld(); camera.position.copy(car.mesh.localToWorld(eye.copy(car.cabin))); camera.up.set(0, 1, 0); camera.lookAt(car.mesh.localToWorld(eye.set(0, car.cabin.y - 0.12, 20)));
   } else if (view === 1) { const [dx, dz] = car.dir; eye.set(car.x + dx * 0.6, groundAt(car.x, car.z) + 1.25, car.z + dz * 0.6); camera.position.copy(eye); camera.lookAt(car.x + dx * 20, groundAt(car.x + dx * 20, car.z + dz * 20) + 1.2, car.z + dz * 20); }
-  else { const [D, H, A] = view === 0 ? [7.5, 3, 8] : [38, 42, 12], sx = Math.sin(camYaw), cz = Math.cos(camYaw); const g = (k: number) => groundAt(car.x + sx * k, car.z + cz * k); camera.position.set(car.x - sx * D, Math.max(g(0) + (view === 0 ? (g(-D) - g(0)) * 0.7 : 0) + H, g(-D) + 1.2), car.z - cz * D); camera.lookAt(car.x + sx * A, g(A) + 1.2, car.z + cz * A); }
+  else { const [D0, H, A] = view === 0 ? [7.5, 3, 8] : [38, 42, 12], sx = Math.sin(camYaw), cz = Math.cos(camYaw), D = D0 + (view === 0 ? camPull : 0); const g = (k: number) => groundAt(car.x + sx * k, car.z + cz * k); camera.position.set(car.x - sx * D, Math.max(g(0) + (view === 0 ? (g(-D) - g(0)) * 0.7 : 0) + H, g(-D) + 1.2), car.z - cz * D); camera.lookAt(car.x + sx * A - cz * camLook, g(A) + 1.2, car.z + cz * A + sx * camLook); }
   const fx = car.x + Math.sin(camYaw) * SHADOW.ahead, fz = car.z + Math.cos(camYaw) * SHADOW.ahead;
   sky.position.copy(camera.position); sun.target.position.set(fx, groundAt(fx, fz), fz); sun.position.copy(sun.target.position).add(SUN);
 }
@@ -268,7 +270,7 @@ function hud() {
   const el = $('#street'); if (el.dataset.k !== name + note) { el.dataset.k = name + note; el.textContent = name; const s = document.createElement('small'); s.textContent = note; el.append(s); }
 }
 function step(dt: number) {
-  car.update(dt, { gas: down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown'), steer: Math.max(-1, Math.min(1, down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + wheelSteer)), smooth: wheelSteer !== 0, hand: keys.has('Space') });
+  car.update(dt, { gas: down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown'), steer: Math.max(-1, Math.min(1, down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + wheelSteer)), smooth: wheelSteer !== 0, hand: keys.has('Space'), wet: weather.wet.value });
   collide(); car.sync(0); rules.update(car, dt); signals.update(dt);
 }
 
@@ -281,7 +283,10 @@ async function start() {
   };
   await stage('Карта города');
   const res = await fetch(`${import.meta.env.BASE_URL}minsk.json`); if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  map = await res.json(); await stage('Рельеф'); await loadTerrain(); city = await buildCity(map, scene, stage); await stage('Светофоры и рельеф улиц'); signals = new Signals(map.signals, scene, (x, z) => city.asphalt(x, z) || city.roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.3 && !city.onSurface(s.q[0], s.q[1]))); car.mesh.userData.level = true; drape(scene, map.bounds); const TILES = !new URLSearchParams(location.search).has('notiles'); if (TILES && FAR_GROUND) { await pbrLoaded(); const far = farGround(scene); if (import.meta.env.DEV) console.info('Дальняя земля:', far); } if (TILES) { const made = tiles(scene, [car.mesh]); if (import.meta.env.DEV) console.info('Город по квадратам:', made); } if (HALF_TEXTURES) slimTextures(scene, car.mesh); rules = new Rules(map, city, signals, toast); mini = buildMini();
+  map = await res.json(); await stage('Рельеф'); await loadTerrain(); city = await buildCity(map, scene, stage);
+  // Под колесом асфальт (любая дорога карты или проезжая часть сети) — ноль, иначе бордюр или тротуар: 12 см выше
+  car.ground = (x, z) => (city.asphalt(x, z) || city.roads.near(x, z).some((r) => r.dist < r.o.width / 2 + 0.2) ? 0 : 0.12);
+  await stage('Светофоры и рельеф улиц'); signals = new Signals(map.signals, scene, (x, z) => city.asphalt(x, z) || city.roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.3 && !city.onSurface(s.q[0], s.q[1]))); car.mesh.userData.level = true; drape(scene, map.bounds); const TILES = !new URLSearchParams(location.search).has('notiles'); if (TILES && FAR_GROUND) { await pbrLoaded(); const far = farGround(scene); if (import.meta.env.DEV) console.info('Дальняя земля:', far); } if (TILES) { const made = tiles(scene, [car.mesh]); if (import.meta.env.DEV) console.info('Город по квадратам:', made); } if (HALF_TEXTURES) slimTextures(scene, car.mesh); rules = new Rules(map, city, signals, toast); mini = buildMini();
   // Старт за рулём: проспект Независимости, перед площадью Победы; ?x=&z= — другая точка
   const q = new URLSearchParams(location.search); car.x = Number(q.get('x') ?? map.victory[0] - 190); car.z = Number(q.get('z') ?? map.victory[1] + 150); car.heading = Number(q.get('h') ?? 2.2); view = Number(q.get('view') ?? 0); respawn();
   let saved: string | null = null; try { saved = localStorage.getItem('quality'); } catch { /* без сохранённой настройки */ }
