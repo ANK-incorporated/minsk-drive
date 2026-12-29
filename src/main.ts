@@ -291,6 +291,8 @@ async function start() {
   // Полоса загрузки: перед каждым этапом отдаём кадр браузеру, иначе она не сдвинется
   const STAGES = ['Карта города', 'Рельеф', 'Дороги и разметка', 'Здания', 'Деревья, знаки, фонари', 'Светофоры и рельеф улиц', 'Материалы и свет'];
   const stage = async (name: string) => {
+    // телефон: большие картинки, нарисованные на прошлом этапе, уменьшаются сразу, а не в конце загрузки — иначе все они копятся в памяти в полном размере
+    if (HALF_TEXTURES) slimTextures(scene, car.mesh);
     $('#load-text').textContent = `${name}…`; $('#load-bar').style.width = `${Math.round(((STAGES.indexOf(name) + 0.5) / STAGES.length) * 100)}%`;
     await new Promise<void>((done) => { requestAnimationFrame(() => setTimeout(done, 0)); setTimeout(done, 120); }); // таймер — на случай вкладки в фоне
   };

@@ -52,10 +52,10 @@ type Movable = ArrayBuffer & { transfer?: (bytes?: number) => ArrayBuffer };
  * Тот же массив чисел новой длины без второй копии в памяти (старый после этого пуст). Браузеры до 2024 года так не умеют — там обычная копия.
  * Память массивов браузер иначе возвращает, только когда сам решит убрать мусор, а телефон закрывает вкладку раньше.
  */
-export function resized(a: Float32Array, length: number): Float32Array {
-  const b = a.buffer as Movable;
-  if (b.transfer && a.byteOffset === 0 && a.byteLength === b.byteLength) return new Float32Array(b.transfer(length * 4));
-  const to = new Float32Array(length); to.set(a.subarray(0, Math.min(a.length, length))); return to;
+export function resized<T extends Float32Array | Int8Array | Uint16Array>(a: T, length: number): T {
+  const b = a.buffer as Movable, Kind = a.constructor as { new (n: number | ArrayBuffer): T };
+  if (b.transfer && a.byteOffset === 0 && a.byteLength === b.byteLength) return new Kind(b.transfer(length * a.BYTES_PER_ELEMENT));
+  const to = new Kind(length); to.set(a.subarray(0, Math.min(a.length, length))); return to;
 }
 /** Сразу отдаёт память массива, который больше не нужен (он после этого пуст). Только для массива, который владеет своей памятью целиком. */
 export function freed(a: ArrayBufferView | null | undefined) {
@@ -66,26 +66,32 @@ export function freed(a: ArrayBufferView | null | undefined) {
 type P3 = [number, number, number];
 /** Накопитель треугольников с цветом и UV. */
 export class Mesher {
-  // Числа лежат сразу в массивах по 4 байта и растут вдвое. Раньше это были обычные списки (8–12 байт на число, копия при выдаче геометрии):
+  // Числа лежат сразу в компактных массивах и растут вдвое. Раньше это были обычные списки (8–12 байт на число, копия при выдаче геометрии):
   // при полном окружении на них уходило около 400 МБ во время загрузки — телефон на этом закрывал вкладку.
-  private P: Float32Array = new Float32Array(288); private N: Float32Array = new Float32Array(288); private U: Float32Array = new Float32Array(192); private K: Float32Array = new Float32Array(288);
+  // Вершина занимает 32 байта вместо 44: место — три числа по 4 байта, привязка картинки — два по 4, а вот направление поверхности (нормаль)
+  // и цвет записаны короче. Нормаль — четыре байта (три числа от −127 до 127 и пустой байт), цвет — четыре числа по 2 байта
+  // (красный, зелёный, синий от 0 до 65535 и «непрозрачность», всегда полная). Шаг в 4 байта видеокарты телефонов читают напрямую,
+  // а свету и цвету такой точности хватает с запасом (цвета в игре не выходят за 0…1 — проверено по всему городу).
+  private P: Float32Array = new Float32Array(288); private N: Int8Array = new Int8Array(384); private U: Float32Array = new Float32Array(192); private K: Uint16Array = new Uint16Array(384);
   private n = 0; private cap = 96; private done = -1;
-  private seen: { n: number; pos: Float32Array; nor: Float32Array; uv: Float32Array; col: Float32Array } | null = null;
-  private view() { if (!this.seen || this.seen.n !== this.n) { const n = this.n; this.seen = { n, pos: this.P.subarray(0, n * 3), nor: this.N.subarray(0, n * 3), uv: this.U.subarray(0, n * 2), col: this.K.subarray(0, n * 3) }; } return this.seen; }
-  /** Накопленные числа (по 9 на треугольник у pos, nor, col и по 6 у uv): читать и править на месте можно, добавлять — только через tri. */
-  get pos() { return this.view().pos; }
-  get nor() { return this.view().nor; }
-  get uv() { return this.view().uv; }
-  get col() { return this.view().col; }
+  private seen: { n: number; nor?: Float32Array; col?: Float32Array } | null = null;
+  private cache() { if (!this.seen || this.seen.n !== this.n) this.seen = { n: this.n }; return this.seen; }
+  /** Места вершин (по 9 чисел на треугольник) и привязка картинки (по 6): окно в сам массив, читать и править на месте можно; добавлять — только через tri. */
+  get pos() { return this.P.subarray(0, this.n * 3); }
+  get uv() { return this.U.subarray(0, this.n * 2); }
+  /** Нормали и цвета обычными числами, по 9 на треугольник. Это копия для чтения: правка в ней на сетку не действует. */
+  get nor() { const c = this.cache(); if (!c.nor) { const n = this.n, N = this.N, a = (c.nor = new Float32Array(n * 3)); for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) a[v * 3 + k] = N[v * 4 + k] / 127; } return c.nor; }
+  get col() { const c = this.cache(); if (!c.col) { const n = this.n, K = this.K, a = (c.col = new Float32Array(n * 3)); for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) a[v * 3 + k] = K[v * 4 + k] / 65535; } return c.col; }
   private grow() {
     const cap = this.cap * 2;
-    this.P = resized(this.P, cap * 3); this.N = resized(this.N, cap * 3); this.U = resized(this.U, cap * 2); this.K = resized(this.K, cap * 3); this.cap = cap; this.seen = null;
+    this.P = resized(this.P, cap * 3); this.N = resized(this.N, cap * 4); this.U = resized(this.U, cap * 2); this.K = resized(this.K, cap * 4); this.cap = cap; this.seen = null;
   }
   tri(a: P3, b: P3, c: P3, n: P3, color: THREE.Color, uv: [V2, V2, V2] = [[a[0], a[2]], [b[0], b[2]], [c[0], c[2]]]) {
     if (this.n + 3 > this.cap) this.grow();
-    const { P, N, U, K } = this, i = this.n * 3, j = this.n * 2, r = color.r, g = color.g, bl = color.b;
+    const { P, N, U, K } = this, i = this.n * 3, j = this.n * 2, q = this.n * 4, unit = (v: number) => Math.round((v < -1 ? -1 : v > 1 ? 1 : v) * 127), tone = (v: number) => Math.round((v < 0 ? 0 : v > 1 ? 1 : v) * 65535);
+    const nx = unit(n[0]), ny = unit(n[1]), nz = unit(n[2]), r = tone(color.r), g = tone(color.g), bl = tone(color.b);
     P[i] = a[0]; P[i + 1] = a[1]; P[i + 2] = a[2]; P[i + 3] = b[0]; P[i + 4] = b[1]; P[i + 5] = b[2]; P[i + 6] = c[0]; P[i + 7] = c[1]; P[i + 8] = c[2];
-    for (let k = 0; k < 9; k += 3) { N[i + k] = n[0]; N[i + k + 1] = n[1]; N[i + k + 2] = n[2]; K[i + k] = r; K[i + k + 1] = g; K[i + k + 2] = bl; }
+    for (let k = 0; k < 12; k += 4) { N[q + k] = nx; N[q + k + 1] = ny; N[q + k + 2] = nz; K[q + k] = r; K[q + k + 1] = g; K[q + k + 2] = bl; K[q + k + 3] = 65535; }
     U[j] = uv[0][0]; U[j + 1] = uv[0][1]; U[j + 2] = uv[1][0]; U[j + 3] = uv[1][1]; U[j + 4] = uv[2][0]; U[j + 5] = uv[2][1];
     this.n += 3;
   }
@@ -139,9 +145,10 @@ export class Mesher {
    */
   geometry(keep = false) {
     if (this.done >= 0 && import.meta.env.DEV) console.error('Накопитель уже отдал геометрию и пуст: первую брать через geometry(true)');
-    const g = new THREE.BufferGeometry(), n = this.n, cut = (a: Float32Array, k: number) => new THREE.BufferAttribute(keep ? a.slice(0, n * k) : resized(a, n * k), k);
-    g.setAttribute('position', cut(this.P, 3)); g.setAttribute('normal', cut(this.N, 3)); g.setAttribute('uv', cut(this.U, 2)); g.setAttribute('color', cut(this.K, 3));
-    if (!keep) { this.done = n / 3; this.n = 0; this.cap = 0; this.seen = null; this.P = this.N = this.U = this.K = new Float32Array(0); }
+    const g = new THREE.BufferGeometry(), n = this.n, cut = <T extends Float32Array | Int8Array | Uint16Array>(a: T, k: number, packed = false) => new THREE.BufferAttribute(keep ? (a.slice(0, n * k) as T) : resized(a, n * k), k, packed);
+    // normal и color — «нормированные»: видеокарта сама переводит байты в числа от −1 до 1 и от 0 до 1, а getX и setXYZ у атрибута работают с обычными числами
+    g.setAttribute('position', cut(this.P, 3)); g.setAttribute('normal', cut(this.N, 4, true)); g.setAttribute('uv', cut(this.U, 2)); g.setAttribute('color', cut(this.K, 4, true));
+    if (!keep) { this.done = n / 3; this.n = 0; this.cap = 0; this.seen = null; this.P = this.U = new Float32Array(0); this.N = new Int8Array(0); this.K = new Uint16Array(0); }
     return g;
   }
 }

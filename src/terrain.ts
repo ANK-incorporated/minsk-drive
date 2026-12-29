@@ -94,7 +94,12 @@ function tessellate(g: THREE.BufferGeometry, limit: (x: number, z: number) => nu
     }
   }
   const n = used / w, res = new THREE.BufferGeometry(); let s = 0;
-  names.forEach((name, k) => { const d = new Float32Array(n * sizes[k]); for (let i = 0; i < n; i++) for (let c = 0; c < sizes[k]; c++) d[i * sizes[k] + c] = out[i * w + s + c]; res.setAttribute(name, new THREE.BufferAttribute(d, sizes[k])); s += sizes[k]; });
+  // каждый атрибут выходит в том же виде, в каком пришёл (нормали и цвета — упакованные, см. Mesher): setComponent сам переводит числа в байты
+  names.forEach((name, k) => {
+    const src = g.attributes[name] as THREE.BufferAttribute, size = sizes[k], made = new THREE.BufferAttribute(new (src.array.constructor as { new (n: number): THREE.TypedArray })(n * size), size, src.normalized);
+    for (let i = 0; i < n; i++) for (let c = 0; c < size; c++) made.setComponent(i, c, out[i * w + s + c]);
+    res.setAttribute(name, made); s += size;
+  });
   freed(out);
   return res;
 }

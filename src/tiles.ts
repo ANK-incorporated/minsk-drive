@@ -27,6 +27,35 @@ export const LOD = 320;
 const asked = new URLSearchParams(location.search);
 export const FAR_ONLY = asked.get('houses') === 'far' || (asked.get('houses') !== 'full' && (asked.has('touch') || matchMedia('(pointer: coarse)').matches));
 
+/**
+ * Компактные вершины: направление поверхности (нормаль) хранится не тремя числами по 4 байта, а четырьмя байтами на вершину
+ * (три числа от −127 до 127 и пустой байт: шаг в 4 байта — то, что видеокарты телефонов читают напрямую), цвет — четырьмя числами по 2 байта.
+ * Свету и цвету хватает такой точности. Всё, что копит Mesher (src/geom.ts), упаковано с самого начала; здесь доупаковывается остальное
+ * (сетки из готовых фигур движка). ?pack=0 выключает только эту доупаковку.
+ */
+const PACK = asked.get('pack') !== '0';
+function packed(from: Float32Array, count: number, at: (v: number) => number = (v) => v) {
+  const to = new Int8Array(count * 4);
+  for (let v = 0; v < count; v++) { const o = at(v) * 3; for (let k = 0; k < 3; k++) to[v * 4 + k] = Math.round(Math.max(-1, Math.min(1, from[o + k])) * 127); }
+  const made = new THREE.BufferAttribute(to, 4, true); (made as unknown as { own: boolean }).own = true; return made;
+}
+/** Цвет вершины — четыре числа по 2 байта (красный, зелёный, синий, полная непрозрачность) вместо трёх по 4. Только если все значения лежат от 0 до 1. */
+const inUnit = (a: Float32Array) => { for (let i = 0; i < a.length; i++) if (!(a[i] >= 0 && a[i] <= 1)) return false; return true; };
+function packedColor(from: Float32Array, count: number, at: (v: number) => number = (v) => v) {
+  const to = new Uint16Array(count * 4);
+  for (let v = 0; v < count; v++) { const o = at(v) * 3; for (let k = 0; k < 3; k++) to[v * 4 + k] = Math.round(from[o + k] * 65535); to[v * 4 + 3] = 65535; }
+  const made = new THREE.BufferAttribute(to, 4, true); (made as unknown as { own: boolean }).own = true; return made;
+}
+/** Упаковывает нормали сетки, которая не режется на квадраты. sole — её массивом больше никто не пользуется, старый можно освободить сразу. */
+const done = new WeakSet<THREE.BufferGeometry>();
+function pack(g: THREE.BufferGeometry, sole: (a: THREE.TypedArray) => boolean) {
+  if (!PACK || done.has(g)) return; done.add(g);
+  const n = g.attributes.normal as THREE.BufferAttribute | undefined;
+  if (n && n.array instanceof Float32Array && n.itemSize === 3 && n.usage === THREE.StaticDrawUsage && !(n as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) { const old = n.array; g.setAttribute('normal', packed(old, n.count)); if (sole(old)) freed(old); }
+  const c = g.attributes.color as THREE.BufferAttribute | undefined;
+  if (c && c.array instanceof Float32Array && c.itemSize === 3 && c.usage === THREE.StaticDrawUsage && inUnit(c.array)) { const was = c.array; g.setAttribute('color', packedColor(was, c.count)); if (sole(was)) freed(was); }
+}
+
 function drop(this: THREE.BufferAttribute) { const a = this as unknown as { array: THREE.TypedArray | null; bytes?: number; own?: boolean }; a.bytes = a.array!.byteLength; if (a.own) freed(a.array); a.array = null; } // bytes — для замера нагрузки (tools/check/perf.mjs)
 /** Копия в памяти страницы больше не нужна, когда данные ушли в видеокарту. Границы посчитаны заранее. */
 export function release(g: THREE.BufferGeometry) {
@@ -45,11 +74,14 @@ export const note = (o: THREE.Object3D, s: THREE.Sphere, lod?: 'near' | 'far', k
 /** Сетка из треугольников list: одинаковые вершины склеены, индекс короткий, если хватает. */
 export function part(g: THREE.BufferGeometry, list: number[] | Uint32Array, at: (t: number, k: number) => number) {
   const names = Object.keys(g.attributes), src = names.map((n) => g.attributes[n] as THREE.BufferAttribute), n = list.length * 3;
-  const plain = src.every((a) => a.array instanceof Float32Array && !(a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute);
+  // Склеивать можно, если данные каждой вершины в каждом атрибуте занимают целое число «слов» по 4 байта: обычные числа (4 байта каждое),
+  // упакованные нормали (4 байта на вершину), упакованные цвета (8 байт на вершину)
+  const worded = (a: THREE.BufferAttribute) => { const arr = a.array, bytes = a.itemSize * arr.BYTES_PER_ELEMENT; return !(a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute && bytes % 4 === 0 && arr.byteOffset % 4 === 0 && arr.byteLength % 4 === 0; };
+  const plain = src.every(worded);
   const index = new Uint32Array(n), order = new Uint32Array(n); let count = 0;
   if (plain) {
-    // Склейка по содержимому: вершина — её числа во всех атрибутах подряд; таблица с открытой адресацией
-    const words = src.map((a) => { const f = a.array as Float32Array; return new Uint32Array(f.buffer, f.byteOffset, f.length); }), sizes = src.map((a) => a.itemSize);
+    // Склейка по содержимому: вершина — её слова во всех атрибутах подряд; таблица с открытой адресацией
+    const words = src.map((a) => new Uint32Array(a.array.buffer, a.array.byteOffset, a.array.byteLength >> 2)), sizes = src.map((a) => (a.itemSize * a.array.BYTES_PER_ELEMENT) >> 2);
     let cap = 16; while (cap < n * 2) cap *= 2; const table = new Int32Array(cap).fill(-1), mask = cap - 1;
     for (let i = 0; i < list.length; i++) for (let k = 0; k < 3; k++) {
       const v = at(list[i], k); let h = 0x811c9dc5;
@@ -71,7 +103,10 @@ export function part(g: THREE.BufferGeometry, list: number[] | Uint32Array, at: 
   }
   const out = new THREE.BufferGeometry();
   src.forEach((a, i) => {
-    const size = a.itemSize, from = a.array, to = new (from.constructor as { new (n: number): THREE.TypedArray })(count * size);
+    const size = a.itemSize, from = a.array;
+    if (PACK && names[i] === 'normal' && size === 3 && from instanceof Float32Array) { out.setAttribute('normal', packed(from, count, (v) => order[v])); return; }
+    if (PACK && names[i] === 'color' && size === 3 && from instanceof Float32Array && inUnit(from)) { out.setAttribute('color', packedColor(from, count, (v) => order[v])); return; }
+    const to = new (from.constructor as { new (n: number): THREE.TypedArray })(count * size);
     for (let v = 0; v < count; v++) { const o = order[v] * size; for (let k = 0; k < size; k++) to[v * size + k] = from[o + k]; }
     const made = new THREE.BufferAttribute(to, size, a.normalized); (made as unknown as { own: boolean }).own = true; out.setAttribute(names[i], made);
   });
@@ -150,7 +185,7 @@ export function tiles(scene: THREE.Scene, skip: THREE.Object3D[] = []) {
     }
     s.count = 0; s.castShadow = false; split++;
   }
-  for (const m of small) release(m.geometry);
+  for (const m of small) { pack(m.geometry, (arr) => users.get(arr.buffer) === 1); release(m.geometry); }
   calm(scene);
   return { split: big.length, sets: split, made, vertices: `${before} → ${after}`, ms: Math.round(performance.now() - t0) };
 }

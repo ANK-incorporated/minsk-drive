@@ -46,7 +46,9 @@ export function slimTextures(scene: THREE.Scene, dynamic: THREE.Object3D, limit 
     // прежняя текстура в видеокарте другого размера: её нужно выбросить, а не перезаписать
     for (const t of list) t.dispose();
     source.data = el; source.needsUpdate = true; done.add(source); for (const t of list) t.needsUpdate = true;
-    if (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) im.close();
+    // Прежняя картинка больше не нужна, но её память браузер вернул бы только при уборке мусора (когда-нибудь):
+    // у холста обнуляем размер, у загруженной картинки убираем адрес — память уходит сразу. На пике загрузки таких «уже ненужных» картинок набиралось больше 100 МБ
+    if (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) im.close(); else if (im instanceof HTMLCanvasElement) im.width = im.height = 0; else if (im instanceof HTMLImageElement) im.removeAttribute('src');
     saved += (w * h - el.width * el.height) * 4 * 1.33;
   }
   return saved / 1048576;
