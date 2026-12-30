@@ -28,12 +28,12 @@ const APPROACHES: Approach[] = [
   { at: [595, -483], moves: ['S', 'S', 'S', 'SR'] }, { at: [619, -539], moves: ['S', 'S', 'S', 'SR'], rows: [19.1, 40.7] }, // улица Козлова — проспект Машерова; знаки на мачтах — в realSigns.ts
   { at: [269.4, -151.1], stop: -0.2 }, { at: [274.6, -171.1], stop: -0.2 }, // переход между мостом и площадью Победы: стоп-линии по снимку
   { at: [-156, 219], moves: ['L', 'S', 'S', 'SR'], rows: [], right: true }, { at: [-123, 174], moves: ['S', 'S', 'S', 'SR'], rows: [], right: true }, // у цирка; знаки — в realSigns.ts
-  { at: [-484, 481], moves: ['S', 'S', 'S', 'SR'], rows: [] }, { at: [-509, 519], moves: ['S', 'S', 'S', 'SR'], rows: [], signs: ['main', 'ahead'], right: true }, // улица Энгельса
+  { at: [-484, 481], moves: ['S', 'S', 'S', 'SR'], rows: [], right: true }, { at: [-509, 519], moves: ['S', 'S', 'S', 'SR'], rows: [], right: true }, // улица Энгельса
   { at: [-613, 589], moves: ['S', 'S', 'S', 'SR'], rows: [] }, { at: [-640, 583], moves: ['L', 'LS', 'SR'], signs: ['stop'], right: true, w: 10.8 }, // улица Ленина
   // Улицы, пересекающие проспект
   { at: [640, -500], moves: ['S', 'S', 'SR'], stop: 2.1, rows: [20.5, 36.5] }, { at: [577, -523], moves: ['S', 'S', 'SR'], stop: -1.7, rows: [20.8, 40.8] },
   { at: [-120, 213], moves: ['S', 'S', 'R'], rows: [], right: true }, { at: [-153, 170], moves: ['L', 'S', 'SR'], rows: [], right: true },
-  { at: [-513, 474], moves: ['L', 'LSR'], signs: ['give'] }, { at: [-477, 519], moves: ['LS', 'R'], signs: ['give'] },
+  { at: [-513, 474], moves: ['L', 'LSR'] }, { at: [-477, 519], moves: ['LS', 'R'] },
   // Улица Янки Купалы
   { at: [-290, -6], moves: ['U', 'S', 'S'], rows: [], stop: 13 }, { at: [-304, -23], stop: 6 }, { at: [-305, -4], moves: ['L', 'LR', 'R'], signs: ['stop'], stop: 9.5 },
   { at: [-493, -237], moves: ['L', 'S', 'SR'], signs: ['main'] }, { at: [-447, -209], moves: ['L', 'S', 'S', 'R'], signs: ['main'] }, { at: [-457, -249], moves: ['L', 'LS', 'R'], signs: ['give'], right: true },
