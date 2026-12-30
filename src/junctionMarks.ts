@@ -16,7 +16,7 @@ import type { V2 } from './types';
 const inRing = (x: number, z: number, r: V2[]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 const toKT = (x: number, z: number): V2 => { const a = x - 554.99, b = z + 553.98; return [a * 0.78904 + b * 0.61434, b * 0.78904 - a * 0.61434]; };
 /** Перекрёстки, где вся разметка задана по замеру. */
-const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot', 'proezd-38-frunze', 'rumyanceva-zapad', 'kommunisticheskaya-krasnaya', 'prospekt-kupaly', 'prospekt-engelsa', 'prospekt-lenina', 'kupaly-marksa', 'engelsa-internacionalnaya', 'kupaly-internacionalnaya'].includes(j.id)).map((j) => j.outer);
+const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot', 'proezd-38-frunze', 'rumyanceva-zapad', 'kommunisticheskaya-krasnaya', 'prospekt-kupaly', 'prospekt-engelsa', 'prospekt-lenina', 'kupaly-marksa', 'engelsa-internacionalnaya', 'kupaly-internacionalnaya', 'marksa-krasnoarmeyskaya', 'kupaly-kuybysheva', 'kupaly-nemiga'].includes(j.id)).map((j) => j.outer);
 const WHOLE = new Set(['kommunisticheskaya-reka', 'kommunisticheskaya-krasnaya', 'kommunisticheskaya-sz', 'krasnaya', 'frunze-sz', 'frunze-yuv', 'proezd-doma-38', 'bronevoy']);
 /** Первомайская: начало прямой, её направление и длина (системы pea, pec, peb в src/streetMarks.ts). */
 const PERVO = [[380, 631.5, 0.7708, -0.6371, 290], [602.5, 447.6, 0.798, -0.6027, 49], [640.3, 419.05, 0.8441, -0.5362, 75]];
@@ -156,6 +156,23 @@ const CROSSINGS: { p: V2; d: V2; o: V2; lean?: number; rows: [number, number][];
   { p: [-667, 286], d: [0.788, -0.6157], o: [-12, -7.9], rows: [[16.7, 0.2], [20.7, 0.2]] },
   // Янки Купалы — Интернациональная: места — снимок Esri 07.06.2025, вид — панорамы 2026 года: велопереезда со снимка (квадраты и зелёное покрытие) больше нет, остались переходы
   { p: [-290, -8], d: [0.6157, 0.788], o: [-9.2, 10.2], rows: [[1.7, 0.2]] }, { p: [-290, -8], d: [0.6157, 0.788], o: [-9.2, 8.8], rows: [[6.5, 0.2]] }, { p: [-290, -8], d: [-0.788, 0.6157], o: [0.4, 13.6], rows: [[14, 0.2]] }, { p: [-290, -8], d: [-0.788, 0.6157], o: [2.2, 10.9], rows: [[18.5, 0.2]] },
+  // Янки Купалы — Куйбышева (замер kupaly-sever.md: снимок Esri 07.06.2025, до 0,3 м; зелёное покрытие есть и на панорамах 2026 года): через Янки Купалы к мосту, через Куйбышева, через въезд к отелю; последние — через Янки Купалы у Немиги
+  { p: [-290, -8], d: [-0.6157, -0.788], o: [-16.3, -9.9], rows: [[259.3, 0.2]] }, { p: [-290, -8], d: [-0.6157, -0.788], o: [-7.3, 5], rows: [[259.3, 0.2]] },
+  { p: [-290, -8], d: [-0.6157, -0.788], o: [-17, -9.9], lean: 0.04, rows: [[264.9, 0.2], [265.4, 0.42], [268.2, 0.42]], green: [265.8, 267.8] }, { p: [-290, -8], d: [-0.6157, -0.788], o: [-7.2, 5.2], lean: 0.04, rows: [[264.9, 0.2], [265.4, 0.42], [268.2, 0.42]], green: [265.8, 267.8] },
+  { p: [-470, -225], d: [0.5736, -0.8192], o: [-10.8, -1.7], lean: -0.09, rows: [[20, 0.42], [22.6, 0.42], [23.1, 0.2], [26.6, 0.2]], green: [20.4, 22.2] }, { p: [-470, -225], d: [0.5736, -0.8192], o: [1.4, 5], lean: -0.09, rows: [[20, 0.42], [22.6, 0.42], [23.1, 0.2], [26.6, 0.2]], green: [20.4, 22.2] },
+  { p: [-470, -225], d: [0.5736, -0.8192], o: [-10.8, -5.6], lean: -0.05, rows: [[-15.7, 0.2], [-19.4, 0.2]] }, { p: [-470, -225], d: [0.5736, -0.8192], o: [-3.5, 2.6], lean: -0.05, rows: [[-15.7, 0.2], [-19.4, 0.2]] },
+  { p: [-470, -225], d: [-0.866, -0.5], o: [-8.5, 2.7], lean: 0.05, rows: [[240.35, 0.2], [244.15, 0.42], [246.7, 0.42]], green: [244.5, 246.4] }, { p: [-470, -225], d: [-0.866, -0.5], o: [4.9, 19.2], lean: 0.05, rows: [[240.35, 0.2], [244.15, 0.42], [246.7, 0.42]], green: [244.5, 246.4] },
+];
+
+/** Перекрёсток с Куйбышева в системе L3: s по Куйбышева на северо-восток, o вправо. Направляющие 1.7 — снимок Esri 07.06.2025 (до 0,3 м), те же линии на схеме и панорамах 2026 года. */
+const KB = (s: number, o: number): V2 => [-470 + 0.5736 * s + 0.8192 * o, -225 - 0.8192 * s + 0.5736 * o];
+/** Карла Маркса — Красноармейская, t от Янки Купалы по Карла Маркса (курс 229,9), o вправо: от конца сплошной между полосами пунктир на Красноармейскую (главная) и прямо в тихую часть. */
+const MR = (t: number, o: number): V2 => [-40.56 - 0.7649 * t - 0.6441 * o, 347.25 + 0.6441 * t - 0.7649 * o];
+const KRASNOARMEYSKAYA_GUIDES: V2[][] = [[MR(265, -6), MR(258, -6.2), MR(256, -6.8), MR(254.5, -7.8), MR(253.2, -9.6), MR(252.4, -11.5), MR(251.6, -14.5), MR(251.3, -19)], [MR(262, -6), MR(260, -5.9), MR(256, -5.4), MR(250, -4), MR(244, -3.1), MR(238.5, -2.4)]];
+const KUYBYSHEVA_GUIDES: V2[][] = [
+  [KB(-5.2, -25.5), KB(-6.5, -10), KB(-7.6, 0), KB(-9.4, 10.3)], [KB(-1.6, -26), KB(-3, -10), KB(-4.4, 3), KB(-5, 9)], [KB(3, -15.5), KB(1.6, -5), KB(0.3, 5), KB(-1, 14)],
+  [KB(7, -22), KB(5.7, -10), KB(4, 3), KB(2.6, 15)], [KB(10.5, -22), KB(9.5, -12), KB(8.2, 0), KB(6, 15.5)],
+  [KB(19.5, -4.9), KB(7, -4.8), KB(4, -4.3), KB(0, -2.5), KB(-3.5, -0.5), KB(-5.5, 1.5), KB(-8, 3.8)], [KB(-3.5, -5), KB(-1.2, -2), KB(0, 1), KB(0.5, 4.5)],
 ];
 
 /** Система участка prospekt-kupaly-cirk, продолженная на запад через перекрёсток у цирка: s вдоль проспекта, o вправо. */
@@ -224,8 +241,8 @@ export function junctionMarks(mark: Mesher, dry: (x: number, z: number) => boole
   for (const [a, b] of parts) { const n = Math.ceil((b - a) / 0.8); for (let i = 0; i < n; i++) box(g0, g1, a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n, green); }
   mark.ribbon(KUPALY_ARC, 0.15, 0, white, false); registerPath('soft', KUPALY_ARC, 'survey');
   for (const g of KUPALY_ARC_DASH) mark.ribbon(g, 0.13, 0, white, false);
-  for (const g of [...GUIDES, ...KUPALY_GUIDES, ...ENGELSA_GUIDES, ...LENINA_GUIDES, INTER_ARC]) dashes(g, 0.5, 1, 0.15);
-  for (const g of [...MARKSA_GUIDES, ...KI_GUIDES]) dashes(g, 1, 2, 0.15);
+  for (const g of [...GUIDES, ...KUPALY_GUIDES, ...ENGELSA_GUIDES, ...LENINA_GUIDES, INTER_ARC, ...KRASNOARMEYSKAYA_GUIDES]) dashes(g, 0.5, 1, 0.15);
+  for (const g of [...MARKSA_GUIDES, ...KI_GUIDES, ...KUYBYSHEVA_GUIDES]) dashes(g, 1, 2, 0.15);
   for (const l of ENGELSA_LANES) mark.ribbon(l, 0.15, 0, white, false);
   mark.ribbon([...ENGELSA_ISLAND, ENGELSA_ISLAND[0]], 0.15, 0, white, false); registerPath('island', [...ENGELSA_ISLAND, ENGELSA_ISLAND[0]], 'survey');
   for (const l of ENGELSA_STRIPES) mark.ribbon(l, 0.4, 0, white, false);

@@ -54,6 +54,8 @@ function modelLane(p: V2, d: V2, k: number): V2 | null {
 
 /** Проспект на участках сети (от цирка и за площадью Победы): буквы «А» и зигзаги там сняты со снимка (src/victoryMarks.ts), по правилам не ставятся. */
 const surveyed = (x: number, z: number) => x > -690 && inSection(x, z, 6);
+/** Янки Купалы у Немиги — перекрёсток сети, а не участок: зигзаги обеих остановок там тоже настоящие (src/victoryMarks.ts). */
+const atNemiga = (x: number, z: number) => x > -690 && x < -530 && z > -380 && z < -260;
 
 /** Стрелки, буквы «А» и жёлтые зигзаги остановок. free — точка свободна от перекрёстков и переходов. */
 export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, free: (x: number, z: number, r: Road) => boolean) {
@@ -94,7 +96,7 @@ export function surveyMarks(map: CityMap, roads: SegGrid<Road>, mark: Mesher, fr
   }
   // Зигзаг у остановок: 30 м вдоль бордюра
   for (const st of map.stops) {
-    const e = roads.near(st.p[0], st.p[1]).filter((q) => q.o.cls >= 2 && q.t > 0 && q.t < q.len).sort((a, b) => a.dist - b.dist)[0]; if (!e || e.dist > e.o.width / 2 + 12 || surveyed(e.q[0], e.q[1])) continue;
+    const e = roads.near(st.p[0], st.p[1]).filter((q) => q.o.cls >= 2 && q.t > 0 && q.t < q.len).sort((a, b) => a.dist - b.dist)[0]; if (!e || e.dist > e.o.width / 2 + 12 || surveyed(e.q[0], e.q[1]) || atNemiga(e.q[0], e.q[1])) continue;
     const k = e.side > 0 ? 1 : -1, w = e.o.width / 2;
     const zigzag: (() => void)[] = [];
     for (let i = 0; i < 12; i++) {
