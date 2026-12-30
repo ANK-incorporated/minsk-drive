@@ -18,6 +18,9 @@ const BARS: [number, number, number, number][] = [
 /** Столбики высотой 0,75 м: s, o. Последние три — у въезда к воротам за мощёным выступом. */
 const POSTS: V2[] = [[30.2, 2.08], [34.6, 2], [38.2, 6.13], [40.5, 5.52], [42.6, 5], [45.9, 4.1], [48.2, 3.47], [50.6, 2.82], [51, 4.7], [121.8, 2.5], [122.9, 3.9], [123.8, 5.7]];
 
+/** Столбики на островке у угла Янки Купалы и Кирова (участок kupaly-yug3; снимок 2025 года и панорама x+0046_z+0518 2026 года, до 0,4 м). */
+const KIROVA_POSTS: V2[] = [[5.1, 7.5], [6.7, 6.95], [8.3, 6.75], [10, 6.75], [11.8, 6.75], [13.6, 6.75], [15.4, 6.75], [16.6, 7.1]];
+
 export function buildRoadPosts(scene: THREE.Scene) {
   const m = new Mesher(), brick = new THREE.Color('#a8524c'), red = new THREE.Color('#cf2b2b'), white = new THREE.Color('#f1f1ee');
   const prism = (ring: V2[], y0: number, y1: number, color: THREE.Color) => { ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; m.wall(b, a, y0, b, a, y1, color); }); m.flat(ring, [], y1, color); };
@@ -26,7 +29,7 @@ export function buildRoadPosts(scene: THREE.Scene) {
     const at = (t: number, w: number): V2 => [a[0] + d[0] * t - d[1] * w, a[1] + d[1] * t + d[0] * w];
     prism([at(0.12, -0.16), at(l - 0.12, -0.16), at(l, 0), at(l - 0.12, 0.16), at(0.12, 0.16), at(0, 0)], 0, 0.11, brick);
   }
-  for (const [id, [s, o]] of [...POSTS.map((p) => [ID, p] as const), ...FRUNZE_POSTS.map((p) => ['fz', p] as const)]) {
+  for (const [id, [s, o]] of [...POSTS.map((p) => [ID, p] as const), ...FRUNZE_POSTS.map((p) => ['fz', p] as const), ...KIROVA_POSTS.map((p) => ['kupaly-yug3', p] as const)]) {
     const p = axisPoint(id, s, o), ring = (r: number) => Array.from({ length: 8 }, (_, i): V2 => [p[0] + Math.cos((i * Math.PI) / 4) * r, p[1] + Math.sin((i * Math.PI) / 4) * r]);
     prism(ring(0.1), 0, 0.16, red);
     for (const [y0, y1, color] of [[0.16, 0.42, red], [0.42, 0.5, white], [0.5, 0.58, red], [0.58, 0.66, white], [0.66, 0.78, red]] as const) prism(ring(0.045), y0, y1, color);
