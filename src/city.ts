@@ -22,7 +22,7 @@ import { buildPromenade, onPromenade, promenadeLawns, promenadePlants, promenade
 import { buildTram, tramGround, tramLamps, tramPlatforms, tramStop, tramStreet, tramWalls } from './tram';
 import { avenueLamps, buildRealSigns, signsKnown } from './realSigns';
 import { detailNear, scatter as placeModel } from './squareKit';
-import { StreetKit, avenuePlants, lampKinds, lampPaint, plantBeds, treeOf, type LampKind, type Plant } from './street';
+import { StreetKit, avenuePlants, cornerLamps, lampKinds, lampPaint, plantBeds, treeOf, type LampKind, type Plant } from './street';
 import * as tex from './textures';
 import { buildMetro, inMetro, loadMetro, metroHoles, placeMetro } from './metro';
 import { byRiver, flood, lampPosts, lightPools, rooted, setNightlight } from './nightlight';
@@ -634,7 +634,8 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   // Фонари вдоль главных улиц
   // У площади Победы они стоят по спутниковому снимку, дальше — по правилу
   const square = island.length ? squareLamps((x, z) => onSurface(map, x, z)).filter((l) => ROADS_ONLY || !inMetro(l.p[0], l.p[1], 0.3)) : [];
-  const lamps: { p: V2; a: number; y?: number }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...(island.length ? avenueLamps() : []), ...tramLamps((x, z) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.4 && !onSurface(map, s.q[0], s.q[1]))), ...map.lamps.filter((p) => !tramStreet(p[0], p[1]) && !onRoad(p[0], p[1], 0) && !(island.length && avenueLamps().some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 6))).map((p) => { const s = roads.near(p[0], p[1]).filter((e) => e.o.cls >= 2).sort((a, b) => a.dist - b.dist)[0]; return { p, a: s ? Math.atan2(s.q[0] - p[0], s.q[1] - p[1]) - Math.PI / 2 : 0 }; })];
+  const fixedLamps = island.length ? [...avenueLamps(), ...cornerLamps()] : [];
+  const lamps: { p: V2; a: number; y?: number; old?: boolean }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...fixedLamps, ...tramLamps((x, z) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.4 && !onSurface(map, s.q[0], s.q[1]))), ...map.lamps.filter((p) => !tramStreet(p[0], p[1]) && !onRoad(p[0], p[1], 0) && !fixedLamps.some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 6)).map((p) => { const s = roads.near(p[0], p[1]).filter((e) => e.o.cls >= 2).sort((a, b) => a.dist - b.dist)[0]; return { p, a: s ? Math.atan2(s.q[0] - p[0], s.q[1] - p[1]) - Math.PI / 2 : 0 }; })];
   for (const r of map.roads) {
     if (r.cls < 4) continue; let next = 12;
     for (let i = 1, s = 0; i < r.pts.length; i++) {
@@ -645,7 +646,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   }
   // На проспекте — старые фонари с четырьмя рожками, на остальных улицах — обычные
   const one = new THREE.Vector3(1, 1, 1), kindsOf = lampKinds(), old = (p: V2) => square.some((l) => l.p === p) || /Независимости|Незалежнасці/.test(roads.near(p[0], p[1]).filter((e) => e.o.cls >= 2).sort((a, b) => a.dist - b.dist)[0]?.o.name ?? '');
-  const lampSets = [{ g: kindsOf.old, list: lamps.filter((l) => old(l.p)) }, { g: kindsOf.new, list: lamps.filter((l) => !old(l.p)) }].filter((e) => e.list.length);
+  const lampSets = [{ g: kindsOf.old, list: lamps.filter((l) => l.old ?? old(l.p)) }, { g: kindsOf.new, list: lamps.filter((l) => !(l.old ?? old(l.p))) }].filter((e) => e.list.length);
   const placeLamps = (g: THREE.BufferGeometry, mat: THREE.Material, list: typeof lamps) => { const o = new THREE.InstancedMesh(g, mat, list.length); list.forEach((l, i) => o.setMatrixAt(i, m.compose(new THREE.Vector3(l.p[0], l.y ?? 0, l.p[1]), q.setFromAxisAngle(up, l.a + Math.PI / 2), one))); scene.add(o); return o; };
   // Простая модель — вдали; у старых фонарей между ней и подробной есть средняя
   const swapLamps = (o: THREE.InstancedMesh, g: LampKind, k: 'post' | 'bulb') => detailNear(o, g.near[k], g.mid ? (SHORT ? 4 : 8) : SHORT ? 10 : 26, g.mid && { geo: g.mid[k], n: SHORT ? 12 : 26 });

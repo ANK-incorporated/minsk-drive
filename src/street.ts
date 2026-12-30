@@ -91,6 +91,16 @@ export class StreetKit {
   }
 }
 
+/** Фонари перекрёстка проспекта с Янки Купалы у цирка: места по панорамам 2026 года (references/zamery/cirk-kupaly.md, ± 1 м), в карте они стоят в 4–5 м в стороне.
+ * old — старый фонарь с рожками; у белого — одиночный кронштейн к Янки Купалы. */
+export function cornerLamps(): { p: V2; a: number; old: boolean }[] {
+  const across = Math.atan2(-0.6531, -0.7573), west = Math.atan2(-0.784, 0.621) - Math.PI / 2;
+  return [
+    ...([[-128.8, 166.8], [-111.2, 187.2], [-161.4, 196], [-144.3, 215.9]] as V2[]).map((p) => ({ p, a: across, old: true })),
+    ...([[-141.1, 166.4], [-111.3, 206.3]] as V2[]).map((p) => ({ p, a: west, old: false })),
+  ];
+}
+
 // ---------- Деревья ----------
 /** Саженцы в клумбах вдоль проспекта, как на фото: между фонарями, в полутора метрах от бордюра. */
 export function avenuePlants(map: CityMap, lamps: V2[], free: (x: number, z: number) => boolean): Plant[] {
