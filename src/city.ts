@@ -480,6 +480,9 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   for (let i = 0; i < mark.pos.length; i += 9) {
     if (!(mark.col[i + 2] < 0.1 && mark.col[i] > 0.4)) continue;
     const x = (mark.pos[i] + mark.pos[i + 3] + mark.pos[i + 6]) / 3, z = (mark.pos[i + 2] + mark.pos[i + 5] + mark.pos[i + 8]) / 3; if (x < map.bounds[0] || x > map.bounds[2] || z < map.bounds[1] || z > map.bounds[3]) continue;
+    // Широкая жёлтая полоса (шире 0,3 м) — это полоса бело-жёлтой «зебры» или неровности, а не линия вдоль бордюра: её место посреди дороги законно
+    const ex = [[0, 3], [3, 6], [6, 0]].map(([a, b]) => Math.hypot(mark.pos[i + a] - mark.pos[i + b], mark.pos[i + a + 2] - mark.pos[i + b + 2])), area = Math.abs((mark.pos[i + 3] - mark.pos[i]) * (mark.pos[i + 8] - mark.pos[i + 2]) - (mark.pos[i + 6] - mark.pos[i]) * (mark.pos[i + 5] - mark.pos[i + 2])) / 2;
+    if ((2 * area) / Math.max(...ex) > 0.3) continue;
     if (!kg.near(x, z).some((s) => s.dist < 4) && !onCrossing(x, z) && !inSection(x, z) && !inJunction(x, z) && !markOff.some((o) => o.kind === 'yellow' && Math.hypot(o.x - x, o.z - z) < 3)) markOff.push({ kind: 'yellow', x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, depth: 0 });
   }
   }
