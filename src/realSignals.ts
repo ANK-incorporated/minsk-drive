@@ -57,6 +57,10 @@ const QE: V2 = [-276.4, -6.5], QW: V2 = [-313.8, -22.4], QI: V2 = [-308.0, 4.3],
 const YA: V2 = [-445.2, -217.3], YG: V2 = [-457.9, -207.8], YD: V2 = [-483.3, -237.8], YK: V2 = [-462.9, -255.7], YI: V2 = [-453.9, -247.5], YH: V2 = [-481.3, -215.8], YC: V2 = [-453.9, -237.6], YP: V2 = [-488.1, -221.4], YQ: V2 = [-484.3, -213.3];
 // Янки Купалы у Немиги, подъезд к западному краю карты (записка сессии разметки 30.12.2026): места до 1,5 м, высоты ± 0,5 м. NM — мачта справа с консолью 2,6 м, NG — стойка на газоне
 const NM: V2 = [-665.38, -361.59], NG: V2 = [-675.08, -348.37];
+// Улица Куйбышева, переход у Пашкевич (записка сессии разметки, панорамы 2026 года; места до 0,7 м, высоты до 0,4 м; координаты участка kuybysheva: s, o).
+// UA — фонарь справа (271; 7,4): горизонтальная секция на консоли 2,45 м и вертикальная на опоре; UB — фонарь слева (271,2; −6,7) с повторной; UC — своя стойка (277; −6,8) с консолью 2,3 м для едущих к Янки Купалы.
+// У края карты (стоп-линия 412,7, опора (417,3; 7,6)) сигнала в карте нет — светофор не построен. Пешеходные секции на опорах не измерены
+const UA: V2 = [-261.33, -488.31], UB: V2 = [-272.38, -497.07], UC: V2 = [-268.92, -501.73];
 export const REAL_SITES: RealSite[] = [
   { name: 'проспект, переход у моста — от площади', near: [274.6, -171.1], dir: [-0.753, 0.658], line: stopLineOf('prospekt-cirk-pobedy', 179, 'left'), heads: [{ base: P1, y: 5.7, reach: 2.2 }, { base: P1, y: 3.6, reach: 0 }, { base: L1, y: 5.7, reach: 0 }] },
   { name: 'проспект, переход у моста — к площади', near: [269.39, -151.14], dir: [0.761, -0.649], line: stopLineOf('prospekt-cirk-pobedy', 162, 'right'), heads: [{ base: L1, y: 5.7, reach: 0 }, { base: P1, y: 5.7, reach: 2.2 }] },
@@ -90,6 +94,8 @@ export const REAL_SITES: RealSite[] = [
   { name: 'Янки Купалы у Куйбышева — с моста', near: [-447.33, -209.46], dir: [-0.651, -0.759], line: [[-452.67, -205.15], [-442.45, -211.23]], heads: [{ base: YA, y: 6.95, reach: 2.9 }, { base: YA, y: 3.7, reach: 0, left: true }, { base: YG, y: 3.4, reach: 0 }, { base: YD, y: 3.0, reach: 0 }] },
   { name: 'улица Куйбышева — к Янки Купалы', near: [-456.91, -249], dir: [-0.625, 0.78], line: [[-460.41, -256.13], [-453.85, -250.68]], heads: [{ base: YK, y: 7.3, reach: 0, arrow: true }, { base: YK, y: 3.7, reach: 0, arrow: true }, { base: YI, y: 2.8, reach: 0 }, { base: YH, y: 2.75, reach: 0 }] },
   { name: 'Янки Купалы у Немиги — к Немиге', near: [-675.79, -358.08], dir: [-0.924, -0.383], line: [[-672.42, -347.99], [-667.11, -359.59]], heads: [{ base: NM, y: 6.1, reach: 2.6 }, { base: NM, y: 3.1, reach: 0, arrow: true }, { base: NG, y: 3.3, reach: 0 }] },
+  { name: 'улица Куйбышева у Пашкевич — от Янки Купалы', near: [-269.13, -488.68], dir: [0.598, -0.801], line: stopLineOf('kuybysheva', 266, 'right'), heads: [{ base: UA, y: 6.5, reach: 2.45, flat: true }, { base: UA, y: 2.7, reach: 0 }, { base: UB, y: 2.5, reach: 0 }] },
+  { name: 'улица Куйбышева у Пашкевич — к Янки Купалы', near: [-260.56, -499.77], dir: [-0.608, 0.794], line: stopLineOf('kuybysheva', 280.3, 'left'), heads: [{ base: UC, y: 6.0, reach: 2.3 }, { base: UC, y: 3.1, reach: 0 }] },
 ];
 /** Собственные столбы светофоров с консолью к дороге. Остальные секции висят на фонарях, которые строит другой модуль. */
 export const REAL_POLES: { base: V2; /** высота столба; консоль на 0,15 м ниже верха */ height: number; /** длина консоли, 0 — без неё */ reach: number; /** номер места в REAL_SITES; без него — ближайшее */ site?: number; /** чужая опора (фонарь, контактная сеть): рисуется только консоль */ lamp?: true }[] = [
@@ -107,6 +113,7 @@ export const REAL_POLES: { base: V2; /** высота столба; консол
   { base: QE, height: 6.5, reach: 2.5, site: 25 }, { base: QW, height: 7.0, reach: 2.7, site: 26 }, { base: QI, height: 5.9, reach: 0, site: 27 }, { base: QR, height: 3.7, reach: 0, site: 27 }, { base: QP, height: 5.5, reach: 0, site: 27 },
   { base: YA, height: 7.6, reach: 2.9, site: 28 }, { base: YG, height: 4.2, reach: 0, site: 28 }, { base: YD, height: 3.8, reach: 0, site: 28 }, { base: YK, height: 7.9, reach: 0, site: 29 }, { base: YI, height: 3.6, reach: 0, site: 29 }, { base: YH, height: 3.6, reach: 0, site: 29 },
   { base: YC, height: 3.6, reach: 0, site: 29 }, { base: YP, height: 3.8, reach: 0, site: 29 }, { base: YQ, height: 3.6, reach: 0, site: 29 },
+  { base: UA, height: 6.65, reach: 2.45, site: 31, lamp: true }, { base: UC, height: 6.9, reach: 2.3, site: 32 },
   { base: NM, height: 6.8, reach: 2.6, site: 30 }, { base: NG, height: 4.1, reach: 0, site: 30 },
   { base: LA, height: 4.8, reach: 0, site: 18, lamp: true }, { base: LB, height: 4.1, reach: 0, site: 19, lamp: true }, { base: CE, height: 7.6, reach: 2.9, site: 12 }, { base: CW, height: 7.25, reach: 2.5, site: 13 }, { base: PN, height: 3.6, reach: 0, site: 10 }, { base: PE, height: 3.1, reach: 0, site: 10 },
   { base: EA, height: 4.2, reach: 0, site: 14 }, { base: EB, height: 3.8, reach: 0, site: 15 }, { base: EC, height: 4.4, reach: 0, site: 16 }, { base: ED, height: 4.3, reach: 0, site: 17 }, { base: EP, height: 3.6, reach: 0, site: 16 },
