@@ -36,6 +36,10 @@ const EA: V2 = [-488, 474.5], EB: V2 = [-498.7, 518.1], EC: V2 = [-514.6, 479.3]
 // Перекрёсток проспекта с улицей Ленина (тот же замер; фонари стоят на этих местах — src/street.ts, cornerLamps): секции на фонарях LA (подъезд проспекта от Энгельса) и LB (Ленина с севера), консолей нет; места до 0,7 м, высоты ± 0,5 м.
 // На LB ещё повторная для подъезда Ленина с юга (4,6 м) — тот подъезд за краем карты, сигнала в игре нет. Наземных переходов нет: под перекрёстком метро
 const LA: V2 = [-617.3, 581.4], LB: V2 = [-643.3, 590.3];
+// Перекрёсток Энгельса с Интернациональной (references/zamery/engelsa-internacionalnaya.md, панорамы 2026 года, замер сессии разметки): места до 0,5 м, высоты до 0,4 м.
+// Все светофоры трёхсекционные, на столбах у края. IN2 и IW2 — основные для Энгельса (курс 322) и Интернациональной (курс 52); IS2, IS1, IP2 — повторные за перекрёстком;
+// IN1, IP1, IW1 — только пешеходные. Сигналы выезда из тупика (на IP1 и IN2) не сделаны: такого подъезда в карте нет. Куда смотрят пешеходные секции — по парам столбов через переходы, принято
+const IN1: V2 = [-656.1, 274.6], IN2: V2 = [-655.3, 289.7], IW1: V2 = [-668, 291], IW2: V2 = [-681.2, 290], IS1: V2 = [-682.3, 276.1], IS2: V2 = [-680.1, 268.1], IP1: V2 = [-669.2, 266.4], IP2: V2 = [-659, 261.6];
 export const REAL_SITES: RealSite[] = [
   { name: 'проспект, переход у моста — от площади', near: [274.6, -171.1], dir: [-0.753, 0.658], line: stopLineOf('prospekt-cirk-pobedy', 179, 'left'), heads: [{ base: P1, y: 5.7, reach: 2.2 }, { base: P1, y: 3.6, reach: 0 }, { base: L1, y: 5.7, reach: 0 }] },
   { name: 'проспект, переход у моста — к площади', near: [269.39, -151.14], dir: [0.761, -0.649], line: stopLineOf('prospekt-cirk-pobedy', 162, 'right'), heads: [{ base: L1, y: 5.7, reach: 0 }, { base: P1, y: 5.7, reach: 2.2 }] },
@@ -58,6 +62,8 @@ export const REAL_SITES: RealSite[] = [
   { name: 'улица Энгельса — с юга', near: [-476.87, 518.54], dir: [-0.614, -0.789], heads: [{ base: ED, y: 3.4, reach: 0 }] },
   { name: 'проспект у Ленина — на юго-запад', near: [-613.39, 589.07], dir: [-0.769, 0.639], line: stopLineOf('prospekt-lenina-engelsa', 1, 'left'), heads: [{ base: LA, y: 3.9, reach: 0 }] },
   { name: 'улица Ленина — с севера', near: [-639.54, 583.22], dir: [0.631, 0.775], heads: [{ base: LB, y: 3.2, reach: 0 }] },
+  { name: 'улица Энгельса — к Интернациональной', near: [-664, 286.36], dir: [-0.615, -0.789], line: stopLineOf('engelsa-sever', 230.5, 'right'), heads: [{ base: IN2, y: 3.0, reach: 0 }, { base: IS2, y: 2.7, reach: 0 }] },
+  { name: 'Интернациональная — к улице Энгельса', near: [-677.33, 282.8], dir: [0.831, -0.557], line: [[-687.94, 285.99], [-684.44, 290.49]], heads: [{ base: IW2, y: 2.7, reach: 0 }, { base: IS1, y: 3.0, reach: 0 }, { base: IP2, y: 3.2, reach: 0 }] },
 ];
 /** Собственные столбы светофоров с консолью к дороге. Остальные секции висят на фонарях, которые строит другой модуль. */
 export const REAL_POLES: { base: V2; /** высота столба; консоль на 0,15 м ниже верха */ height: number; /** длина консоли, 0 — без неё */ reach: number; /** номер места в REAL_SITES; без него — ближайшее */ site?: number; /** чужая опора (фонарь, контактная сеть): рисуется только консоль */ lamp?: true }[] = [
@@ -69,6 +75,8 @@ export const REAL_POLES: { base: V2; /** высота столба; консол
   { base: K3, height: 4.3, reach: 0, site: 5 }, { base: M3, height: 3.6, reach: 0, site: 4 }, { base: K4, height: 3.6, reach: 0, site: 5 }, { base: M4, height: 3.6, reach: 0, site: 4 },
   // CN и CS — фонари (их ставит src/street.ts, cornerLamps): своя стойка не рисуется
   { base: CN, height: 4.5, reach: 0, site: 10, lamp: true }, { base: CS, height: 4.3, reach: 0, site: 11, lamp: true },
+  { base: IN2, height: 6.3, reach: 0, site: 20 }, { base: IW2, height: 5.9, reach: 0, site: 21 }, { base: IS1, height: 5.8, reach: 0, site: 21 }, { base: IS2, height: 5.3, reach: 0, site: 20 }, { base: IP2, height: 4.5, reach: 0, site: 21 },
+  { base: IN1, height: 4.7, reach: 0, site: 20 }, { base: IP1, height: 4.0, reach: 0, site: 21 }, { base: IW1, height: 3.6, reach: 0, site: 20 },
   { base: LA, height: 4.8, reach: 0, site: 18, lamp: true }, { base: LB, height: 4.1, reach: 0, site: 19, lamp: true }, { base: CE, height: 7.6, reach: 2.9, site: 12 }, { base: CW, height: 7.25, reach: 2.5, site: 13 }, { base: PN, height: 3.6, reach: 0, site: 10 }, { base: PE, height: 3.1, reach: 0, site: 10 },
   { base: EA, height: 4.2, reach: 0, site: 14 }, { base: EB, height: 3.8, reach: 0, site: 15 }, { base: EC, height: 4.4, reach: 0, site: 16 }, { base: ED, height: 4.3, reach: 0, site: 17 }, { base: EP, height: 3.6, reach: 0, site: 16 },
   { base: T1, height: 7, reach: 2.1, site: 8 }, { base: T2, height: 7, reach: 2.1, site: 9 }, { base: T3, height: 3.4, reach: 0, site: 8 }, { base: T4, height: 3.4, reach: 0, site: 7 }, { base: T5, height: 3.4, reach: 0, site: 9 }, { base: T6, height: 4.8, reach: 0, site: 7 },
@@ -85,6 +93,9 @@ export const REAL_WALK: { base: V2; y: number; toward: V2; site: number; dark?: 
   { base: T1, y: 2.8, toward: T3, site: 8, dark: true }, { base: T3, y: 2.8, toward: T1, site: 8, dark: true }, { base: T2, y: 2.8, toward: T5, site: 9, dark: true }, { base: T5, y: 2.8, toward: T2, site: 9, dark: true },
   { base: T3, y: 2.8, toward: T4, site: 7, dark: true }, { base: T4, y: 2.8, toward: T3, site: 7, dark: true },  // У цирка: через проспект с востока — столбики PN и PE друг на друга; на фонаре CS — через проспект с запада; на мачте CW — через Янки Купалы с севера.
   // Измерены только эти четыре секции, куда смотрят две последние — принято; цвет корпуса принят тёмным
+  // Энгельса — Интернациональная: через Энгельса IN2 ↔ IW1, через Интернациональную к юго-западу IW2 ↔ IS1, к северо-востоку IN1 ↔ IP2, через тупик IS2 ↔ IP1
+  { base: IN2, y: 2.4, toward: IW1, site: 20, dark: true }, { base: IW1, y: 2.6, toward: IN2, site: 20, dark: true }, { base: IW2, y: 2.2, toward: IS1, site: 21, dark: true }, { base: IS1, y: 2.4, toward: IW2, site: 21, dark: true },
+  { base: IN1, y: 2.6, toward: IP2, site: 20, dark: true }, { base: IP2, y: 2.5, toward: IN1, site: 20, dark: true }, { base: IS2, y: 2.2, toward: IP1, site: 21, dark: true }, { base: IP1, y: 2.6, toward: IS2, site: 21, dark: true },
   // У Энгельса: через улицу с севера — EP и EC друг на друга; на ED — через улицу с юга (куда смотрит — принято: к южному углу)
   { base: EP, y: 3.0, toward: EC, site: 16, dark: true }, { base: EC, y: 2.6, toward: EP, site: 16, dark: true }, { base: ED, y: 2.5, toward: [-486.5, 513.5], site: 17, dark: true },
   { base: PN, y: 3.1, toward: PE, site: 10, dark: true }, { base: PE, y: 2.55, toward: PN, site: 10, dark: true }, { base: CS, y: 2.6, toward: CL, site: 11, dark: true }, { base: CW, y: 2.35, toward: CF, site: 13, dark: true },
