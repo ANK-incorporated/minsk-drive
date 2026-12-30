@@ -61,6 +61,16 @@ const NM: V2 = [-665.38, -361.59], NG: V2 = [-675.08, -348.37];
 // UA — фонарь справа (271; 7,4): горизонтальная секция на консоли 2,45 м и вертикальная на опоре; UB — фонарь слева (271,2; −6,7) с повторной; UC — своя стойка (277; −6,8) с консолью 2,3 м для едущих к Янки Купалы.
 // У края карты (стоп-линия 412,7, опора (417,3; 7,6)) сигнала в карте нет — светофор не построен. Пешеходные секции на опорах не измерены
 const UA: V2 = [-261.33, -488.31], UB: V2 = [-272.38, -497.07], UC: V2 = [-268.92, -501.73];
+// Подъезды со светофором, которых нет среди сигналов карты (в OSM у них нет точки светофора на своей дороге). Группа — перекрёсток (сигналы одной группы работают в одном цикле,
+// phase — какая половина цикла зелёная); точку и ширину уточняет settleSites по стоп-линии участка. Фазы придуманы, как и у остальных.
+// BN — Богдановича у Немиги: стойка справа по ходу с консолью 4 м (панорамы 2026 года, сессия разметки; система Богдановича t; o). Повторная на островке перед Немигой
+// (BI: 3,3 м, с секцией «налево») не поставлена: островка в игре ещё нет, стойка оказалась бы посреди проезжей части — добавить вместе с перекрёстком;
+// UE — Куйбышева у Коммунистической, на краю карты: фонарь справа (417,3; 7,6) с горизонтальной секцией на консоли
+const BN: V2 = [-694.70, -391.03], UE: V2 = [-171.93, -604.12];
+export const EXTRA_SIGNALS: Signal[] = [
+  { p: [-688.23, -389.53], d: [-0.4269, 0.9043], w: 8.5, oneway: true, cls: 5, g: 9, phase: 1 },
+  { p: [-178.23, -603.16], d: [0.61, -0.7924], w: 6, oneway: true, cls: 4, g: 31, phase: 0 },
+];
 export const REAL_SITES: RealSite[] = [
   { name: 'проспект, переход у моста — от площади', near: [274.6, -171.1], dir: [-0.753, 0.658], line: stopLineOf('prospekt-cirk-pobedy', 179, 'left'), heads: [{ base: P1, y: 5.7, reach: 2.2 }, { base: P1, y: 3.6, reach: 0 }, { base: L1, y: 5.7, reach: 0 }] },
   { name: 'проспект, переход у моста — к площади', near: [269.39, -151.14], dir: [0.761, -0.649], line: stopLineOf('prospekt-cirk-pobedy', 162, 'right'), heads: [{ base: L1, y: 5.7, reach: 0 }, { base: P1, y: 5.7, reach: 2.2 }] },
@@ -96,6 +106,8 @@ export const REAL_SITES: RealSite[] = [
   { name: 'Янки Купалы у Немиги — к Немиге', near: [-675.79, -358.08], dir: [-0.924, -0.383], line: [[-672.42, -347.99], [-667.11, -359.59]], heads: [{ base: NM, y: 6.1, reach: 2.6 }, { base: NM, y: 3.1, reach: 0, arrow: true }, { base: NG, y: 3.3, reach: 0 }] },
   { name: 'улица Куйбышева у Пашкевич — от Янки Купалы', near: [-269.13, -488.68], dir: [0.598, -0.801], line: stopLineOf('kuybysheva', 266, 'right'), heads: [{ base: UA, y: 6.5, reach: 2.45, flat: true }, { base: UA, y: 2.7, reach: 0 }, { base: UB, y: 2.5, reach: 0 }] },
   { name: 'улица Куйбышева у Пашкевич — к Янки Купалы', near: [-260.56, -499.77], dir: [-0.608, 0.794], line: stopLineOf('kuybysheva', 280.3, 'left'), heads: [{ base: UC, y: 6.0, reach: 2.3 }, { base: UC, y: 3.1, reach: 0 }] },
+  { name: 'Богдановича у Немиги — к Немиге', near: [-688.23, -389.53], dir: [-0.4269, 0.9043], line: stopLineOf('bogdanovicha-a', 0.3, 'left'), heads: [{ base: BN, y: 5.6, reach: 4 }, { base: BN, y: 3.4, reach: 0, left: true }] },
+  { name: 'улица Куйбышева у Коммунистической — от Янки Купалы', near: [-178.23, -603.16], dir: [0.61, -0.7924], line: stopLineOf('kuybysheva', 412.7, 'right'), heads: [{ base: UE, y: 7.0, reach: 2.6, flat: true }, { base: UE, y: 3.0, reach: 0 }] },
 ];
 /** Собственные столбы светофоров с консолью к дороге. Остальные секции висят на фонарях, которые строит другой модуль. */
 export const REAL_POLES: { base: V2; /** высота столба; консоль на 0,15 м ниже верха */ height: number; /** длина консоли, 0 — без неё */ reach: number; /** номер места в REAL_SITES; без него — ближайшее */ site?: number; /** чужая опора (фонарь, контактная сеть): рисуется только консоль */ lamp?: true }[] = [
@@ -114,6 +126,7 @@ export const REAL_POLES: { base: V2; /** высота столба; консол
   { base: YA, height: 7.6, reach: 2.9, site: 28 }, { base: YG, height: 4.2, reach: 0, site: 28 }, { base: YD, height: 3.8, reach: 0, site: 28 }, { base: YK, height: 7.9, reach: 0, site: 29 }, { base: YI, height: 3.6, reach: 0, site: 29 }, { base: YH, height: 3.6, reach: 0, site: 29 },
   { base: YC, height: 3.6, reach: 0, site: 29 }, { base: YP, height: 3.8, reach: 0, site: 29 }, { base: YQ, height: 3.6, reach: 0, site: 29 },
   { base: UA, height: 6.65, reach: 2.45, site: 31, lamp: true }, { base: UC, height: 6.9, reach: 2.3, site: 32 },
+  { base: BN, height: 6.3, reach: 4.2, site: 33 }, { base: UE, height: 7.15, reach: 2.6, site: 34, lamp: true },
   { base: NM, height: 6.8, reach: 2.6, site: 30 }, { base: NG, height: 4.1, reach: 0, site: 30 },
   { base: LA, height: 4.8, reach: 0, site: 18, lamp: true }, { base: LB, height: 4.1, reach: 0, site: 19, lamp: true }, { base: CE, height: 7.6, reach: 2.9, site: 12 }, { base: CW, height: 7.25, reach: 2.5, site: 13 }, { base: PN, height: 3.6, reach: 0, site: 10 }, { base: PE, height: 3.1, reach: 0, site: 10 },
   { base: EA, height: 4.2, reach: 0, site: 14 }, { base: EB, height: 3.8, reach: 0, site: 15 }, { base: EC, height: 4.4, reach: 0, site: 16 }, { base: ED, height: 4.3, reach: 0, site: 17 }, { base: EP, height: 3.6, reach: 0, site: 16 },
