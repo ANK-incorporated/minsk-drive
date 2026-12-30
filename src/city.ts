@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
 import { HOUSE_PATCHES } from './housePatches';
-import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces } from './roadModel';
+import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas } from './roadModel';
 import { EXTRA_SIGNALS, settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
@@ -256,6 +256,16 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   // Где в OSM есть настоящий контур проезжей части, асфальт лежит по нему: ленты вокруг осей не покрывают расширения и углы площадей
   for (const s of map.surfaces) road.flat(offsetRing(s.outer, 0.18), s.holes, 0, asphalt); // на 18 см шире контура: на стыках соседних участков не остаётся волосяных щелей, сбоку запас закрыт бордюром
   detailAsphalt(layer(road, tex.pbr('asphalt', 0.3, false)));
+  // Брусчатка проезжей части (поле setts в src/roadModel.ts): поверх асфальта и в тех же краях; ряды поперёк улицы — координаты картинки повёрнуты по улице
+  {
+    const cobble = new Mesher(), grey = C('#93928f');
+    for (const a of settsAreas(map.surfaces)) {
+      const n0 = cobble.tris * 6; cobble.flat(offsetRing(a.outer, 0.18), a.holes, 0, grey);
+      const uv = cobble.uv, cs = Math.cos(a.angle), sn = Math.sin(a.angle);
+      for (let i = n0; i < uv.length; i += 2) { const x = uv[i], z = uv[i + 1]; uv[i] = x * cs + z * sn; uv[i + 1] = z * cs - x * sn; }
+    }
+    if (cobble.tris) layer(cobble, null, 0.92).map = tex.pavers(0);
+  }
   tramGround(layer);
   // Направляющие островки (ручная разметка из src/markings.ts): розовая заливка поверх асфальта, кайма рисуется вместе с разметкой
   // По спутниковому снимку: внутри островка обычный асфальт, по краю — кайма из чередующихся красных и белых отрезков
