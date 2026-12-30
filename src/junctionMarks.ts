@@ -16,7 +16,7 @@ import type { V2 } from './types';
 const inRing = (x: number, z: number, r: V2[]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 const toKT = (x: number, z: number): V2 => { const a = x - 554.99, b = z + 553.98; return [a * 0.78904 + b * 0.61434, b * 0.78904 - a * 0.61434]; };
 /** Перекрёстки, где вся разметка задана по замеру. */
-const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot', 'proezd-38-frunze', 'rumyanceva-zapad', 'kommunisticheskaya-krasnaya', 'prospekt-kupaly', 'prospekt-engelsa', 'prospekt-lenina', 'kupaly-marksa', 'engelsa-internacionalnaya'].includes(j.id)).map((j) => j.outer);
+const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot', 'proezd-38-frunze', 'rumyanceva-zapad', 'kommunisticheskaya-krasnaya', 'prospekt-kupaly', 'prospekt-engelsa', 'prospekt-lenina', 'kupaly-marksa', 'engelsa-internacionalnaya', 'kupaly-internacionalnaya'].includes(j.id)).map((j) => j.outer);
 const WHOLE = new Set(['kommunisticheskaya-reka', 'kommunisticheskaya-krasnaya', 'kommunisticheskaya-sz', 'krasnaya', 'frunze-sz', 'frunze-yuv', 'proezd-doma-38', 'bronevoy']);
 /** Первомайская: начало прямой, её направление и длина (системы pea, pec, peb в src/streetMarks.ts). */
 const PERVO = [[380, 631.5, 0.7708, -0.6371, 290], [602.5, 447.6, 0.798, -0.6027, 49], [640.3, 419.05, 0.8441, -0.5362, 75]];
@@ -67,8 +67,12 @@ const SOLID: [V2[], 'solid' | 'bus'][] = [
 ];
 /** Точка осевой проспекта у Энгельса (см. EN ниже). */
 const KE = (s: number): V2 => [-477.62 + 0.7663 * s, 482.46 - 0.6426 * s];
+/** Точка у перекрёстка Янки Купалы с Интернациональной: u вдоль Янки Купалы к проспекту, v вправо, к Интернациональной. */
+const KI = (u: number, v: number): V2 => [-290 + 0.6157 * u - 0.788 * v, -8 + 0.788 * u + 0.6157 * v];
+/** Направляющие через него: границы полос и осевая (панорамы 2026 года x-0284_z+0014, x-0310_z+0001; на снимке 2025 года их ещё нет). */
+const KI_GUIDES: V2[][] = [-5.3, -1.7, 1.55, 5.4].map((v) => [KI(1.4, v), KI(-28, v)]);
 /** Короткие продолжения двойной осевой за стоп-линии. */
-const DOUBLE: V2[][] = [[[-684.38, 283.08], [-688.4, 286.22]], [IN(0, 0), AV(4, 0.35)], [OUT(-4, 0), OUT(0, 0)], [KE(-41.5), KE(-39)], [KE(-2.7), KE(0)], [[-607.66, 591.51], [-606.74, 590.74]]];
+const DOUBLE: V2[][] = [[KI(6.6, 1.45), KI(11.7, 1.45)], [[-684.38, 283.08], [-688.4, 286.22]], [IN(0, 0), AV(4, 0.35)], [OUT(-4, 0), OUT(0, 0)], [KE(-41.5), KE(-39)], [KE(-2.7), KE(0)], [[-607.66, 591.51], [-606.74, 590.74]]];
 /** Прерывистые между полосами: [начало, конец по t, o в начале, o в конце, первый штрих, длина, шаг]. */
 const LANES: [number, number, number, number, number, number, number][] = [
   [1, 42, -8.35, -7.75, 6.5, 2.2, 8.05], [1, 42, -12.1, -11.2, 1.2, 2.2, 7.8], // Машерова, от перекрёстка
@@ -150,6 +154,8 @@ const CROSSINGS: { p: V2; d: V2; o: V2; lean?: number; rows: [number, number][];
   // Энгельса — Интернациональная (снимок Esri 07.06.2025, до 0,3 м; ряды к северо-востоку — по схеме и панорамам 2026 года): все переходы пешеходные
   { p: [-667, 286], d: [0.6157, 0.788], o: [-6.8, 3], rows: [[4, 0.2], [8, 0.2]] }, { p: [-667, 286], d: [-0.788, 0.6157], o: [5.8, 15.6], lean: -0.03, rows: [[7.6, 0.2], [11.85, 0.2]] },
   { p: [-667, 286], d: [0.788, -0.6157], o: [-12, -7.9], rows: [[16.7, 0.2], [20.7, 0.2]] },
+  // Янки Купалы — Интернациональная: места — снимок Esri 07.06.2025, вид — панорамы 2026 года: велопереезда со снимка (квадраты и зелёное покрытие) больше нет, остались переходы
+  { p: [-290, -8], d: [0.6157, 0.788], o: [-9.2, 10.2], rows: [[1.7, 0.2]] }, { p: [-290, -8], d: [0.6157, 0.788], o: [-9.2, 8.8], rows: [[6.5, 0.2]] }, { p: [-290, -8], d: [-0.788, 0.6157], o: [0.4, 13.6], rows: [[14, 0.2]] }, { p: [-290, -8], d: [-0.788, 0.6157], o: [2.2, 10.9], rows: [[18.5, 0.2]] },
 ];
 
 /** Система участка prospekt-kupaly-cirk, продолженная на запад через перекрёсток у цирка: s вдоль проспекта, o вправо. */
@@ -219,7 +225,7 @@ export function junctionMarks(mark: Mesher, dry: (x: number, z: number) => boole
   mark.ribbon(KUPALY_ARC, 0.15, 0, white, false); registerPath('soft', KUPALY_ARC, 'survey');
   for (const g of KUPALY_ARC_DASH) mark.ribbon(g, 0.13, 0, white, false);
   for (const g of [...GUIDES, ...KUPALY_GUIDES, ...ENGELSA_GUIDES, ...LENINA_GUIDES, INTER_ARC]) dashes(g, 0.5, 1, 0.15);
-  for (const g of MARKSA_GUIDES) dashes(g, 1, 2, 0.15);
+  for (const g of [...MARKSA_GUIDES, ...KI_GUIDES]) dashes(g, 1, 2, 0.15);
   for (const l of ENGELSA_LANES) mark.ribbon(l, 0.15, 0, white, false);
   mark.ribbon([...ENGELSA_ISLAND, ENGELSA_ISLAND[0]], 0.15, 0, white, false); registerPath('island', [...ENGELSA_ISLAND, ENGELSA_ISLAND[0]], 'survey');
   for (const l of ENGELSA_STRIPES) mark.ribbon(l, 0.4, 0, white, false);
