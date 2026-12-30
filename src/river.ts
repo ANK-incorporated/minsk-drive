@@ -38,9 +38,9 @@ export function riverDecks(map: CityMap): Deck[] {
 /** Положение точки относительно полотна: вдоль и поперёк. */
 const local = (k: Deck, x: number, z: number): V2 => [(x - k.a[0]) * k.d[0] + (z - k.a[1]) * k.d[1], -(x - k.a[0]) * k.d[1] + (z - k.a[1]) * k.d[0]];
 
-/** Улочки, которые от перекрёстка спускаются к набережной: номер дороги карты и длина спуска, м (начинается в 28 м от её первой точки, за асфальтом перекрёстка). Без записи улочка обрывалась вместе с берегом: 9 м вниз на первых двадцати. */
-const RAMPS: Record<number, number> = { 365400012: 110 };
-/** Опускает берега к воде. Улицы, дома и мосты остаются на своей высоте; асфальт сети дорог (перекрёстки шире, чем ось с шириной) — весь, до бордюра. */
+/** Улочки, которые от перекрёстка спускаются к набережной: номер дороги карты, место на ней, где начинается спуск (за асфальтом перекрёстка), и длина спуска, м. Место, а не путь от первой точки: ось дороги сдвигает сеть. Без записи улочка обрывалась вместе с берегом: 9 м вниз на первых двадцати. Длина подобрана по уклону, не измерена. */
+const RAMPS: Record<number, { from: V2; len: number }> = { 365400012: { from: [-7.36, 314.13], len: 110 } };
+/** Опускает берега к воде. Улицы, дома и мосты остаются на своей высоте; асфальт сети дорог (перекрёстки шире, чем ось с шириной) — весь, до бордюра; кроме участка сети, лежащего на самом спуске: он опускается вместе с улочкой. */
 export function carveRiver(map: CityMap) {
   const rings = river(map); if (!rings.length) return; const decks = riverDecks(map), R = 44, S = CARVE_STEP;
   const all = rings.flat(), x0 = Math.min(...all.map((p) => p[0])) - R - S, z0 = Math.min(...all.map((p) => p[1])) - R - S, nx = Math.ceil((Math.max(...all.map((p) => p[0])) + R + S - x0) / S) + 1, nz = Math.ceil((Math.max(...all.map((p) => p[1])) + R + S - z0) / S) + 1;
@@ -53,12 +53,22 @@ export function carveRiver(map: CityMap) {
   };
   const loop = (r: V2[]) => r.map((a, i) => ({ a, b: r[(i + 1) % r.length], w: 0 }));
   const bank = field(rings.flatMap(loop), R), road = field(map.roads.filter((r) => r.cls >= 1).flatMap((r) => r.pts.slice(1).map((b, i) => ({ a: r.pts[i], b, w: r.width / 2 }))), 22), house = field(map.buildings.flatMap((b) => loop(b.outer)), 14), k = new Float32Array(nx * nz);
-  const paved = map.surfaces.filter((q) => q.id < 0).map((q) => q.outer), edge = field(paved.flatMap(loop), 22);
-  const ramps = map.roads.filter((r) => RAMPS[r.id]).map((r) => { let s = 0; const legs = r.pts.slice(1).map((b, i) => { const a = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), leg = { a, b, L, s }; s += L; return leg; }); return { legs, half: r.width / 2, len: RAMPS[r.id] }; });
+  const ramps = map.roads.filter((r) => RAMPS[r.id]).map((r) => {
+    let s = 0, start = 0, near = 1e9; const { from, len } = RAMPS[r.id];
+    const legs = r.pts.slice(1).map((b, i) => {
+      const a = r.pts[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-6, t = Math.max(0, Math.min(1, ((from[0] - a[0]) * dx + (from[1] - a[1]) * dz) / (L * L))), e = Math.hypot(from[0] - a[0] - dx * t, from[1] - a[1] - dz * t);
+      if (e < near) { near = e; start = s + L * t; }
+      const leg = { a, b, L, s }; s += L; return leg;
+    });
+    return { legs, half: r.width / 2, len, start };
+  });
+  // Участок сети на спуске узнаётся по оси улочки: она идёт по нему дальше 12 м от начала спуска
+  const onRamp = (ring: V2[]) => ramps.some(({ legs, start }) => legs.some(({ a, b, L, s }) => { for (let u = Math.max(0, start + 12 - s); u <= L; u += 3) if (inRing(a[0] + (b[0] - a[0]) * u / L, a[1] + (b[1] - a[1]) * u / L, ring)) return true; return false; }));
+  const paved = map.surfaces.filter((q) => q.id < 0 && !onRamp(q.outer)).map((q) => q.outer), edge = field(paved.flatMap(loop), 22);
   /** Доля полного понижения, которую разрешает спуск: на самой улочке растёт с её длиной, в стороне от неё — без ограничения. */
-  const ramp = (x: number, z: number) => ramps.reduce((m, { legs, half, len }) => {
+  const ramp = (x: number, z: number) => ramps.reduce((m, { legs, half, len, start }) => {
     let d = 99, s = 0; for (const { a, b, L, s: s0 } of legs) { const t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / (L * L))), e = Math.hypot(x - a[0] - (b[0] - a[0]) * t, z - a[1] - (b[1] - a[1]) * t); if (e < d) { d = e; s = s0 + L * t; } }
-    return Math.min(m, Math.max(Math.min(1, Math.max(0, s - 28) / len), smooth(half + 2, half + 12, d))); }, 1);
+    return Math.min(m, Math.max(Math.min(1, Math.max(0, s - start) / len), smooth(half + 2, half + 12, d))); }, 1);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const n = j * nx + i, x = x0 + i * S, z = z0 + j * S; if (decks.some((d) => { if (!d.road) return false; const [s, o] = local(d, x, z); return s > -S && s < d.L + S && Math.abs(o) < d.half + S + 1; })) continue;
     if (rings.some((r) => inRing(x, z, r))) k[n] = 1; else if (bank[n] < R) k[n] = (1 - smooth(9, R, bank[n])) * smooth(4, 20, road[n]) * smooth(2.5, 13, house[n]) * (paved.some((r) => inRing(x, z, r)) ? 0 : smooth(5, 20, edge[n])) * ramp(x, z);
