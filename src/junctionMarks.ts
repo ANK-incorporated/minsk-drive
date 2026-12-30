@@ -144,6 +144,10 @@ const KUPALY_GUIDES: V2[][] = [
   [KU(-9.3, -17.2), KU(-9.67, -14.67), KU(-10.33, -10), KU(-11.83, -1.33), KU(-12.5, 0.7), KU(-13.17, 3.67), KU(-13.67, 7), KU(-14.33, 10.67), KU(-15.1, 16.6)],
 ];
 
+/** Угол у цирка: сплошная у бордюра с прерывистой со стороны перекрёстка (1.11). Место — снимок Esri, вид и длина штрихов — панорама x-0123_z+0205 h060 2026 года, развёрнутая сверху. */
+const KUPALY_ARC: V2[] = [[-120.4, 190.4], [-120.75, 192], [-120.9, 194], [-120.75, 195.9], [-120.4, 197.3]];
+const KUPALY_ARC_DASH: V2[][] = [[[-120.7, 190.5], [-121.03, 192], [-121.13, 193.2]], [[-121.18, 194.1], [-121.12, 195.5], [-120.95, 196.8]]];
+
 export function junctionMarks(mark: Mesher, dry: (x: number, z: number) => boolean) {
   const white = new THREE.Color('#fbfbf7'), yellow = new THREE.Color('#e8b400'), green = new THREE.Color('#3d8f86');
   for (const { p, d, o, lean = 0, rows, green: g } of CROSSINGS) {
@@ -164,6 +168,8 @@ export function junctionMarks(mark: Mesher, dry: (x: number, z: number) => boole
   };
   const [g0, g1, parts] = GREEN;
   for (const [a, b] of parts) { const n = Math.ceil((b - a) / 0.8); for (let i = 0; i < n; i++) box(g0, g1, a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n, green); }
+  mark.ribbon(KUPALY_ARC, 0.15, 0, white, false); registerPath('soft', KUPALY_ARC, 'survey');
+  for (const g of KUPALY_ARC_DASH) mark.ribbon(g, 0.13, 0, white, false);
   for (const g of [...GUIDES, ...KUPALY_GUIDES]) dashes(g, 0.5, 1, 0.15);
   for (const [l, kind] of SOLID) { mark.ribbon(l, 0.15, 0, white, false); registerPath(kind, l, 'survey'); }
   for (const [a, b] of DOUBLE) {
