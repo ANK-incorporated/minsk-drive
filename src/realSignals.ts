@@ -26,9 +26,16 @@ const F1: V2 = [636.68, 401.1];
 // Не сделано: трамвайный сигнал на растяжке (619.78, 438.22; 4,9 м). Цвет корпуса пешеходных секций по записке не известен — принят тёмный.
 const T1: V2 = [643.08, 429.48], T2: V2 = [657.13, 395.19], T3: V2 = [635.71, 407.5], T4: V2 = [648.68, 398.88], T5: V2 = [662.21, 416.95], T6: V2 = [654.79, 421.56];
 // Перекрёсток проспекта с Янки Купалы у цирка (references/zamery/cirk-kupaly.md, панорамы 2026 года, замер сессии разметки): места ± 1 м, высоты ± 0,4 м.
-// CN, CS — фонари на северном и южном углах проспекта (в карте они стоят в 4–5 м от настоящих мест, поэтому пока рисуется своя стойка); CE, CW — мачты с консолью у южного и северного подъездов Янки Купалы;
+// CN, CS — фонари на северном и южном углах проспекта (стоят на измеренных местах с 30.12.2026, «Здания»); CE, CW — мачты с консолью у южного и северного подъездов Янки Купалы;
 // PN, PE — пешеходные столбики; CL, CF — фонари, на которые смотрят пешеходные секции с другой стороны (сами секции на них не измерены).
 const CN: V2 = [-128.8, 166.8], CS: V2 = [-144.3, 215.9], CE: V2 = [-114.4, 201.9], CW: V2 = [-157.9, 178.2], PN: V2 = [-128.6, 167.4], PE: V2 = [-117.8, 196.3], CL: V2 = [-161.4, 196], CF: V2 = [-141.1, 166.4];
+// Перекрёсток проспекта с улицей Энгельса (references/zamery/engelsa.md, панорамы 2026 года, замер сессии разметки): место до 0,7 м, высота ± 0,3 м.
+// Мачт с консолями нет: все секции на столбах у края. EA — у подъезда от цирка, EB — у подъезда от Ленина, EC и ED — на Энгельса с севера и с юга, EP — пешеходный столбик на северном углу.
+// У обоих сигналов проспекта зелёный — стрелка «прямо» (в игре круглый). Стоп-линии Энгельса пока по общим правилам: улица ещё лентой
+const EA: V2 = [-488, 474.5], EB: V2 = [-498.7, 518.1], EC: V2 = [-514.6, 479.3], ED: V2 = [-472.2, 509.7], EP: V2 = [-498.9, 477.5];
+// Перекрёсток проспекта с улицей Ленина (тот же замер): секции на фонарях LA (подъезд проспекта от Энгельса) и LB (Ленина с севера), консолей нет; места до 0,7 м, высоты ± 0,5 м.
+// На LB ещё повторная для подъезда Ленина с юга (4,6 м) — тот подъезд за краем карты, сигнала в игре нет. Наземных переходов нет: под перекрёстком метро
+const LA: V2 = [-617.3, 581.4], LB: V2 = [-643.3, 590.3];
 export const REAL_SITES: RealSite[] = [
   { name: 'проспект, переход у моста — от площади', near: [274.6, -171.1], dir: [-0.753, 0.658], line: stopLineOf('prospekt-cirk-pobedy', 179, 'left'), heads: [{ base: P1, y: 5.7, reach: 2.2 }, { base: P1, y: 3.6, reach: 0 }, { base: L1, y: 5.7, reach: 0 }] },
   { name: 'проспект, переход у моста — к площади', near: [269.39, -151.14], dir: [0.761, -0.649], line: stopLineOf('prospekt-cirk-pobedy', 162, 'right'), heads: [{ base: L1, y: 5.7, reach: 0 }, { base: P1, y: 5.7, reach: 2.2 }] },
@@ -42,9 +49,15 @@ export const REAL_SITES: RealSite[] = [
   { name: 'Первомайская у Фрунзе — на юго-запад', near: [659.55, 398.4], dir: [-0.848, 0.53], line: [[660.36, 394.58], [663.51, 399.45]], heads: [{ base: T2, y: 6.4, reach: 2.1 }, { base: T2, y: 3.6, reach: 0 }, { base: T1, y: 6.3, reach: 2.1 }] },
   // У цирка: верхние секции мачт видны и с обратной стороны — дальние повторные для встречного подъезда Янки Купалы; на обороте фонаря CN — повторная для подъезда с запада
   { name: 'проспект у Янки Купалы — от цирка', near: [-122.57, 174.48], dir: [-0.751, 0.661], line: stopLineOf('prospekt-kupaly-cirk', 5.5, 'left'), heads: [{ base: CN, y: 3.55, reach: 0, arrow: true }] },
-  { name: 'проспект у Янки Купалы — к цирку', near: [-156.09, 218.98], dir: [0.769, -0.64], line: stopLineOf('prospekt-engelsa-kupaly', 423.1, 'right'), heads: [{ base: CS, y: 3.35, reach: 0, arrow: true, left: true }, { base: CN, y: 3.55, reach: 0 }] },
+  { name: 'проспект у Янки Купалы — к цирку', near: [-156.09, 218.98], dir: [0.769, -0.64], line: stopLineOf('prospekt-engelsa-kupaly', 423.1, 'right'), heads: [{ base: CS, y: 3.35, reach: 0, arrow: true, left: true }, { base: CN, y: 3.55, reach: 0, arrow: true }] },
   { name: 'Янки Купалы у проспекта — с юга', near: [-120.48, 213.31], dir: [-0.645, -0.764], line: stopLineOf('kupaly-yug', 4.4, 'left'), heads: [{ base: CE, y: 6.7, reach: 2.9 }, { base: CE, y: 3.5, reach: 0, arrow: true }, { base: CW, y: 6.35, reach: 2.5 }] },
   { name: 'Янки Купалы у проспекта — с севера', near: [-153.49, 170.3], dir: [0.623, 0.782], line: stopLineOf('kupaly-sever-c', 105.1, 'right'), heads: [{ base: CW, y: 6.35, reach: 2.5, arrow: true }, { base: CW, y: 3.15, reach: 0, arrow: true }, { base: CE, y: 6.7, reach: 2.9 }] },
+  { name: 'проспект у Энгельса — к Ленина', near: [-484.08, 480.84], dir: [-0.763, 0.646], line: stopLineOf('prospekt-engelsa-kupaly', 1, 'left'), heads: [{ base: EA, y: 3.3, reach: 0, arrow: true }, { base: EB, y: 3.0, reach: 0 }] },
+  { name: 'проспект у Энгельса — к цирку', near: [-508.56, 519.14], dir: [0.776, -0.63], line: stopLineOf('prospekt-lenina-engelsa', 126, 'right'), heads: [{ base: EB, y: 2.8, reach: 0, arrow: true }, { base: EA, y: 3.2, reach: 0 }] },
+  { name: 'улица Энгельса — с севера', near: [-513.24, 474.49], dir: [0.626, 0.78], heads: [{ base: EC, y: 3.5, reach: 0 }] },
+  { name: 'улица Энгельса — с юга', near: [-476.87, 518.54], dir: [-0.614, -0.789], heads: [{ base: ED, y: 3.4, reach: 0 }] },
+  { name: 'проспект у Ленина — на юго-запад', near: [-613.39, 589.07], dir: [-0.769, 0.639], line: stopLineOf('prospekt-lenina-engelsa', 1, 'left'), heads: [{ base: LA, y: 3.9, reach: 0 }] },
+  { name: 'улица Ленина — с севера', near: [-639.54, 583.22], dir: [0.631, 0.775], heads: [{ base: LB, y: 3.2, reach: 0 }] },
 ];
 /** Собственные столбы светофоров с консолью к дороге. Остальные секции висят на фонарях, которые строит другой модуль. */
 export const REAL_POLES: { base: V2; /** высота столба; консоль на 0,15 м ниже верха */ height: number; /** длина консоли, 0 — без неё */ reach: number; /** номер места в REAL_SITES; без него — ближайшее */ site?: number; /** чужая опора (фонарь, контактная сеть): рисуется только консоль */ lamp?: true }[] = [
@@ -54,7 +67,10 @@ export const REAL_POLES: { base: V2; /** высота столба; консол
   { base: K1, height: 7.15, reach: 5.5, site: 5 }, { base: K2, height: 4.3, reach: 0, site: 5 },
   { base: R1, height: 4.1, reach: 0, site: 6 }, { base: R2, height: 3.9, reach: 0, site: 6 }, { base: F1, height: 4.6, reach: 0, site: 7 },
   { base: K3, height: 4.3, reach: 0, site: 5 }, { base: M3, height: 3.6, reach: 0, site: 4 }, { base: K4, height: 3.6, reach: 0, site: 5 }, { base: M4, height: 3.6, reach: 0, site: 4 },
-  { base: CN, height: 4.5, reach: 0, site: 10 }, { base: CS, height: 4.3, reach: 0, site: 11 }, { base: CE, height: 7.6, reach: 2.9, site: 12 }, { base: CW, height: 7.25, reach: 2.5, site: 13 }, { base: PN, height: 3.6, reach: 0, site: 10 }, { base: PE, height: 3.1, reach: 0, site: 10 },
+  // CN и CS — фонари (их ставит src/street.ts, cornerLamps): своя стойка не рисуется
+  { base: CN, height: 4.5, reach: 0, site: 10, lamp: true }, { base: CS, height: 4.3, reach: 0, site: 11, lamp: true },
+  { base: LA, height: 4.8, reach: 0, site: 18 }, { base: LB, height: 4.1, reach: 0, site: 19 }, { base: CE, height: 7.6, reach: 2.9, site: 12 }, { base: CW, height: 7.25, reach: 2.5, site: 13 }, { base: PN, height: 3.6, reach: 0, site: 10 }, { base: PE, height: 3.1, reach: 0, site: 10 },
+  { base: EA, height: 4.2, reach: 0, site: 14 }, { base: EB, height: 3.8, reach: 0, site: 15 }, { base: EC, height: 4.4, reach: 0, site: 16 }, { base: ED, height: 4.3, reach: 0, site: 17 }, { base: EP, height: 3.6, reach: 0, site: 16 },
   { base: T1, height: 7, reach: 2.1, site: 8 }, { base: T2, height: 7, reach: 2.1, site: 9 }, { base: T3, height: 3.4, reach: 0, site: 8 }, { base: T4, height: 3.4, reach: 0, site: 7 }, { base: T5, height: 3.4, reach: 0, site: 9 }, { base: T6, height: 4.8, reach: 0, site: 7 },
 ];
 /** Пешеходные секции: на какой опоре, высота, в какую сторону смотрят (на противоположную сторону перехода) и с каким сигналом для машин связаны. У моста корпус жёлтый, на Козлова и Машерова — тёмно-серый и крупнее (0,77 × 0,38 м; панорамы 2026 года, замер сессии разметки, раздел 6 её записки). */
@@ -69,6 +85,8 @@ export const REAL_WALK: { base: V2; y: number; toward: V2; site: number; dark?: 
   { base: T1, y: 2.8, toward: T3, site: 8, dark: true }, { base: T3, y: 2.8, toward: T1, site: 8, dark: true }, { base: T2, y: 2.8, toward: T5, site: 9, dark: true }, { base: T5, y: 2.8, toward: T2, site: 9, dark: true },
   { base: T3, y: 2.8, toward: T4, site: 7, dark: true }, { base: T4, y: 2.8, toward: T3, site: 7, dark: true },  // У цирка: через проспект с востока — столбики PN и PE друг на друга; на фонаре CS — через проспект с запада; на мачте CW — через Янки Купалы с севера.
   // Измерены только эти четыре секции, куда смотрят две последние — принято; цвет корпуса принят тёмным
+  // У Энгельса: через улицу с севера — EP и EC друг на друга; на ED — через улицу с юга (куда смотрит — принято: к южному углу)
+  { base: EP, y: 3.0, toward: EC, site: 16, dark: true }, { base: EC, y: 2.6, toward: EP, site: 16, dark: true }, { base: ED, y: 2.5, toward: [-486.5, 513.5], site: 17, dark: true },
   { base: PN, y: 3.1, toward: PE, site: 10, dark: true }, { base: PE, y: 2.55, toward: PN, site: 10, dark: true }, { base: CS, y: 2.6, toward: CL, site: 11, dark: true }, { base: CW, y: 2.35, toward: CF, site: 13, dark: true },
 ];
 
