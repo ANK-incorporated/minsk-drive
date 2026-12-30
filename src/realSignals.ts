@@ -44,6 +44,10 @@ const IN1: V2 = [-656.1, 274.6], IN2: V2 = [-655.3, 289.7], IW1: V2 = [-668, 291
 // KM9 и KM4 — мачты с консолью 2,3 м у подъездов с севера и с юга; у северного секция «налево» (к мостику) на обеих секциях и на повторной; KM7 — столб у Карла Маркса;
 // KM8, KM2 — повторные для неё; KM6, KM3 — пешеходные. Сигнала выезда от мостика (на KM2) нет: такого подъезда в карте нет. Куда смотрят пешеходные секции — по парам столбов, принято
 const KM2: V2 = [-12.9, 315.3], KM3: V2 = [-9.1, 328.3], KM4: V2 = [-9.7, 352.2], KM6: V2 = [-30.7, 353.4], KM7: V2 = [-36.8, 351.9], KM8: V2 = [-39.3, 337.3], KM9: V2 = [-39.3, 329.8];
+// Перекрёсток Янки Купалы с Интернациональной (references/zamery/kupaly-internacionalnaya.md, панорамы 2026 года, замер сессии разметки): места ± 0,5 м, высоты ± 0,4 м.
+// QE и QW — мачты с консолью у подъездов с юга и с севера; с юга у секций дополнительная «налево» (разворот), она же на повторной; QI — стойка на Интернациональной, QR — её повторная напротив;
+// QP — пешеходный (через Интернациональную; остальные пешеходные секции не измерены)
+const QE: V2 = [-275.2, -4.3], QW: V2 = [-313.1, -20.8], QI: V2 = [-307.8, 6.1], QR: V2 = [-284.5, -17.8], QP: V2 = [-310.8, -9.2];
 export const REAL_SITES: RealSite[] = [
   { name: 'проспект, переход у моста — от площади', near: [274.6, -171.1], dir: [-0.753, 0.658], line: stopLineOf('prospekt-cirk-pobedy', 179, 'left'), heads: [{ base: P1, y: 5.7, reach: 2.2 }, { base: P1, y: 3.6, reach: 0 }, { base: L1, y: 5.7, reach: 0 }] },
   { name: 'проспект, переход у моста — к площади', near: [269.39, -151.14], dir: [0.761, -0.649], line: stopLineOf('prospekt-cirk-pobedy', 162, 'right'), heads: [{ base: L1, y: 5.7, reach: 0 }, { base: P1, y: 5.7, reach: 2.2 }] },
@@ -71,6 +75,9 @@ export const REAL_SITES: RealSite[] = [
   { name: 'Янки Купалы у Карла Маркса — с севера', near: [-32.17, 321.85], dir: [0.439, 0.898], line: stopLineOf('kupaly-yug', 143.5, 'right'), heads: [{ base: KM9, y: 6.8, reach: 2.3, left: true }, { base: KM9, y: 3.8, reach: 0, left: true }, { base: KM4, y: 3.6, reach: 0, left: true }] },
   { name: 'Янки Купалы у Карла Маркса — с юга', near: [-15.71, 359.74], dir: [-0.478, -0.878], line: stopLineOf('kupaly-yug2', 0.5, 'left'), heads: [{ base: KM4, y: 6.0, reach: 2.3 }, { base: KM4, y: 3.5, reach: 0 }] },
   { name: 'улица Карла Маркса — к Янки Купалы', near: [-44.01, 350.27], dir: [0.772, -0.635], line: [[-40.62, 347.17], [-38.53, 349.85]], heads: [{ base: KM7, y: 3.8, reach: 0 }, { base: KM8, y: 3.4, reach: 0 }, { base: KM2, y: 2.9, reach: 0 }] },
+  { name: 'Янки Купалы у Интернациональной — с юга', near: [-289.53, -6.05], dir: [-0.612, -0.791], line: stopLineOf('kupaly-sever-a', 1, 'left'), heads: [{ base: QE, y: 5.9, reach: 2.5, left: true }, { base: QE, y: 3.2, reach: 0, left: true }, { base: QW, y: 6.4, reach: 2.7, left: true }] },
+  { name: 'Янки Купалы у Интернациональной — с севера', near: [-303.79, -22.76], dir: [0.67, 0.742], line: [[-308.81, -29.47], [-314.09, -25.35]], heads: [{ base: QW, y: 6.4, reach: 2.7 }, { base: QW, y: 3.2, reach: 0 }, { base: QE, y: 5.9, reach: 2.5 }] },
+  { name: 'Интернациональная — к Янки Купалы', near: [-305.48, -4.11], dir: [0.793, -0.609], line: [[-314.09, -2.12], [-309.41, 3.87]], heads: [{ base: QI, y: 2.9, reach: 0 }, { base: QR, y: 3.1, reach: 0 }] },
 ];
 /** Собственные столбы светофоров с консолью к дороге. Остальные секции висят на фонарях, которые строит другой модуль. */
 export const REAL_POLES: { base: V2; /** высота столба; консоль на 0,15 м ниже верха */ height: number; /** длина консоли, 0 — без неё */ reach: number; /** номер места в REAL_SITES; без него — ближайшее */ site?: number; /** чужая опора (фонарь, контактная сеть): рисуется только консоль */ lamp?: true }[] = [
@@ -85,6 +92,7 @@ export const REAL_POLES: { base: V2; /** высота столба; консол
   { base: IN2, height: 6.3, reach: 0, site: 20 }, { base: IW2, height: 5.9, reach: 0, site: 21 }, { base: IS1, height: 5.8, reach: 0, site: 21 }, { base: IS2, height: 5.3, reach: 0, site: 20 }, { base: IP2, height: 4.5, reach: 0, site: 21 },
   { base: IN1, height: 4.7, reach: 0, site: 20 }, { base: IP1, height: 4.0, reach: 0, site: 21 }, { base: IW1, height: 3.6, reach: 0, site: 20, lamp: true },
   { base: KM9, height: 7.4, reach: 2.3, site: 22 }, { base: KM4, height: 6.6, reach: 2.3, site: 23 }, { base: KM7, height: 5.6, reach: 0, site: 24 }, { base: KM8, height: 6.3, reach: 0, site: 24 }, { base: KM2, height: 5.0, reach: 0, site: 24 }, { base: KM6, height: 5.4, reach: 0, site: 23 }, { base: KM3, height: 4.9, reach: 0, site: 22 },
+  { base: QE, height: 6.5, reach: 2.5, site: 25 }, { base: QW, height: 7.0, reach: 2.7, site: 26 }, { base: QI, height: 5.9, reach: 0, site: 27 }, { base: QR, height: 3.7, reach: 0, site: 27 }, { base: QP, height: 5.5, reach: 0, site: 27 },
   { base: LA, height: 4.8, reach: 0, site: 18, lamp: true }, { base: LB, height: 4.1, reach: 0, site: 19, lamp: true }, { base: CE, height: 7.6, reach: 2.9, site: 12 }, { base: CW, height: 7.25, reach: 2.5, site: 13 }, { base: PN, height: 3.6, reach: 0, site: 10 }, { base: PE, height: 3.1, reach: 0, site: 10 },
   { base: EA, height: 4.2, reach: 0, site: 14 }, { base: EB, height: 3.8, reach: 0, site: 15 }, { base: EC, height: 4.4, reach: 0, site: 16 }, { base: ED, height: 4.3, reach: 0, site: 17 }, { base: EP, height: 3.6, reach: 0, site: 16 },
   { base: T1, height: 7, reach: 2.1, site: 8 }, { base: T2, height: 7, reach: 2.1, site: 9 }, { base: T3, height: 3.4, reach: 0, site: 8 }, { base: T4, height: 3.4, reach: 0, site: 7 }, { base: T5, height: 3.4, reach: 0, site: 9 }, { base: T6, height: 4.8, reach: 0, site: 7 },
@@ -107,6 +115,8 @@ export const REAL_WALK: { base: V2; y: number; toward: V2; site: number; dark?: 
   // Янки Купалы — Карла Маркса: через Янки Купалы (южный переход) KM4 ↔ KM6, через Карла Маркса KM6, KM7 ↔ KM8, через улочку к мостику KM2 ↔ KM3
   { base: KM4, y: 2.6, toward: KM6, site: 23, dark: true }, { base: KM6, y: 2.6, toward: KM4, site: 23, dark: true }, { base: KM7, y: 2.6, toward: KM8, site: 24, dark: true }, { base: KM8, y: 2.6, toward: KM7, site: 24, dark: true },
   { base: KM2, y: 2.3, toward: KM3, site: 22, dark: true }, { base: KM3, y: 2.9, toward: KM2, site: 22, dark: true },
+  // Янки Купалы — Интернациональная: через Интернациональную QP → QI (вторая секция пары не измерена)
+  { base: QP, y: 2.6, toward: QI, site: 27, dark: true },
   // У Энгельса: через улицу с севера — EP и EC друг на друга; на ED — через улицу с юга (куда смотрит — принято: к южному углу)
   { base: EP, y: 3.0, toward: EC, site: 16, dark: true }, { base: EC, y: 2.6, toward: EP, site: 16, dark: true }, { base: ED, y: 2.5, toward: [-486.5, 513.5], site: 17, dark: true },
   { base: PN, y: 3.1, toward: PE, site: 10, dark: true }, { base: PE, y: 2.55, toward: PN, site: 10, dark: true }, { base: CS, y: 2.6, toward: CL, site: 11, dark: true }, { base: CW, y: 2.35, toward: CF, site: 13, dark: true },
