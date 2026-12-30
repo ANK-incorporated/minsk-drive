@@ -33,7 +33,7 @@ const CN: V2 = [-128.8, 166.8], CS: V2 = [-144.3, 215.9], CE: V2 = [-114.4, 201.
 // Мачт с консолями нет: все секции на столбах у края. EA — у подъезда от цирка, EB — у подъезда от Ленина, EC и ED — на Энгельса с севера и с юга, EP — пешеходный столбик на северном углу.
 // У обоих сигналов проспекта зелёный — стрелка «прямо» (в игре круглый). Стоп-линии Энгельса пока по общим правилам: улица ещё лентой
 const EA: V2 = [-488, 474.5], EB: V2 = [-498.7, 518.1], EC: V2 = [-514.6, 479.3], ED: V2 = [-472.2, 509.7], EP: V2 = [-498.9, 477.5];
-// Перекрёсток проспекта с улицей Ленина (тот же замер): секции на фонарях LA (подъезд проспекта от Энгельса) и LB (Ленина с севера), консолей нет; места до 0,7 м, высоты ± 0,5 м.
+// Перекрёсток проспекта с улицей Ленина (тот же замер; фонари стоят на этих местах — src/street.ts, cornerLamps): секции на фонарях LA (подъезд проспекта от Энгельса) и LB (Ленина с севера), консолей нет; места до 0,7 м, высоты ± 0,5 м.
 // На LB ещё повторная для подъезда Ленина с юга (4,6 м) — тот подъезд за краем карты, сигнала в игре нет. Наземных переходов нет: под перекрёстком метро
 const LA: V2 = [-617.3, 581.4], LB: V2 = [-643.3, 590.3];
 export const REAL_SITES: RealSite[] = [
@@ -69,7 +69,7 @@ export const REAL_POLES: { base: V2; /** высота столба; консол
   { base: K3, height: 4.3, reach: 0, site: 5 }, { base: M3, height: 3.6, reach: 0, site: 4 }, { base: K4, height: 3.6, reach: 0, site: 5 }, { base: M4, height: 3.6, reach: 0, site: 4 },
   // CN и CS — фонари (их ставит src/street.ts, cornerLamps): своя стойка не рисуется
   { base: CN, height: 4.5, reach: 0, site: 10, lamp: true }, { base: CS, height: 4.3, reach: 0, site: 11, lamp: true },
-  { base: LA, height: 4.8, reach: 0, site: 18 }, { base: LB, height: 4.1, reach: 0, site: 19 }, { base: CE, height: 7.6, reach: 2.9, site: 12 }, { base: CW, height: 7.25, reach: 2.5, site: 13 }, { base: PN, height: 3.6, reach: 0, site: 10 }, { base: PE, height: 3.1, reach: 0, site: 10 },
+  { base: LA, height: 4.8, reach: 0, site: 18, lamp: true }, { base: LB, height: 4.1, reach: 0, site: 19, lamp: true }, { base: CE, height: 7.6, reach: 2.9, site: 12 }, { base: CW, height: 7.25, reach: 2.5, site: 13 }, { base: PN, height: 3.6, reach: 0, site: 10 }, { base: PE, height: 3.1, reach: 0, site: 10 },
   { base: EA, height: 4.2, reach: 0, site: 14 }, { base: EB, height: 3.8, reach: 0, site: 15 }, { base: EC, height: 4.4, reach: 0, site: 16 }, { base: ED, height: 4.3, reach: 0, site: 17 }, { base: EP, height: 3.6, reach: 0, site: 16 },
   { base: T1, height: 7, reach: 2.1, site: 8 }, { base: T2, height: 7, reach: 2.1, site: 9 }, { base: T3, height: 3.4, reach: 0, site: 8 }, { base: T4, height: 3.4, reach: 0, site: 7 }, { base: T5, height: 3.4, reach: 0, site: 9 }, { base: T6, height: 4.8, reach: 0, site: 7 },
 ];

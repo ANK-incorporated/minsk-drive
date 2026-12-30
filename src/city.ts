@@ -315,6 +315,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
         if (planned(x, z, r)) continue; // здесь разметка снята со снимка: src/victoryMarks.ts
         // На кольце полосы идут непрерывно мимо всех примыканий; прерываются только на переходах и островках
         if (inSection(x, z)) continue; // этот участок размечен по единой модели дороги
+        if (nearJunction(x, z, 2.5)) continue; // перекрёсток сети: линии старой ленты, оставшейся под ним, попадали в щель у бордюра
         if (r.round && !bus ? onCrossing(x, z) || inIsland(x, z) : covered(x, z, r)) continue; // автобусная полоса у примыканий прерывается
         if (solid) { for (const e of [-0.19, 0.19]) mark.quad(x - d[1] * e, z + d[0] * e, d, 1.02, 0.15, 0, white); registerLine('double', [x - d[0] * 0.51, z - d[1] * 0.51], [x + d[0] * 0.51, z + d[1] * 0.51], 'rules'); }
         else mark.quad(x, z, d, 1.02, 0.18, 0, white);
