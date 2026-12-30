@@ -16,7 +16,7 @@ import type { V2 } from './types';
 const inRing = (x: number, z: number, r: V2[]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 const toKT = (x: number, z: number): V2 => { const a = x - 554.99, b = z + 553.98; return [a * 0.78904 + b * 0.61434, b * 0.78904 - a * 0.61434]; };
 /** Перекрёстки, где вся разметка задана по замеру. */
-const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot', 'proezd-38-frunze', 'rumyanceva-zapad', 'kommunisticheskaya-krasnaya', 'prospekt-kupaly'].includes(j.id)).map((j) => j.outer);
+const KNOWN = JUNCTIONS.filter((j) => ['kozlova-masherova', 'voyskovy-frunze', 'kommunisticheskaya-povorot', 'proezd-38-frunze', 'rumyanceva-zapad', 'kommunisticheskaya-krasnaya', 'prospekt-kupaly', 'prospekt-engelsa', 'prospekt-lenina'].includes(j.id)).map((j) => j.outer);
 const WHOLE = new Set(['kommunisticheskaya-reka', 'kommunisticheskaya-krasnaya', 'kommunisticheskaya-sz', 'krasnaya', 'frunze-sz', 'frunze-yuv', 'proezd-doma-38', 'bronevoy']);
 /** Первомайская: начало прямой, её направление и длина (системы pea, pec, peb в src/streetMarks.ts). */
 const PERVO = [[380, 631.5, 0.7708, -0.6371, 290], [602.5, 447.6, 0.798, -0.6027, 49], [640.3, 419.05, 0.8441, -0.5362, 75]];
@@ -61,8 +61,10 @@ const SOLID: [V2[], 'solid' | 'bus'][] = [
   [[KT(102.8, -14.05), KT(122.8, -14)], 'solid'], [[KT(102.8, -10.6), KT(122.8, -10.6)], 'solid'],
   [[IN(0, -8.73), AV(5, -8.65)], 'bus'], [[OUT(-5, 8.78), OUT(0, 8.78)], 'bus'],
 ];
+/** Точка осевой проспекта у Энгельса (см. EN ниже). */
+const KE = (s: number): V2 => [-477.62 + 0.7663 * s, 482.46 - 0.6426 * s];
 /** Короткие продолжения двойной осевой за стоп-линии. */
-const DOUBLE: V2[][] = [[IN(0, 0), AV(4, 0.35)], [OUT(-4, 0), OUT(0, 0)]];
+const DOUBLE: V2[][] = [[IN(0, 0), AV(4, 0.35)], [OUT(-4, 0), OUT(0, 0)], [KE(-41.5), KE(-39)], [KE(-2.7), KE(0)], [[-607.66, 591.51], [-606.74, 590.74]]];
 /** Прерывистые между полосами: [начало, конец по t, o в начале, o в конце, первый штрих, длина, шаг]. */
 const LANES: [number, number, number, number, number, number, number][] = [
   [1, 42, -8.35, -7.75, 6.5, 2.2, 8.05], [1, 42, -12.1, -11.2, 1.2, 2.2, 7.8], // Машерова, от перекрёстка
@@ -128,6 +130,10 @@ const CROSSINGS: { p: V2; d: V2; o: V2; lean?: number; rows: [number, number][];
   { p: [55.68, 26.4], d: [0.756, -0.655], o: [-12.2, 11.3], lean: -0.058, rows: [[-233.5, 0.2], [-237.25, 0.42], [-240.3, 0.42]], green: [-240, -237.55] }, // через проспект с востока
   { p: [-164.69, 149.37], d: [0.6175, 0.7866], o: [-6.6, 10.2], rows: [[27.6, 0.2], [33, 0.2]] }, // через Янки Купалы с севера
   { p: [-120, 213], d: [0.6326, 0.7744], o: [-7.9, 9.1], rows: [[-9.5, 0.2], [-4.45, 0.2]] }, // через Янки Купалы с юга
+  // Перекрёсток с Энгельса (снимок Esri 07.06.2025, до 0,2 м; квадраты велопереезда — по панораме x-0484_z+0514 и схеме): с севера только пешеходный, с юга велопереезд и пешеходный, зелёного покрытия нет
+  { p: [-477.62, 482.46], d: [-0.6426, -0.7663], o: [-26.3, -14.4], rows: [[18.65, 0.2]] }, { p: [-477.62, 482.46], d: [-0.6426, -0.7663], o: [-25.1, -16.5], rows: [[22.25, 0.2]] },
+  { p: [-477.62, 482.46], d: [0.6426, 0.7663], o: [13.2, 26.4], lean: -0.053, rows: [[20.15, 0.42]] }, { p: [-477.62, 482.46], d: [0.6426, 0.7663], o: [13.9, 26.1], lean: -0.035, rows: [[21.7, 0.42], [22.2, 0.2]] },
+  { p: [-477.62, 482.46], d: [0.6426, 0.7663], o: [14.1, 25.9], lean: -0.076, rows: [[24.92, 0.2]] },
 ];
 
 /** Система участка prospekt-kupaly-cirk, продолженная на запад через перекрёсток у цирка: s вдоль проспекта, o вправо. */
@@ -147,6 +153,32 @@ const KUPALY_GUIDES: V2[][] = [
 /** Угол у цирка: сплошная у бордюра с прерывистой со стороны перекрёстка (1.11). Место — снимок Esri, вид и длина штрихов — панорама x-0123_z+0205 h060 2026 года, развёрнутая сверху. */
 const KUPALY_ARC: V2[] = [[-120.4, 190.4], [-120.75, 192], [-120.9, 194], [-120.75, 195.9], [-120.4, 197.3]];
 const KUPALY_ARC_DASH: V2[][] = [[[-120.7, 190.5], [-121.03, 192], [-121.13, 193.2]], [[-121.18, 194.1], [-121.12, 195.5], [-120.95, 196.8]]];
+
+/** Перекрёсток с Энгельса в осях проспекта: s вдоль проспекта от конца участка prospekt-engelsa-kupaly (на перекрёстке — меньше нуля), o вправо. */
+const EN = (s: number, o: number): V2 => [-477.62 + 0.7663 * s + 0.6426 * o, 482.46 - 0.6426 * s + 0.7663 * o];
+/** Место линий — снимок Esri 07.06.2025 (до 0,2 м); вид и длина штрихов — панорамы 2026 года, развёрнутые сверху; число и вид линий совпали со схемой Яндекса. */
+const ENGELSA_GUIDES: V2[][] = [
+  // вдоль проспекта: от линий участка prospekt-lenina-engelsa к линиям prospekt-engelsa-kupaly
+  [EN(-41, -8.95), EN(0.5, -8.65)], [EN(-41, -6.2), EN(0.5, -5.9)], [EN(-41, -3.5), EN(0.5, -3.15)], [EN(-38.4, 0), EN(-3.2, 0)], [EN(-41.9, 3.27), EN(-3.9, 3.38)], [EN(-41.9, 6), EN(-3.9, 6.1)], [EN(-41.9, 8.65), EN(-3.2, 8.86)],
+  // вдоль Энгельса: прямо и поворот налево с севера на проспект
+  [EN(-16.2, -18.1), EN(-16.3, -10), EN(-16.35, 0), EN(-16.5, 5), EN(-16.65, 11.4)],
+  [EN(-22.3, -18.1), EN(-22.2, -16.5), EN(-22.07, -14), EN(-21.6, -10.7), EN(-21.07, -9), EN(-19.86, -6.1), EN(-18.96, -4.64), EN(-16.3, -2.1), EN(-15, -0.6), EN(-13.4, 0.6), EN(-11.1, 2.35), EN(-9.5, 3.2), EN(-8, 3.75), EN(-5.9, 4.7), EN(-3.1, 5.7)],
+];
+/** Последние штрихи полос перед участком. */
+const ENGELSA_LANES: V2[][] = [[EN(-3.1, 3.41), EN(-1.1, 3.41)], [EN(-3.1, 6.15), EN(-1.1, 6.15)]];
+/** Островок у южного подъезда: контур и две полосы углом. */
+const ENGELSA_ISLAND: V2[] = [EN(-16.7, 11.75), EN(-11.1, 11.85), EN(-12.6, 12.85), EN(-14.4, 14.75), EN(-15.75, 16.5), EN(-16.7, 18.6)];
+const ENGELSA_STRIPES: V2[][] = [[EN(-16.6, 13.9), EN(-15.65, 14.75), EN(-14.5, 14.65)], [EN(-16.6, 15.95), EN(-15.9, 16.5)], [EN(-13.2, 11.9), EN(-12.6, 12.6)]];
+
+/** Перекрёсток с Ленина: та же система от начала участка prospekt-lenina-engelsa. Место — снимок Esri 07.06.2025 (до 0,3 м), вид — панорама x-0621_z+0598 2026 года, развёрнутая сверху, и схема: посередине проспекта направляющей нет, наземных переходов нет. */
+const LE = (s: number, o: number): V2 => [-606.74 + 0.7663 * s + 0.6426 * o, 590.74 - 0.6426 * s + 0.7663 * o];
+const LENINA_GUIDES: V2[][] = [
+  [LE(-38, -8.7), LE(0.5, -8.88)], [LE(-38, -6), LE(0.5, -6.2)], [LE(-36, -3.25), LE(0.5, -3.48)], [LE(-40, 3.4), LE(-3.3, 3.27)], [LE(-40, 6.15), LE(-3.3, 6)], [LE(-40, 8.85), LE(-1.4, 8.65)],
+  // вдоль Ленина: край поворота, поворот налево на проспект, продолжение осевой
+  [LE(-22, -21), LE(-22.2, -18.5), LE(-22.6, -9), LE(-22.9, -3.3), LE(-23.3, 3.2), LE(-23.6, 8), LE(-23.9, 12.5)],
+  [LE(-19, -20.5), LE(-19.2, -17.5), LE(-19.05, -14.5), LE(-18.8, -12.5), LE(-17.9, -9.5), LE(-17.2, -7.5), LE(-16.1, -5.7), LE(-14.4, -3.2), LE(-12.3, -1), LE(-10.5, 0.65), LE(-9, 1.75), LE(-7, 2.95)],
+  [LE(-11.3, -20), LE(-11.7, -16.5), LE(-12.2, -12.5), LE(-12.9, -8.5), LE(-13.9, -4.5), LE(-15, 0.9), LE(-15.8, 4.7), LE(-16.4, 8), LE(-17.1, 12.5)],
+];
 
 export function junctionMarks(mark: Mesher, dry: (x: number, z: number) => boolean) {
   const white = new THREE.Color('#fbfbf7'), yellow = new THREE.Color('#e8b400'), green = new THREE.Color('#3d8f86');
@@ -170,7 +202,13 @@ export function junctionMarks(mark: Mesher, dry: (x: number, z: number) => boole
   for (const [a, b] of parts) { const n = Math.ceil((b - a) / 0.8); for (let i = 0; i < n; i++) box(g0, g1, a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n, green); }
   mark.ribbon(KUPALY_ARC, 0.15, 0, white, false); registerPath('soft', KUPALY_ARC, 'survey');
   for (const g of KUPALY_ARC_DASH) mark.ribbon(g, 0.13, 0, white, false);
-  for (const g of [...GUIDES, ...KUPALY_GUIDES]) dashes(g, 0.5, 1, 0.15);
+  for (const g of [...GUIDES, ...KUPALY_GUIDES, ...ENGELSA_GUIDES, ...LENINA_GUIDES]) dashes(g, 0.5, 1, 0.15);
+  for (const l of ENGELSA_LANES) mark.ribbon(l, 0.15, 0, white, false);
+  mark.ribbon([...ENGELSA_ISLAND, ENGELSA_ISLAND[0]], 0.15, 0, white, false); registerPath('island', [...ENGELSA_ISLAND, ENGELSA_ISLAND[0]], 'survey');
+  for (const l of ENGELSA_STRIPES) mark.ribbon(l, 0.4, 0, white, false);
+  // У автобусной полосы со стороны перекрёстка: сплошная, снаружи прерывистая (1.11)
+  mark.ribbon([EN(-2.7, 8.88), EN(0, 8.88)], 0.15, 0, white, false); registerPath('bus', [EN(-2.7, 8.88), EN(0, 8.88)], 'survey');
+  mark.ribbon([EN(-2.7, 9.18), EN(-0.9, 9.18)], 0.13, 0, white, false); registerPath('soft', [EN(-2.7, 9.18), EN(0, 9.18)], 'survey');
   for (const [l, kind] of SOLID) { mark.ribbon(l, 0.15, 0, white, false); registerPath(kind, l, 'survey'); }
   for (const [a, b] of DOUBLE) {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n: V2 = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
