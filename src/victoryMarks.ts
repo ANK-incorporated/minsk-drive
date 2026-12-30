@@ -117,6 +117,8 @@ const ZIGZAGS: [V2[], number, true?][] = [[[[406.11, -221.3], [413.04, -223.3], 
   [[axisPoint('knb', 237, -6.9), axisPoint('knb', 225, -6.4), axisPoint('knb', 213, -6), axisPoint('knb', 200, -5.3), axisPoint('knb', 188.5, -4.9)], 1.975, true],
   // Остановка «Коммунистическая» на Куйбышева: справа за переходом и напротив (панорамы 2026 года, до 1 м)
   [[axisPoint('kuybysheva', 275.9, 6.4), axisPoint('kuybysheva', 305.7, 6.4)], 1.975, true], [[axisPoint('kuybysheva', 368.6, -5.65), axisPoint('kuybysheva', 339, -5.65)], 1.975, true],
+  // Остановка на Богдановича у парка: начало по панораме, конец по снимку, до 1,5 м
+  [[axisPoint('bogdanovicha-a', 43, 9.1), axisPoint('bogdanovicha-a', 82, 8.98)], 1.975, true],
   [[axisPoint('knb', 149.5, 21.8), axisPoint('knb', 165, 20.6), axisPoint('knb', 190, 20.5), axisPoint('knb', 197.5, 20.1)], 1.975, true]];
 
 const NW: V2 = [-0.8, 0.6], NW2: V2 = [-0.75, 0.66], W: V2 = [-0.3, 0.95], SE: V2 = [0.77, -0.64], SE3: V2 = [0.7, -0.71], E: V2 = [0.15, -0.99], N: V2 = [-0.9, -0.44], NE: V2 = [-0.45, -0.89];
@@ -223,7 +225,7 @@ export function victoryMarks(mark: Mesher, dry: (x: number, z: number) => boolea
     const teeth: V2[] = []; let side = closed ? 1 : 0, edge: V2 = [0, 0];
     walk(line, step, (x, z, d) => { const o = side++ % 2 ? 2.2 : 0.4; edge = [x + d[1] * 0.4, z - d[0] * 0.4]; if (closed && !teeth.length) teeth.push(edge); teeth.push([x + d[1] * o, z - d[0] * o]); });
     if (closed) teeth.push(edge); // поперечная линия в конце
-    for (let i = 1; i < teeth.length; i++) { const [a, b] = [teeth[i - 1], teeth[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); mark.quad((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, [(b[0] - a[0]) / l, (b[1] - a[1]) / l], l + 0.08, 0.13, 0, yellow); }
+    for (let i = 1; i < teeth.length; i++) { const [a, b] = [teeth[i - 1], teeth[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 0.01) mark.quad((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, [(b[0] - a[0]) / l, (b[1] - a[1]) / l], l + 0.08, 0.13, 0, yellow); }
   }
   for (const [p, d, m] of ARROWS) put(p, d, arrow(m));
   for (const [p, d, m] of RING_ARROWS) put(p, d, ringArrow(m));
@@ -286,7 +288,7 @@ function crossing(mark: Mesher, dry: (x: number, z: number) => boolean) {
   }
 }
 /** Улицы без краевых линий (снимок и панорамы 2026 года). */
-const BARE = new Set(['internacionalnaya', 'zaharova', 'kiseleva', 'kommunisticheskaya', 'kommunisticheskaya-reka', 'kommunisticheskaya-krasnaya', 'kommunisticheskaya-sz', 'krasnaya', 'proezd-doma-38', 'rumyanceva', 'voyskovy-yuz', 'voyskovy-sv', 'frunze-sz', 'frunze-yuv', 'engelsa-sever', 'kupaly-sever-a', 'kupaly-sever-b', 'kupaly-sever-c', 'kupaly-yug', 'kupaly-yug2', 'kupaly-yug3', 'kuybysheva', 'pashkevich']);
+const BARE = new Set(['internacionalnaya', 'zaharova', 'kiseleva', 'kommunisticheskaya', 'kommunisticheskaya-reka', 'kommunisticheskaya-krasnaya', 'kommunisticheskaya-sz', 'krasnaya', 'proezd-doma-38', 'rumyanceva', 'voyskovy-yuz', 'voyskovy-sv', 'frunze-sz', 'frunze-yuv', 'engelsa-sever', 'kupaly-sever-a', 'kupaly-sever-b', 'kupaly-sever-c', 'kupaly-yug', 'kupaly-yug2', 'kupaly-yug3', 'kuybysheva', 'pashkevich', 'bogdanovicha-a', 'bogdanovicha-c', 'bogdanovicha-b']);
 /**
  * Что нарисовано у края проезжей части рядом с точкой бордюра: жёлтая, белая или ничего (переход, зигзаг остановки, примыкание).
  * undefined — это место по снимку не обследовано, решают общие правила.
