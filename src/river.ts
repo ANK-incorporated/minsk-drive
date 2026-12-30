@@ -16,6 +16,8 @@ import type { Building, CityMap, V2 } from './types';
 type P3 = [number, number, number];
 /** Уровень воды и набережной (в тех же метрах, что рельеф). */
 const WATER = -2.6, QUAY = WATER + 1.2;
+/** Полоса у кромки, где земля под рекой ещё не опущена, м. */
+const SHORE = 2.2;
 const C = (s: string) => new THREE.Color(s), smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const river = (map: CityMap) => map.areas.filter((a) => a.river).map((a) => a.outer);
 
@@ -38,8 +40,11 @@ export function riverDecks(map: CityMap): Deck[] {
 /** Положение точки относительно полотна: вдоль и поперёк. */
 const local = (k: Deck, x: number, z: number): V2 => [(x - k.a[0]) * k.d[0] + (z - k.a[1]) * k.d[1], -(x - k.a[0]) * k.d[1] + (z - k.a[1]) * k.d[0]];
 
-/** Улочки, которые от перекрёстка спускаются к набережной: номер дороги карты, место на ней, где начинается спуск (за асфальтом перекрёстка), и длина спуска, м. Место, а не путь от первой точки: ось дороги сдвигает сеть. Без записи улочка обрывалась вместе с берегом: 9 м вниз на первых двадцати. Длина подобрана по уклону, не измерена. */
-const RAMPS: Record<number, { from: V2; len: number }> = { 365400012: { from: [-7.36, 314.13], len: 110 } };
+/**
+ * Улочки вдоль самой воды: номер дороги карты и место на ней, где кончается асфальт перекрёстка. Земля от такой улочки до парапета остаётся на её уровне
+ * (в жизни там ровная плитка), к воде обрывается только стенка набережной. Свой уклон улочки лежит в рельефе: опорные высоты в tools/build-terrain.mjs.
+ */
+const LEVEL: Record<number, V2> = { 365400012: [-7.36, 314.13] };
 /** Опускает берега к воде. Улицы, дома и мосты остаются на своей высоте; асфальт сети дорог (перекрёстки шире, чем ось с шириной) — весь, до бордюра; кроме участка сети, лежащего на самом спуске: он опускается вместе с улочкой. */
 export function carveRiver(map: CityMap) {
   const rings = river(map); if (!rings.length) return; const decks = riverDecks(map), R = 44, S = CARVE_STEP;
@@ -53,25 +58,18 @@ export function carveRiver(map: CityMap) {
   };
   const loop = (r: V2[]) => r.map((a, i) => ({ a, b: r[(i + 1) % r.length], w: 0 }));
   const bank = field(rings.flatMap(loop), R), road = field(map.roads.filter((r) => r.cls >= 1).flatMap((r) => r.pts.slice(1).map((b, i) => ({ a: r.pts[i], b, w: r.width / 2 }))), 22), house = field(map.buildings.flatMap((b) => loop(b.outer)), 14), k = new Float32Array(nx * nz);
-  const ramps = map.roads.filter((r) => RAMPS[r.id]).map((r) => {
-    let s = 0, start = 0, near = 1e9; const { from, len } = RAMPS[r.id];
-    const legs = r.pts.slice(1).map((b, i) => {
-      const a = r.pts[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-6, t = Math.max(0, Math.min(1, ((from[0] - a[0]) * dx + (from[1] - a[1]) * dz) / (L * L))), e = Math.hypot(from[0] - a[0] - dx * t, from[1] - a[1] - dz * t);
-      if (e < near) { near = e; start = s + L * t; }
-      const leg = { a, b, L, s }; s += L; return leg;
-    });
-    return { legs, half: r.width / 2, len, start };
-  });
-  // Участок сети на спуске узнаётся по оси улочки: она идёт по нему дальше 12 м от начала спуска
-  const onRamp = (ring: V2[]) => ramps.some(({ legs, start }) => legs.some(({ a, b, L, s }) => { for (let u = Math.max(0, start + 12 - s); u <= L; u += 3) if (inRing(a[0] + (b[0] - a[0]) * u / L, a[1] + (b[1] - a[1]) * u / L, ring)) return true; return false; }));
-  const paved = map.surfaces.filter((q) => q.id < 0 && !onRamp(q.outer)).map((q) => q.outer), edge = field(paved.flatMap(loop), 22);
-  /** Доля полного понижения, которую разрешает спуск: на самой улочке растёт с её длиной, в стороне от неё — без ограничения. */
-  const ramp = (x: number, z: number) => ramps.reduce((m, { legs, half, len, start }) => {
-    let d = 99, s = 0; for (const { a, b, L, s: s0 } of legs) { const t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / (L * L))), e = Math.hypot(x - a[0] - (b[0] - a[0]) * t, z - a[1] - (b[1] - a[1]) * t); if (e < d) { d = e; s = s0 + L * t; } }
-    return Math.min(m, Math.max(Math.min(1, Math.max(0, s - start) / len), smooth(half + 2, half + 12, d))); }, 1);
+  const lanes = map.roads.filter((r) => LEVEL[r.id]).map((r) => ({ from: LEVEL[r.id], half: r.width / 2, legs: r.pts.slice(1).map((b, i) => { const a = r.pts[i]; return { a, b, L: Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6 }; }) }));
+  // Участок сети под такой улочкой узнаётся по оси: она идёт по нему дальше 12 м от перекрёстка. Перекрёстком он не считается: у того берег опускается сразу за бордюром
+  const along = (ring: V2[]) => lanes.some(({ legs, from }) => legs.some(({ a, b, L }) => { for (let u = 0; u <= L; u += 3) { const p: V2 = [a[0] + (b[0] - a[0]) * u / L, a[1] + (b[1] - a[1]) * u / L]; if (Math.hypot(p[0] - from[0], p[1] - from[1]) > 12 && inRing(p[0], p[1], ring) && inRing(from[0], from[1], ring)) return true; } return false; }));
+  const paved = map.surfaces.filter((q) => q.id < 0 && !along(q.outer)).map((q) => q.outer), edge = field(paved.flatMap(loop), 22);
+  // 0 — земля на уровне улочки (до парапета, он в 4–15 м от края), 1 — берег опускается как везде; дальний берег реки в 30 м и больше, его это не задевает.
+  // Не ровно 0, а 0,012 (сантиметр-два): по ненулевому понижению drape() узнаёт берег и режет землю мелко, иначе у парапета сквозь крупные куски видна вода
+  const level = (x: number, z: number) => lanes.reduce((m, { legs, half }) => {
+    let d = 99; for (const { a, b, L } of legs) { const t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / (L * L))); d = Math.min(d, Math.hypot(x - a[0] - (b[0] - a[0]) * t, z - a[1] - (b[1] - a[1]) * t)); }
+    return Math.min(m, Math.max(0.012, smooth(half + 14, half + 24, d))); }, 1);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const n = j * nx + i, x = x0 + i * S, z = z0 + j * S; if (decks.some((d) => { if (!d.road) return false; const [s, o] = local(d, x, z); return s > -S && s < d.L + S && Math.abs(o) < d.half + S + 1; })) continue;
-    if (rings.some((r) => inRing(x, z, r))) k[n] = 1; else if (bank[n] < R) k[n] = (1 - smooth(9, R, bank[n])) * smooth(4, 20, road[n]) * smooth(2.5, 13, house[n]) * (paved.some((r) => inRing(x, z, r)) ? 0 : smooth(5, 20, edge[n])) * ramp(x, z);
+    if (rings.some((r) => inRing(x, z, r))) k[n] = level(x, z); else if (bank[n] < R) k[n] = (1 - smooth(9, R, bank[n])) * smooth(4, 20, road[n]) * smooth(2.5, 13, house[n]) * (paved.some((r) => inRing(x, z, r)) ? 0 : smooth(5, 20, edge[n])) * level(x, z);
   }
   carve({ x0, z0, nx, nz, k, level: QUAY });
 }
@@ -79,7 +77,12 @@ export function carveRiver(map: CityMap) {
 /** Слои-трафареты: окно реки, полотна мостов внутри него и стирание глубины. base — земля: под рекой она уходит вглубь, чтобы нигде не выступать над окном. */
 export function riverStencil(map: CityMap, scene: THREE.Scene, base: THREE.Object3D, pits: V2[][] = []) {
   const rings = river(map).map((r) => ({ r, x0: Math.min(...r.map((p) => p[0])), x1: Math.max(...r.map((p) => p[0])), z0: Math.min(...r.map((p) => p[1])), z1: Math.max(...r.map((p) => p[1])) })), spans = riverDecks(map);
-  base.userData.sink = (x: number, z: number) => (rings.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && inRing(x, z, q.r)) && !spans.some((d) => Math.abs(local(d, x, z)[1]) < d.half + 0.5 && local(d, x, z)[0] > -1 && local(d, x, z)[0] < d.L + 1) ? 7 : 0);
+  // Земля проваливается не у самой кромки, а в SHORE метрах от неё, и режется там кусками не длиннее этого: иначе край провала попадал на берег, и у парапета сквозь землю была видна вода.
+  // В самой полосе она лишь немного ниже окна, чтобы не проступать сквозь воду. У мостов кромки нет (там сходятся контуры реки, а земля круто идёт к полотну) — провал сразу.
+  const near = (d: Deck, x: number, z: number, w: number) => { const [s, o] = local(d, x, z); return Math.abs(o) < d.half + w && s > -w && s < d.L + w; };
+  const inshore = (x: number, z: number, r: V2[]) => !spans.some((d) => near(d, x, z, d.road ? 8 : 3)) && r.some((a, i) => { const b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return (x - a[0] - dx * t) ** 2 + (z - a[1] - dz * t) ** 2 < SHORE * SHORE; });
+  base.userData.fine = SHORE;
+  base.userData.sink = (x: number, z: number) => { const q = rings.find((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && inRing(x, z, q.r)); return !q || spans.some((d) => Math.abs(local(d, x, z)[1]) < d.half + 0.5 && local(d, x, z)[0] > -1 && local(d, x, z)[0] < d.L + 1) ? 0 : inshore(x, z, q.r) ? 0.4 : 7; };
   const holes = new Mesher(), decks = new Mesher(), white = C('#ffffff');
   for (const r of [...river(map), ...pits]) holes.flat(r, [], 0, white); // pits — лестницы в подземные переходы
   for (const { e, half, L } of riverDecks(map)) decks.flat(([[-3, -half], [L + 3, -half], [L + 3, half], [-3, half]] as V2[]).map(([s, o]) => { const p = e.pt(s, 0, o); return [p[0], p[2]]; }), [], 0, white);

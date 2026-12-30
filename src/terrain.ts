@@ -126,7 +126,7 @@ export function drape(scene: THREE.Scene, [bx0, bz0, bx1, bz1]: CityMap['bounds'
     } else if (o instanceof THREE.InstancedMesh) lift(o);
     else if (o instanceof THREE.Mesh) {
       if (o.material instanceof THREE.ShaderMaterial) continue; // небо
-      if (o.userData.ground) { const old = o.geometry, sink = o.userData.sink as ((x: number, z: number) => number) | undefined; o.geometry = tessellate(old, limit, sink ? (x, z) => groundAt(x, z) - sink(x, z) : groundAt); old.dispose(); }
+      if (o.userData.ground) { const old = o.geometry, sink = o.userData.sink as ((x: number, z: number) => number) | undefined; const fine = o.userData.fine as number | undefined; o.geometry = tessellate(old, fine ? (x, z) => { const l = limit(x, z); return l <= 4.5 ? Math.min(l, fine) : l; } : limit, sink ? (x, z) => groundAt(x, z) - sink(x, z) : groundAt); old.dispose(); }
       const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + groundAt(p.getX(i), p.getZ(i)) - (o.userData.sink?.(p.getX(i), p.getZ(i)) ?? 0));
       p.needsUpdate = true; o.geometry.boundingBox = null; o.geometry.computeBoundingSphere();
     } else if (o instanceof THREE.Group) o.position.y += groundAt(o.position.x, o.position.z);

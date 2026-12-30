@@ -37,5 +37,32 @@ for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
   for (const [a, b, k] of kernel) { s += raw(u + a, v + b) * k; w += k; } h.push(s / w);
 }
 const min = h.reduce((a, b) => Math.min(a, b));
+
+// Опорные высоты. Сглаживание 85 м размазывает холмы на узкую долину Свислочи: улицы у воды оказывались на 5–8 м выше настоящего.
+// Замер сессии разметки 30.12.2026 по панорамам (references/zamery/ulochka-mostik.md), отсчёт — стоп-линия улочки к Подгорному мостику.
+// Она на 3,5 м выше воды, вода в игре на −2,6 (WATER в src/river.ts), поэтому её высота ZERO = 0,9. Точка: [x, z, выше стоп-линии на … м].
+// Поправка в точках — разница с сеткой, между точками — взвешенное среднее; от точек плавно сходит на нет к FADE метров, чтобы не дать ложных уклонов; на холм (юго-запад) — дальше, к FADE_HILL: там поправка наибольшая.
+const ZERO = 0.9, FULL = 25, FADE = 300, FADE_HILL = 520, FLOOR = -0.7; // FLOOR — земля у воды не ниже плитки набережной
+const lane = (t, o) => [-8.3 + 0.564 * t + 0.826 * o, 316.8 - 0.826 * t + 0.564 * o];
+const POINTS = [
+  // улочка вдоль реки: ± 0,2 м у t 30, ± 0,4 у t 80
+  ...[[0, 0, 0], [10, 0, -0.8], [20, 0, -1.5], [29, 0, -1.7], [45, 0, -1.6], [60, 1, -1.4], [80, 4, -1.2], [97, 5, -0.8]].map(([t, o, d]) => [...lane(t, o), d]),
+  // Янки Купалы: перекрёсток, к проспекту (± 0,3–0,6), к югу (± 0,5–0,8, сложено из уклонов — самые слабые)
+  [-23, 337, 0.6], [-61, 285, 2.0], [-98, 240, 3.2], [4, 396, 1.2], [48, 474, 1.9],
+  // Карла Маркса вверх: ± 0,3 / 0,5 / 0,8 / 1,5 (гребень)
+  [-44, 350, 1.7], [-64, 367, 3.1], [-97, 394, 7.6], [-139, 429, 14],
+];
+{
+  const at = (x, z) => { const u = (x - bx0 + PAD) / STEP, v = (z - bz0 + PAD) / STEP, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * nx + i; return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + nx] * (1 - a) + h[k + nx + 1] * a) * b; };
+  const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const list = POINTS.map(([x, z, d]) => ({ x, z, c: ZERO + d + min - at(x, z) }));
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = bx0 - PAD + i * STEP, z = bz0 - PAD + j * STEP; let s = 0, w = 0, near = 1e9;
+    for (const p of list) { const d = Math.hypot(x - p.x, z - p.z), q = 1 / (d * d + 36) ** 1.5; near = Math.min(near, d); s += p.c * q; w += q; }
+    const hill = smooth(-0.2, 0.7, ((z - 337) - (x + 23)) / Math.SQRT2 / (Math.hypot(x + 23, z - 337) + 1)); // 1 — к юго-западу от перекрёстка, на холм
+    const k = 1 - smooth(FULL, FADE + (FADE_HILL - FADE) * hill, near); if (k <= 0) continue;
+    h[j * nx + i] = Math.max(min + Math.min(FLOOR, h[j * nx + i] - min), h[j * nx + i] + (s / w) * k);
+  }
+}
 fs.writeFileSync(new URL('../public/terrain.json', import.meta.url), JSON.stringify({ x0: bx0 - PAD, z0: bz0 - PAD, step: STEP, nx, nz, min: Math.round(min * 100) / 100, h: h.map((v) => Math.round((v - min) * 100) / 100) }));
 console.log(`сетка ${nx}×${nz}, перепад ${(h.reduce((a, b) => Math.max(a, b)) - min).toFixed(1)} м`);
