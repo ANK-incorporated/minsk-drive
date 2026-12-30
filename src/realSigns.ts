@@ -371,6 +371,9 @@ export const POSTS: Post[] = [
   { p: PLAZA[9], faces: [{ to: IN, plates: [pl('sight', 2.4)] }], src: 'x-0334_z+0372 h049_t3_plus1, x-0357_z+0375 h049_t3_plus2, 2026' },
   { p: PLAZA[12], faces: [{ to: IN, plates: [pl('lanesL_S', 3.9, 0.5), pl('lanesS_SR', 3.9, -0.5)] }], src: 'x-0262_z+0309 h056_t4_plus3, 2026' },
   // Янки Купалы — Карла Маркса (замер references/zamery/kupaly-marksa.md, таблица опор: места до 1 м, высоты до 0,4 м). Въезд на Карла Маркса закрыт знаком 3.2 со всех сторон
+  // Янки Купалы у домов 15 и 17: столб за вторым карманом стоянки; «въезд запрещён» на стене справа от арки
+  { p: [-51.6, 313.8], own: true, faces: [{ to: 142, plates: [pl('stop', 3)] }], src: 'x-0051_z+0298 h200_t-20, 2026' },
+  { p: [-73.7, 293.8], own: true, faces: [{ to: 231, plates: [pl('closed', 4.3)] }], src: 'x-0051_z+0298 h262_t-8_plus2, 2026; место до 1 м' },
   { p: [-24.5, 311.9], faces: [{ to: 322, plates: [pl('lanes2and3', 6.4, 2), pl('v50', 5.4), pl('stop', 4.6), pl('shared', 3.9)] }], src: 'x-0023_z+0337 h020_t4_plus1, 2026' },
   { p: [-12.9, 315.3], faces: [{ to: 52, plates: [pl('crossLeft', 3.2, 0.55)] }, { to: 232, plates: [pl('give', 4.55)] }], src: 'x-0023_z+0337 h020_t4_plus1, 2026' },
   { p: [-9.1, 328.3], faces: [{ to: 52, plates: [pl('stop', 4.5), pl('cross', 3.5, -0.55)] }], src: 'x-0023_z+0337 h085_t4_plus1, 2026' },
