@@ -63,6 +63,7 @@ const LIT: [string, number[], number, number][] = [['kuybysheva', [271.3, 275.3]
  * lean — на сколько полоса уходит вдоль улицы на метр поперёк, step — шаг полос, from — место первой, count — сколько их; mid — полосы «ёлочкой», остриё на этом o.
  */
 const HATCHES: { id: string; pts: V2[]; open: number; lean?: number; step?: number; from?: number; mid?: number; count?: number }[] = [
+  { id: 'pash', pts: [[12, -0.5], [14.6, -0.5], [16.9, 4.4], [12, 4.4]], open: 4, lean: -0.9, step: 1.45 }, // за первой «зеброй» Пашкевич, тумба 4.2.2
   { id: 'pea', pts: [[63.95, -4.5], [69.8, -3.65], [69.8, -3.45], [63.95, -3.45]], open: 3, lean: 1, step: 2.35, from: 64.1, count: 3 }, // нос за платформой трамвая
   { id: 'kiseleva', pts: [[58.8, -5.5], [69.5, -3.8], [69.5, -6.4], [66, -6.1]], open: 2 },
   { id: 'kiseleva', pts: [[102, 5.7], [107.8, 3.1], [107.8, 5.7]], open: 2 },
@@ -176,6 +177,8 @@ const DOUBLES: [string, V2[]][] = [['knb', [[54, 9.2], [60, 9.6], [75, 10.6], [9
 const STOPS: [string, number, number, number, number?][] = [['kna', 255.4, -6.6, 5, 254], ['knb', 28.4, -5.6, 4.2, 27], ['knb', 236.8, 5.3, 18, 238], ['knc', 31, -10, -1.6, 30.3], ['kin', -28.5, 1.6, 8.6], ['kii', 22.6, 2.4, 10.3],['inz', 16.5, 7.2, 12.9], ['mrk', 18.3, 1.8, 5.2], ['ulk', 25, -12.3, -9], ['kir', 16.5, -2.9, 0], ['pew', -7.6, 2.4, 8.75], ['peb', 30.05, -9.95, -4.05], ['komsz', 178.2, 1.85, 7.45], ['frp', 249.3, 0.1, 3.45]];
 /** Жёлтая сплошная у бордюра. */
 const YELLOW_EDGES: [string, V2[]][] = [
+  // Пашкевич: левый бордюр от первой «зебры» до второго перехода, 0,2 м от бордюра участка
+  ['pash', [[12, -3.8], [30, -3.8], [80, -4.55], [110, -4.8], [146, -4.8]]],
   // Карла Маркса западнее Красноармейской и Красноармейская: 1.4 у подножия обоих бордюров (панорамы 2026 года; отступ 0,2 м от бордюра участка)
   ['marksa-zapad', [[1, -7.15], [25, -6.95], [48, -6.7], [63, -6.45], [92, -6.2], [108, -6], [141, -5.8]]], ['marksa-zapad', [[6, 7.65], [25, 7.45], [48, 7.1], [63, 6.9], [92, 6.4], [108, 6.2], [141, 5.65]]],
   ['krasnoarmeyskaya', [[-9, -5.9], [0, -6], [100, -6]]], ['krasnoarmeyskaya', [[-13, 5.6], [86, 5.6]]],
@@ -257,7 +260,7 @@ const ARROWS: [string, number, 1 | -1, [Move, number][]][] = [
   ['prospekt-lenina-engelsa', 88, 1, [['S', 1.9], ['S', 4.75], ['S', 7.35], ['SR', 9.95]]], ['prospekt-lenina-engelsa', 108.3, 1, [['S', 1.9], ['S', 4.75], ['S', 7.35], ['SR', 9.95]]],
   ['pea', 289.2, 1, [['LS', 4.05], ['S', 7.25]]], ['pec', 24.4, 1, [['LS', 3.75], ['S', 6.9]]], ['pea', 43, -1, [['LS', -7.6], ['S', -10.55]]], ['pea', 23.7, -1, [['LS', -8], ['S', -10.5]]], ['peb', 41.4, -1, [['S', -5.35], ['SR', -8.2]]], ['peb', 60, -1, [['S', -5.3], ['SR', -7.95]]], ['frp', 216.6, 1, [['LR', 1.95]]], ['frp', 236.6, 1, [['LR', 1.85]]], ['komsz', 81.3, 1, [['L', 3.75]]], ['komsz', 139.3, 1, [['L', 3.8], ['SR', 6.35]]], ['komsz', 160.6, 1, [['L', 3.6], ['SR', 6.3]]], ['rumyanceva', 33.4, -1, [['R', -0.25], ['L', 4.15]]], ['kiseleva', 325, 1, [['LS', 1.4], ['R', 3.95]]], ['kiseleva', 348.2, 1, [['LS', 1.6], ['R', 4.1]]]];
 /** Места стоянки поперёк улицы, синие: участок, s первой границы, шаг, число мест, o от и до, на сколько граница уходит вдоль улицы к бордюру. Конец границы у дороги — буквой «Т»; true в конце — крайние границы тоже нарисованы целиком. */
-const STALLS: [string, number, number, number, number, number, number, boolean?][] = [['rumyanceva', 52.68, 2.62, 25, 2.38, 6.7, -1.5],
+const STALLS: [string, number, number, number, number, number, number, boolean?, boolean?][] = [['rumyanceva', 52.68, 2.62, 25, 2.38, 6.7, -1.5],
   // за вторым выступом до края карты; оба ряда пересчитаны по семи точкам съёмки подряд (первый счёт, 23 места по 2,70 м, был ошибкой)
   ['rumyanceva', 142.7, 2.88, 14, 2.3, 6.7, -2.4],
   // Коммунистическая вдоль реки: шаг 2,90 м по снимку 2023 года (ошибка 0,02), наклон по панорамам и машинам на снимке
@@ -268,7 +271,9 @@ const STALLS: [string, number, number, number, number, number, number, boolean?]
   ['proezd-doma-38', 70.2, 2.9, 10, 2.85, 6.8, 2.8, true], ['proezd-doma-38', 112.8, 2.9, 10, 2.85, 6.8, 2.8, true], ['proezd-doma-38', 154.2, 2.85, 14, 2.85, 6.8, 2.8, true],
   // Интернациональная, четыре ряда под углом: шаг по повторению машин на снимке 2025 года (3,1 и 3,35 м), первый ряд — по концам линий на панорамах
   ['kii', 202, 1, 0, 3.3, 0.4, -1.9, true], ['kii', 205.2, 3.17, 7, 3.3, -1.05, -2.8, true], ['kii', 244.1, 3.1, 11, 2.4, -2, -2.9, true], ['kii', 318.8, 3.38, 15, 5.1, 1.45, -3.6, true],
-  ['kii', 392.5, 3.35, 9, 7.1, 3, -3.9, true], ['kii', 426, 3.35, 7, 7.95, 3.95, -3.8, true]];
+  ['kii', 392.5, 3.35, 9, 7.1, 3, -3.9, true], ['kii', 426, 3.35, 7, 7.95, 3.95, -3.8, true],
+  // Пашкевич: 21 место, проезд во двор, ещё 18 мест. Панорамы 2026 года: на поздних первые десять линий уже синие, дальше ещё белые
+  ['pash', 14.8, 2.72, 9, -0.4, 4.4, 2.6, true], ['pash', 42, 2.72, 11, -0.4, 4.4, 2.6, true, true], ['pash', 82.3, 2.72, 18, -0.4, 4.2, 2.5, true, true]];
 /** Платная парковка вдоль бордюра: синие штрихи по 1 м через 3 м. */
 const PARKING: [string, number, number, number][] = [
   // Янки Купалы южнее Кирова: у парка места вдоль бордюра, у домов — под углом; синие штрихи через 4 м (панорамы 2026 года: 3,9–4,2)
@@ -330,10 +335,10 @@ export function streetMarks(mark: Mesher, dry: (x: number, z: number) => boolean
   }
   for (const [id, s0, s1, o, len, step] of DASHES) for (let s = s0; s + len <= s1; s += step) mark.ribbon([axisPoint(id, s, o), axisPoint(id, s + len, o)], 0.14, 0, white, false);
   for (const [id, s, way, lanes] of ARROWS) for (const [m, o] of lanes) for (const part of arrow(m)) mark.flat(part.map(([a, c]) => axisPoint(id, s + a * way, o + c * way)), [], 0, white);
-  for (const [id, s0, step, n, o0, o1, lean, full] of STALLS) for (let k = 0; k <= n; k++) {
+  for (const [id, s0, step, n, o0, o1, lean, full, plain] of STALLS) for (let k = 0; k <= n; k++) {
     // крайние границы — у штриховки и у выступа тротуара: от них только половина перекладины
-    const s = s0 + k * step, half = 0.32; box(id, k || full ? s - half : s, k < n || full ? s + half : s, o0 - 0.08, o0 + 0.08, blue);
-    if (full || (k && k < n)) mark.ribbon([axisPoint(id, s, o0), axisPoint(id, s + lean, o1)], 0.12, 0, blue, false);
+    const s = s0 + k * step, half = 0.32; box(id, k || full ? s - half : s, k < n || full ? s + half : s, o0 - 0.08, o0 + 0.08, plain ? white : blue);
+    if (full || (k && k < n)) mark.ribbon([axisPoint(id, s, o0), axisPoint(id, s + lean, o1)], 0.12, 0, plain ? white : blue, false);
   }
   for (const { id, pts, open, lean = -0.8, step = 1.45, from, mid, count = Infinity } of HATCHES) {
     const inside = (s: number, o: number) => pts.reduce((c, a, i) => { const b = pts[(i + 1) % pts.length]; return a[1] > o !== b[1] > o && s < ((b[0] - a[0]) * (o - a[1])) / (b[1] - a[1]) + a[0] ? !c : c; }, false);
