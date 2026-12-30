@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
-import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces } from './roadModel';
+import { HOUSE_PATCHES } from './housePatches';
+import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas } from './roadModel';
 import { EXTRA_SIGNALS, settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
@@ -83,6 +84,7 @@ const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
 export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: string) => Promise<void> = async () => {}): Promise<City> {
   { const gone = droppedRoads(); if (gone.size) map.roads = map.roads.filter((r) => !gone.has(r.id)); } // дороги, чьё место занял перекрёсток сети
+  for (const b of map.buildings) { const fix = HOUSE_PATCHES[b.id]; if (fix) b.outer = fix.map((q) => [q[0], q[1]] as V2); } // дома, чей контур заходил на проезжую часть
   for (const r of map.roads) { const fix = ROAD_PATCHES[r.id]; if (fix) r.pts = fix.map((q) => [q[0], q[1]] as V2); } // оси проездов, поправленные по замеру
   map.surfaces = map.surfaces.filter((s) => !(s.id in SURFACE_SKIP) && !JUNCTIONS.some((j) => j.instead?.includes(s.id))); // только контуры, сверенные со снимком; место, переведённое в сеть дорог, берётся из неё
   // Ручные правки контура из OSM по снимку — до всего, что читает map.surfaces (в том числе островок монумента)
@@ -254,6 +256,16 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   // Где в OSM есть настоящий контур проезжей части, асфальт лежит по нему: ленты вокруг осей не покрывают расширения и углы площадей
   for (const s of map.surfaces) road.flat(offsetRing(s.outer, 0.18), s.holes, 0, asphalt); // на 18 см шире контура: на стыках соседних участков не остаётся волосяных щелей, сбоку запас закрыт бордюром
   detailAsphalt(layer(road, tex.pbr('asphalt', 0.3, false)));
+  // Брусчатка проезжей части (поле setts в src/roadModel.ts): поверх асфальта и в тех же краях; ряды поперёк улицы — координаты картинки повёрнуты по улице
+  {
+    const cobble = new Mesher(), grey = C('#8d8f92');
+    for (const a of settsAreas(map.surfaces)) {
+      const n0 = cobble.tris * 6; cobble.flat(offsetRing(a.outer, 0.18), a.holes, 0, grey);
+      const uv = cobble.uv, cs = Math.cos(a.angle), sn = Math.sin(a.angle);
+      for (let i = n0; i < uv.length; i += 2) { const x = uv[i], z = uv[i + 1]; uv[i] = x * cs + z * sn; uv[i + 1] = z * cs - x * sn; }
+    }
+    if (cobble.tris) layer(cobble, null, 0.92).map = tex.pavers(0);
+  }
   tramGround(layer);
   // Направляющие островки (ручная разметка из src/markings.ts): розовая заливка поверх асфальта, кайма рисуется вместе с разметкой
   // По спутниковому снимку: внутри островка обычный асфальт, по краю — кайма из чередующихся красных и белых отрезков
