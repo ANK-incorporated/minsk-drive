@@ -24,21 +24,21 @@ interface Approach {
   /** место стоп-линии на участке сети: участок, метр пути, сторона дороги; тогда stop не нужен */ on?: [id: string, s: number, side: 'left' | 'right'];
 }
 const APPROACHES: Approach[] = [
-  // Проспект Независимости
+  // Проспект Независимости; где rows пустой, стрелки стоят по замеру в src/streetMarks.ts (ARROWS)
   { at: [595, -483], moves: ['S', 'S', 'S', 'SR'] }, { at: [619, -539], moves: ['S', 'S', 'S', 'SR'], rows: [19.1, 40.7] }, // улица Козлова — проспект Машерова; знаки на мачтах — в realSigns.ts
   { at: [269.4, -151.1], stop: -0.2 }, { at: [274.6, -171.1], stop: -0.2 }, // переход между мостом и площадью Победы: стоп-линии по снимку
-  { at: [-156, 219], moves: ['L', 'S', 'S', 'SR'], signs: ['main'] }, { at: [-123, 174], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'] }, // у цирка
-  { at: [-484, 481], moves: ['S', 'S', 'S', 'SR'] }, { at: [-509, 519], moves: ['S', 'S', 'S', 'SR'], signs: ['main', 'ahead'], right: true }, // улица Энгельса
-  { at: [-613, 589], moves: ['S', 'S', 'S', 'SR'] }, { at: [-640, 583], moves: ['L', 'LS', 'SR'], signs: ['stop'], right: true, w: 10.8 }, // улица Ленина
+  { at: [-156, 219], moves: ['L', 'S', 'S', 'SR'], rows: [], signs: ['main'] }, { at: [-123, 174], moves: ['S', 'S', 'S', 'SR'], rows: [], signs: ['main', 'ahead'] }, // у цирка
+  { at: [-484, 481], moves: ['S', 'S', 'S', 'SR'], rows: [] }, { at: [-509, 519], moves: ['S', 'S', 'S', 'SR'], rows: [], signs: ['main', 'ahead'], right: true }, // улица Энгельса
+  { at: [-613, 589], moves: ['S', 'S', 'S', 'SR'], rows: [] }, { at: [-640, 583], moves: ['L', 'LS', 'SR'], signs: ['stop'], right: true, w: 10.8 }, // улица Ленина
   // Улицы, пересекающие проспект
   { at: [640, -500], moves: ['S', 'S', 'SR'], stop: 2.1, rows: [20.5, 36.5] }, { at: [577, -523], moves: ['S', 'S', 'SR'], stop: -1.7, rows: [20.8, 40.8] },
-  { at: [-120, 213], moves: ['S', 'S', 'R'], signs: ['give'], right: true }, { at: [-153, 170], moves: ['L', 'S', 'SR'], signs: ['give'], right: true },
+  { at: [-120, 213], moves: ['S', 'S', 'R'], rows: [], signs: ['give'], right: true }, { at: [-153, 170], moves: ['L', 'S', 'SR'], rows: [], signs: ['give'], right: true },
   { at: [-513, 474], moves: ['L', 'LSR'], signs: ['give'] }, { at: [-477, 519], moves: ['LS', 'R'], signs: ['give'] },
   // Улица Янки Купалы
-  { at: [-290, -6], moves: ['U', 'S', 'S'], stop: 13 }, { at: [-304, -23], stop: 6 }, { at: [-305, -4], moves: ['L', 'LR', 'R'], signs: ['stop'], stop: 9.5 },
+  { at: [-290, -6], moves: ['U', 'S', 'S'], rows: [], stop: 13 }, { at: [-304, -23], stop: 6 }, { at: [-305, -4], moves: ['L', 'LR', 'R'], signs: ['stop'], stop: 9.5 },
   { at: [-493, -237], moves: ['L', 'S', 'SR'], signs: ['main'] }, { at: [-447, -209], moves: ['L', 'S', 'S', 'R'], signs: ['main'] }, { at: [-457, -249], moves: ['L', 'LS', 'R'], signs: ['give'], right: true },
   { at: [-676, -358], moves: ['L', 'LS', 'S', 'R'], stop: 8.5 },
-  { at: [-16, 360], moves: ['LS', 'S'] }, { at: [-32, 322], moves: ['LS', 'S'] },
+  { at: [-16, 360], moves: ['LS', 'S'] }, { at: [-32, 322], moves: ['LS', 'SR'], rows: [] },
   // Румянцева, Захарова, Первомайская, Фрунзе, Энгельса, Интернациональная
   { at: [553, -167], moves: ['L', 'R'], on: ['rumyanceva', 15.8, 'left'], w: 9.6, rows: [] }, { at: [536, -169], signs: ['main', 'noLeft'], on: ['zaharova', 82, 'right'], w: 12.1 }, { at: [551, -150], signs: ['main', 'noRight'], on: ['zaharova', 118.3, 'left'], w: 12.7 },
   { at: [660, 398], moves: ['S', 'SR'], rows: [] }, { at: [635, 430], moves: ['LS', 'S'], rows: [] }, { at: [637, 395], moves: ['LR'], on: ['frp', 249.3, 'right'], w: 7.4, rows: [], right: true },
