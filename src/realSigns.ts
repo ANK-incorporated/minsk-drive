@@ -526,8 +526,9 @@ export const POSTS: Post[] = [
   { p: ZY(56, -5.8), own: true, faces: [{ to: 295, plates: [pl('noRight', 2.8), pl('exceptGuests', 2.3)] }], src: 'x-0583_z+0039 h295_t5_plus1, 2026; надпись — x-0601_z+0030 h315_plus3, 2023' }, { p: ZY(-25, -3), own: true, faces: [{ to: 295, plates: [pl('park', 3.4), pl('parkSide', 2.9), pl('paid', 2.5)] }], src: 'x-0681_z-0005 h295_t-20, 2026' },
   { p: KV_LEFT[2], faces: [{ to: 56, plates: [pl('stop', 3.4)] }], src: 'x-0017_z+0564 h054_t5_plus1, 2026; табличка под знаком закрыта листвой' },
   // Герцена: выезд к Зыбицкой закрыт для въезда; Музыкальный переулок у края карты
-  { p: ZY(-12.8, 7.5), own: true, faces: [{ to: 205, plates: [pl('noEntry', 2.6)] }], src: 'x-0681_z-0005 h115_t-20, 2026' }, { p: ZY(-3, 6), own: true, faces: [{ to: 25, plates: [pl('halt', 2.6)] }], src: 'x-0681_z-0005 h185_t5_plus1, 2026; видна изнанка' },
-  { p: [-687.9, 160.2], own: true, faces: [{ to: 75, plates: [pl('stop', 3.4), pl('arrows', 2.8)] }], src: 'x-0700_z+0156 h075_t5_plus1, 2026' },
+  { p: [-681.8, 257.6], own: true, faces: [{ to: 142, plates: [pl('keepRight', 1.55)] }], src: 'x-0684_z+0251 h140_t-8_plus2, 2026; под знаком табличка с телефоном стоянки' },
+  { p: [-673.5, 5.2], own: true, faces: [{ to: 205, plates: [pl('noEntry', 2.8)] }], src: 'x-0681_z-0005 h115_t-20, x-0684_z+0020 h007_t5_plus1, 2026' }, { p: [-678.2, 4.9], own: true, faces: [{ to: 290, plates: [pl('keepRight', 1.75)] }], src: 'x-0681_z-0005 h115_t-20, 2026; лицо — x-0642_z+0011 h279_plus3, 2023' },
+  { p: [-691.7, 165.3], own: true, faces: [{ to: 75, plates: [pl('stop', 3.4), pl('arrows', 2.8)] }], src: 'x-0700_z+0156 h075_t5_plus1, 2026' },
   { p: IN_(315.3, 4.2), tub: true, faces: [{ to: 52, plates: [pl('keepLeft', 1.6)] }], src: 'x-0532_z+0175 h232_t3_plus3, 2026' }, // видна изнанка, вид — по соседним
 ];
 /** Фонари проспекта у перехода и остановок, найденные вместе со знаками (вне площади, где их места уже есть). */
