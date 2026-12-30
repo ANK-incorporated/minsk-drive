@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { weather } from './asphalt';
-import { NODES, SECTIONS, spawnLane } from './roadModel';
+import { JUNCTIONS, NODES, SECTIONS, spawnLane } from './roadModel';
 import { squareAt, squareBox } from './squares';
 import { mirrors } from './mirrors';
 import { cullTiles, tiles, warmAll } from './tiles';
@@ -335,6 +335,6 @@ async function start() {
     }
     if (time === 'night' && quality !== 'low') composer.render(); else renderer.render(scene, camera);
   });
-  if (import.meta.env.DEV) Object.assign(window, { game: { SECTIONS, NODES, setPlan, city, squareBox: (name: string) => squareBox(map.bounds, name), audit: () => city.audit(signals.poles.map((p) => ({ kind: 'signal', x: p[0], z: p[1] }))), camera, orbit, scene, groundAt, car, map, signals, rules, step, keys, renderer, respawn } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { SECTIONS, NODES, JUNCTIONS, setPlan, city, squareBox: (name: string) => squareBox(map.bounds, name), audit: () => city.audit(signals.poles.map((p) => ({ kind: 'signal', x: p[0], z: p[1] }))), camera, orbit, scene, groundAt, car, map, signals, rules, step, keys, renderer, respawn } });
 }
 start().catch((e) => { console.error(e); $('#load').textContent = 'Не удалось загрузить карту. Обновите страницу.'; });

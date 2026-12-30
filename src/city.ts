@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
 import { HOUSE_PATCHES } from './housePatches';
-import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas } from './roadModel';
+import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inJunctionHole, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas } from './roadModel';
 import { EXTRA_SIGNALS, settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
@@ -220,7 +220,8 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const outside = (r: Road, f: (run: V2[]) => void) => { let run: V2[] = []; const flush = () => { if (run.length > 1) f(run); run = []; };
     // Длинные отрезки дробим по 4 м: иначе лента целиком остаётся под настоящим контуром и вылезает за его бордюр
     const pts: V2[] = []; r.pts.forEach((p, i) => { if (i) { const a = r.pts[i - 1], n = Math.max(1, Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1]) / 4)); for (let k = 1; k < n; k++) pts.push([a[0] + ((p[0] - a[0]) * k) / n, a[1] + ((p[1] - a[1]) * k) / n]); } pts.push(p); });
-    pts.forEach((p, i) => { if (i && onSurface(map, p[0], p[1]) && onSurface(map, pts[i - 1][0], pts[i - 1][1])) { flush(); return; } if (!run.length && i) run.push(pts[i - 1]); run.push(p); }); flush(); };
+    const under = (q: V2) => onSurface(map, q[0], q[1]) || inJunctionHole(q[0], q[1]);
+    pts.forEach((p, i) => { if (i && under(p) && under(pts[i - 1])) { flush(); return; } if (!run.length && i) run.push(pts[i - 1]); run.push(p); }); flush(); };
   const curb = new Mesher(); for (const r of map.roads) if (r.cls >= 1) outside(r, (run) => curb.ribbon(run, r.width + 0.6, 0, C('#8f8d88'))); layer(curb, null);
   const road = new Mesher(), asphalt = C('#4d4f53');
   for (const r of map.roads) outside(r, (run) => road.ribbon(run, r.width, 0, asphalt));
