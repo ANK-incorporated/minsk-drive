@@ -115,6 +115,8 @@ const ZIGZAGS: [V2[], number, true?][] = [[[[406.11, -221.3], [413.04, -223.3], 
   [[axisPoint('kupaly-sever-c', 54.39, -7.65), axisPoint('kupaly-sever-c', 42.54, -7.65), axisPoint('kupaly-sever-c', 28.71, -7.65)], 1.975, true],
   // Янки Купалы у Немиги: остановка в сторону моста и напротив, у парка (схема Яндекса и панорамы 2026 года, до 0,5 м)
   [[axisPoint('knb', 237, -6.9), axisPoint('knb', 225, -6.4), axisPoint('knb', 213, -6), axisPoint('knb', 200, -5.3), axisPoint('knb', 188.5, -4.9)], 1.975, true],
+  // Остановка «Коммунистическая» на Куйбышева: справа за переходом и напротив (панорамы 2026 года, до 1 м)
+  [[axisPoint('kuybysheva', 275.9, 6.4), axisPoint('kuybysheva', 305.7, 6.4)], 1.975, true], [[axisPoint('kuybysheva', 368.6, -5.65), axisPoint('kuybysheva', 339, -5.65)], 1.975, true],
   [[axisPoint('knb', 149.5, 21.8), axisPoint('knb', 165, 20.6), axisPoint('knb', 190, 20.5), axisPoint('knb', 197.5, 20.1)], 1.975, true]];
 
 const NW: V2 = [-0.8, 0.6], NW2: V2 = [-0.75, 0.66], W: V2 = [-0.3, 0.95], SE: V2 = [0.77, -0.64], SE3: V2 = [0.7, -0.71], E: V2 = [0.15, -0.99], N: V2 = [-0.9, -0.44], NE: V2 = [-0.45, -0.89];
@@ -284,7 +286,7 @@ function crossing(mark: Mesher, dry: (x: number, z: number) => boolean) {
   }
 }
 /** Улицы без краевых линий (снимок и панорамы 2026 года). */
-const BARE = new Set(['internacionalnaya', 'zaharova', 'kiseleva', 'kommunisticheskaya', 'kommunisticheskaya-reka', 'kommunisticheskaya-krasnaya', 'kommunisticheskaya-sz', 'krasnaya', 'proezd-doma-38', 'rumyanceva', 'voyskovy-yuz', 'voyskovy-sv', 'frunze-sz', 'frunze-yuv', 'engelsa-sever', 'kupaly-sever-a', 'kupaly-sever-b', 'kupaly-sever-c', 'kupaly-yug', 'kupaly-yug2', 'kupaly-yug3']);
+const BARE = new Set(['internacionalnaya', 'zaharova', 'kiseleva', 'kommunisticheskaya', 'kommunisticheskaya-reka', 'kommunisticheskaya-krasnaya', 'kommunisticheskaya-sz', 'krasnaya', 'proezd-doma-38', 'rumyanceva', 'voyskovy-yuz', 'voyskovy-sv', 'frunze-sz', 'frunze-yuv', 'engelsa-sever', 'kupaly-sever-a', 'kupaly-sever-b', 'kupaly-sever-c', 'kupaly-yug', 'kupaly-yug2', 'kupaly-yug3', 'kuybysheva']);
 /**
  * Что нарисовано у края проезжей части рядом с точкой бордюра: жёлтая, белая или ничего (переход, зигзаг остановки, примыкание).
  * undefined — это место по снимку не обследовано, решают общие правила.
