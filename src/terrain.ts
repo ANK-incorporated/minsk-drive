@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fall, fallStep } from './embankment';
+import { lift, liftStep } from './roadLift';
 import { freed, resized, type Mesher } from './geom';
 import type { Building, CityMap, V2 } from './types';
 
@@ -28,7 +29,7 @@ export function groundAt(x: number, z: number) {
   if (!grid) return 0;
   const { x0, z0, step, nx, nz, h } = grid, u = Math.max(0, Math.min(nx - 1.001, (x - x0) / step)), v = Math.max(0, Math.min(nz - 1.001, (z - z0) / step));
   const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * nx + i;
-  const y = (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + nx] * (1 - a) + h[k + nx + 1] * a) * b - fall(x, z), c = carved(x, z);
+  const y = (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + nx] * (1 - a) + h[k + nx + 1] * a) * b - fall(x, z) + lift(x, z), c = carved(x, z);
   return c ? y - c * Math.max(0, y - cut!.level) : y;
 }
 /** Уклон в точке: прирост высоты на метр вдоль x и z. */
@@ -109,7 +110,7 @@ function tessellate(g: THREE.BufferGeometry, limit: (x: number, z: number) => nu
  */
 export function drape(scene: THREE.Scene, [bx0, bz0, bx1, bz1]: CityMap['bounds']) {
   if (!grid) return;
-  const limit = (x: number, z: number) => Math.min(fallStep(x, z), carved(x, z) || [-8, 8].some((d) => carved(x + d, z) || carved(x, z + d)) ? 4.5 : 14 + 0.3 * Math.max(0, bx0 - 200 - x, x - bx1 - 200, bz0 - 200 - z, z - bz1 - 200)), m = new THREE.Matrix4(), t = new THREE.Matrix4();
+  const limit = (x: number, z: number) => Math.min(fallStep(x, z), liftStep(x, z), carved(x, z) || [-8, 8].some((d) => carved(x + d, z) || carved(x, z + d)) ? 4.5 : 14 + 0.3 * Math.max(0, bx0 - 200 - x, x - bx1 - 200, bz0 - 200 - z, z - bz1 - 200)), m = new THREE.Matrix4(), t = new THREE.Matrix4();
   const lift = (o: THREE.InstancedMesh) => {
     for (let i = 0; i < o.count; i++) {
       o.getMatrixAt(i, m); const x = m.elements[12], z = m.elements[14], y = groundAt(x, z);
