@@ -63,7 +63,8 @@ const PART = /^(zone|hours|weekend|except|to(Right|Left)|left\d)/;
 export function turnSigns(): TurnSign[] {
   const out: TurnSign[] = [];
   for (const post of POSTS) for (const face of post.faces) {
-    if (face.plates.some((p) => PART.test(p.k))) continue;
+    // turn: null у стороны столба (POSTS) — знак к перекрёстку не относится: начало квартала за перекрёстком, поворот на стоянку (сверка сессии разметки)
+    if (face.plates.some((p) => PART.test(p.k)) || (face as unknown as { turn?: null }).turn === null) continue;
     const t = (face.to * Math.PI) / 180, d: V2 = [Math.sin(t), -Math.cos(t)];
     for (const p of face.plates) { const k = TURN[p.k]; if (k && !p.lanes) out.push({ p: post.p, d, allow: k[0], name: k[1] }); }
   }
