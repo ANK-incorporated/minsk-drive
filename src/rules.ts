@@ -3,6 +3,7 @@ import type { City } from './city';
 import type { Car } from './car';
 import type { Signals } from './signals';
 import { midLine } from './survey';
+import { busLineClosed, laneAt } from './roadModel';
 import type { CityMap, Road, Signal } from './types';
 
 export interface RoadInfo { road: Road | null; onRoad: boolean }
@@ -24,8 +25,9 @@ export class Rules {
     if (this.hold[key] > need) { this.hold[key] = 0; this.fire(key, text); }
   }
   /** После ручного переноса машины старые положения относительно стоп-линий недействительны. */
-  reset() { this.prev.clear(); this.hold = {}; this.last = null; }
+  reset() { this.prev.clear(); this.hold = {}; this.last = null; this.busRun = 0; this.busTold = false; }
   private last: [number, number] | null = null;
+  private busRun = 0; private busTold = false;
 
   update(car: Car, dt: number) {
     for (const k in this.quiet) this.quiet[k] -= dt;
@@ -42,10 +44,21 @@ export class Rules {
       if (kind === 'double') this.fire('double', 'Пересечение двойной сплошной линии', 4);
       else if (kind === 'centre') this.fire('centre', 'Пересечение сплошной осевой линии: выезд на встречную полосу', 4);
       else if (kind === 'island') this.fire('island', 'Заезд на направляющий островок', 4);
-      else if (kind === 'bus') this.fire('bus', 'Пересечение сплошной линии у полосы для автобусов', 4);
+      else if (kind === 'bus') this.fire('bus', 'Пересечение сплошной линии у полосы для маршрутных транспортных средств', 4);
       else if (kind === 'solid') this.fire('solid', 'Пересечение сплошной линии разметки', 4);
     }
     this.last = [car.x, car.z];
+
+    // Движение по полосе для маршрутных транспортных средств (ПДД, п. 124): запрещено всем, кроме них и электромобилей. Заехать можно только там,
+    // где линия не глухая (прерывистая, линия 1.11, разрыв), — для поворота; поэтому метры считаются только вдоль глухой сплошной. Минимального
+    // расстояния в ПДД нет: 12 м — техническая задержка, чтобы не срабатывать от касания линии. Сообщение одно на заезд, пока машина не покинет полосу.
+    // Только на участках сети: там линия и полоса измерены, а на лентах по общим правилам они придуманы.
+    const lane = laneAt(car.x, car.z);
+    if (lane?.kind === 'bus') {
+      const ahead = (lane.d[0] * mx + lane.d[1] * mz) * (lane.side === 'right' ? 1 : -1) > 0.5;
+      if (ahead && kmh > 5 && busLineClosed(lane.section, lane.side as 'left' | 'right', lane.s)) this.busRun += Math.abs(car.v) * dt;
+      if (this.busRun > 12 && !this.busTold) { this.busTold = true; this.count++; this.report('Движение по полосе для маршрутных транспортных средств'); }
+    } else { this.busRun = 0; this.busTold = false; }
 
     const inJunction = this.map.junctions.some((j) => Math.hypot(car.x - j.p[0], car.z - j.p[1]) < j.r + 8);
     const lanes = on.filter((s) => s.o.cls > 0);

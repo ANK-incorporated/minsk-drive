@@ -900,11 +900,18 @@ export function laneAt(x: number, z: number) {
     const h = project(sec, x, z); if (!h || h.s <= h.from || h.s >= h.to) continue;
     const side = h.o >= 0 ? 'right' : 'left', lanes = sec[side], off = Math.abs(h.o); let from = 0;
     for (let k = 0; k < lanes.length; k++) {
-      if (off < from + lanes[k].w) { const mid = (from + lanes[k].w / 2) * (h.o >= 0 ? 1 : -1) - h.o; return { section: sec, side, index: k, kind: lanes[k].kind, centre: [x - h.d[1] * mid, z + h.d[0] * mid] as V2, s: h.s, o: h.o }; }
+      if (off < from + lanes[k].w) { const mid = (from + lanes[k].w / 2) * (h.o >= 0 ? 1 : -1) - h.o; return { section: sec, side, index: k, kind: lanes[k].kind, centre: [x - h.d[1] * mid, z + h.d[0] * mid] as V2, s: h.s, o: h.o, d: h.d as V2 }; }
       from += lanes[k].w;
     }
   }
   return null;
+}
+/** Линия, отделяющая автобусную полосу, на этом метре пути глухая: сплошная без прерывистой рядом (линии 1.11), без штрихов и без разрыва. Где она не глухая, на полосу можно заехать или съехать с неё. */
+export function busLineClosed(sec: Section, side: 'left' | 'right', s: number): boolean {
+  const zone = (side === 'right' ? sec.right_zones : sec.left_zones)?.find(([from, to, , only]) => s >= from && s < to && (!only || only === 'bus'))?.[2];
+  if (zone === 'none' || Array.isArray(zone)) return false;
+  const sds = side === 'right' ? sec.sideDash?.right : sec.sideDash?.left, list = !sds ? [] : typeof sds[0] === 'number' ? [sds as SideDash] : (sds as SideDash[]);
+  return !list.some(([from, to]) => s >= from && s < to);
 }
 /** Точка лежит на участке, размеченном по модели: правила-генераторы здесь свои линии не рисуют. */
 export const inSection = (x: number, z: number, pad = 0.4) => SECTIONS.some((sec) => { const h = project(sec, x, z); return !!h && h.s > h.from && h.s < h.to && h.o < sum(sec.right) + pad && h.o > -sum(sec.left) - pad; });
