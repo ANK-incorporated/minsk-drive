@@ -10,6 +10,8 @@ import { aheadRightSign, mainRoadSign, stopSign, walker } from './textures';
 import type { Move } from './survey';
 import type { V2 } from './types';
 import { buildRoadPosts } from './roadPosts';
+import { PHONE } from './device';
+import { signArt } from './signArt';
 
 /**
  * Дорожные знаки проспекта от цирка до площади Победы и самой площади: что висит на месте, а не что следует из правил.
@@ -676,18 +678,18 @@ const DRAW: Record<Kind, (c: CanvasRenderingContext2D) => void> = {
   },
   main: (c) => c.drawImage(mainRoadSign().image as HTMLCanvasElement, 0, 0), ahead: (c) => c.drawImage(aheadRightSign().image as HTMLCanvasElement, 0, 0),
   tramStop: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; c.fillRect(18, 16, 92, 72); c.fillStyle = INK; c.fillRect(28, 46, 72, 22); c.fillRect(34, 72, 60, 5); c.fillRect(62, 34, 4, 12); c.fillRect(48, 30, 32, 4); c.fillStyle = '#fff'; for (let i = 0; i < 5; i++) c.fillRect(32 + i * 13.5, 50, 10, 9); },
-  keepLeft: (c) => { flip(c); keep(c, 1); }, keepRight: (c) => keep(c, 1), keepRightYellow: (c) => { disc(c, '#c9f01c'); keep(c, 0.84); },
+  keepLeft: (c) => { flip(c); keep(c, 1); }, keepRight: (c) => keep(c, 1), keepRightYellow: (c) => { disc(c, '#c9f01c'); if (!signArt(c, 'keepRight', 10, 10, 108)) keep(c, 0.84); },
   stripes: (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = INK; for (let y = -30; y < 128; y += 40) poly(c, [[0, y], [128, y + 32], [128, y + 52], [0, y + 20]]); },
   uturn: (c) => { board(c, BLUE, '#fff'); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 14; c.beginPath(); c.moveTo(86, 104); c.lineTo(86, 52); c.arc(64, 52, 22, 0, Math.PI, true); c.lineTo(42, 74); c.stroke(); poly(c, [[24, 70], [60, 70], [42, 102]]); },
   m150: (c) => { board(c, '#fff', INK); words(c, '150 м', 34); },
   up20: (c) => upTo(c, '20'), up30: (c) => upTo(c, '30'),
   give: (c) => triangle(c, 1, true),
-  giveYellow: (c) => { board(c, '#f2c230', '#f2c230'); triangle(c, 0.78, true); },
+  giveYellow: (c) => { board(c, '#f2c230', '#f2c230'); if (!signArt(c, 'give', 14, 14, 100)) triangle(c, 0.78, true); },
   // Табличка «Направление главной дороги»: главная — само кольцо, четыре примыкания тонкие
   ring: (c) => { board(c, '#fff', INK); c.fillStyle = '#fff'; c.fillRect(6, 6, 116, 116); c.strokeStyle = INK; c.lineWidth = 5; for (const [a, b, d, e] of [[64, 8, 64, 34], [64, 94, 64, 120], [8, 64, 34, 64], [94, 64, 120, 64]]) { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); } c.lineWidth = 13; c.beginPath(); c.arc(64, 64, 27, 0, 7); c.stroke(); },
   round: (c) => { disc(c, '#fff'); c.fillStyle = BLUE; c.beginPath(); c.arc(64, 64, 57, 0, 7); c.fill(); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 11; for (let k = 0; k < 3; k++) { const a = (k * Math.PI * 2) / 3, b = a - 1.35, x = 64 + Math.cos(b) * 32, y = 64 + Math.sin(b) * 32, t = b - Math.PI / 2; c.beginPath(); c.arc(64, 64, 32, a, b, true); c.stroke(); poly(c, [[x + Math.cos(t) * 18, y + Math.sin(t) * 18], [x + Math.cos(b) * 15, y + Math.sin(b) * 15], [x - Math.cos(b) * 15, y - Math.sin(b) * 15]]); } },
   cross: walker,
-  crossYellow: (c) => { board(c, '#d6ec1f', '#d6ec1f'); c.translate(16, 16); c.scale(0.75, 0.75); walker(c); },
+  crossYellow: (c) => { board(c, '#d6ec1f', '#d6ec1f'); c.translate(16, 16); c.scale(0.75, 0.75); if (!signArt(c, 'cross')) walker(c); },
   crossLeft: (c) => { flip(c); walker(c); },
   crossYellowLeft: (c) => { flip(c); DRAW.crossYellow(c); },
   narrow: (c) => { triangle(c, 1, false); c.strokeStyle = INK; c.lineWidth = 7; c.beginPath(); c.moveTo(50, 100); c.lineTo(50, 52); c.moveTo(82, 100); c.lineTo(82, 86); c.lineTo(70, 70); c.lineTo(70, 52); c.stroke(); },
@@ -793,13 +795,32 @@ const DRAW: Record<Kind, (c: CanvasRenderingContext2D) => void> = {
   oneWay: (c) => { board(c, BLUE, '#fff'); c.fillStyle = '#fff'; c.fillRect(52, 54, 24, 64); poly(c, [[64, 16], [98, 60], [30, 60]]); },
 };
 const KINDS = Object.keys(DRAW) as Kind[], COLS = 8, ROWS = Math.ceil(KINDS.length / COLS);
-/** Все щитки на одном листе: весь участок — одна отрисовка лицевых сторон и одна обратных. */
-function sheet(back: boolean) {
-  const el = document.createElement('canvas'); el.width = COLS * 128; el.height = ROWS * 128; const c = el.getContext('2d')!;
-  KINDS.forEach((k, i) => { c.save(); c.translate((i % COLS) * 128, Math.floor(i / COLS) * 128); c.beginPath(); c.rect(0, 0, 128, 128); c.clip(); DRAW[k](c); c.restore(); });
-  if (back) { c.globalCompositeOperation = 'source-in'; c.fillStyle = '#9aa0a3'; c.fillRect(0, 0, el.width, el.height); c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#70767a'; for (let r = 0; r < ROWS; r++) for (const y of [38, 84]) c.fillRect(0, r * 128 + y, el.width, 7); }
+/**
+ * Клетка листа: рисунок CELL точек и поля PAD вокруг — они заполнены краем рисунка, чтобы издали (уменьшенные копии картинки)
+ * соседний знак не затекал на этот. На телефоне клетка прежняя, 128: память.
+ */
+const CELL = PHONE ? 128 : 192, PAD = 4, STEP = CELL + PAD * 2;
+/** Место рисунка вида k на листе: u слева и справа, v снизу и сверху. */
+const cellUV = (k: Kind) => { const i = KINDS.indexOf(k), x = (i % COLS) * STEP + PAD, y = Math.floor(i / COLS) * STEP + PAD; return [x / (COLS * STEP), (x + CELL) / (COLS * STEP), 1 - (y + CELL) / (ROWS * STEP), 1 - y / (ROWS * STEP)]; };
+/**
+ * Все щитки на одном листе: весь город — одна отрисовка лицевых сторон и одна обратных.
+ * Стандартный знак берётся готовым рисунком (src/signArt.ts), остальное рисует DRAW в клетке 128 × 128, растянутой до CELL.
+ */
+function sheet() {
+  const el = document.createElement('canvas'); el.width = COLS * STEP; el.height = ROWS * STEP; const c = el.getContext('2d')!;
+  const one = document.createElement('canvas'); one.width = one.height = CELL; const d = one.getContext('2d')!;
+  KINDS.forEach((k, i) => {
+    d.save(); d.clearRect(0, 0, CELL, CELL); if (!signArt(d, k, 0, 0, CELL)) { d.scale(CELL / 128, CELL / 128); d.beginPath(); d.rect(0, 0, 128, 128); d.clip(); DRAW[k](d); } d.restore();
+    const x = (i % COLS) * STEP + PAD, y = Math.floor(i / COLS) * STEP + PAD;
+    c.drawImage(one, 0, 0, CELL, 1, x, y - PAD, CELL, PAD); c.drawImage(one, 0, CELL - 1, CELL, 1, x, y + CELL, CELL, PAD); c.drawImage(one, 0, 0, 1, CELL, x - PAD, y, PAD, CELL); c.drawImage(one, CELL - 1, 0, 1, CELL, x + CELL, y, PAD, CELL);
+    c.drawImage(one, x, y);
+  });
+  // Обратная сторона — серый силуэт с двумя рёбрами жёсткости; ей хватает четверти разрешения
+  const rear = document.createElement('canvas'); rear.width = el.width / 4; rear.height = el.height / 4; const r = rear.getContext('2d')!;
+  r.drawImage(el, 0, 0, rear.width, rear.height); r.globalCompositeOperation = 'source-in'; r.fillStyle = '#9aa0a3'; r.fillRect(0, 0, rear.width, rear.height);
+  r.globalCompositeOperation = 'source-atop'; r.fillStyle = '#70767a'; for (let row = 0; row < ROWS; row++) for (const y of [38, 84]) r.fillRect(0, (row * STEP + PAD + (y * CELL) / 128) / 4, rear.width, (7 * CELL) / 128 / 4);
   // whole — на телефоне лицевой лист не уменьшается вдвое (src/slim.ts): иначе цифры на табличках не читаются
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.whole = !back; return t;
+  return [el, rear].map((e, i) => { const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.whole = !i; return t; });
 }
 /**
  * Во сколько раз щитки в игре крупнее настоящих (решение владельца 31.12.2026: круг 105 см вместо 70).
@@ -890,7 +911,7 @@ export function buildRealSigns(scene: THREE.Scene, lamps: V2[], note: (kind: 'si
     if (mast && high > mast.height) tube(X, Z, 0.045, mast.height - 0.1, high);
     if (stand && high > 4) tube(X, Z, 0.045, 4, high);
     for (const f of faces) for (const { k, w, h, y, out } of f.put) {
-      const i = KINDS.indexOf(k), u0 = (i % COLS) / COLS, v1 = 1 - Math.floor(i / COLS) / ROWS, u1 = u0 + 1 / COLS, v0 = v1 - 1 / ROWS, l = f.at(-out - w / 2, -gap), r = f.at(-out + w / 2, -gap), l2 = f.at(-out - w / 2, -gap + 0.02), r2 = f.at(-out + w / 2, -gap + 0.02);
+      const [u0, u1, v0, v1] = cellUV(k), l = f.at(-out - w / 2, -gap), r = f.at(-out + w / 2, -gap), l2 = f.at(-out - w / 2, -gap + 0.02), r2 = f.at(-out + w / 2, -gap + 0.02);
       front.wall(r, l, y - h / 2, r, l, y + h / 2, white, [u1, u0], [v0, v1]); back.wall(l2, r2, y - h / 2, l2, r2, y + h / 2, white, [u0, u1], [v0, v1]);
       if (out) for (const dy of [-1, 1]) { // две трубы кронштейна за щитком
         const e = y + dy * Math.min(0.3, h / 2 - 0.06), [p, q] = out > 0 ? [f.at(-out, -gap + 0.05), f.at(0, -gap + 0.05)] : [f.at(0, -gap + 0.05), f.at(-out, -gap + 0.05)];
@@ -901,8 +922,8 @@ export function buildRealSigns(scene: THREE.Scene, lamps: V2[], note: (kind: 'si
   }
   if (import.meta.env.DEV) console.info('Знаки по панорамам: сторон сдвинуто вбок от светофора', moved.side, ', поднято', moved.up);
   buildRoadPosts(scene);
-  const t = sheet(false), o = { alphaTest: 0.5, roughness: 0.5 };
-  const mats = [new THREE.MeshStandardMaterial({ ...o, map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.15 }), new THREE.MeshStandardMaterial({ ...o, map: sheet(true), metalness: 0.4 }), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 }), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide })];
+  const [t, rear] = sheet(), o = { alphaTest: 0.5, roughness: 0.5 };
+  const mats = [new THREE.MeshStandardMaterial({ ...o, map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.15 }), new THREE.MeshStandardMaterial({ ...o, map: rear, metalness: 0.4 }), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 }), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide })];
   // Щитки поднимаются на рельеф целиком, по высоте земли у своей опоры (settleSigns): общий подъём «каждой вершины по земле под ней»
   // на уклоне перекашивал широкие щиты. Поэтому сетки помечены level, и рельеф их не трогает.
   all.forEach((m, i) => { const mesh = new THREE.Mesh(m.geometry(), mats[i]); mesh.userData.level = true; scene.add(mesh); pending.push({ mesh, runs: runs[i] }); });

@@ -23,6 +23,7 @@ import { buildPromenade, onPromenade, promenadeLawns, promenadePlants, promenade
 import { buildTram, tramGround, tramLamps, tramPlatforms, tramStop, tramStreet, tramWalls } from './tram';
 import { avenueLamps, buildRealSigns, signsKnown } from './realSigns';
 import { signalBlocks } from './signals';
+import { loadSignArt } from './signArt';
 import { detailNear, scatter as placeModel } from './squareKit';
 import { StreetKit, avenuePlants, cornerLamps, lampKinds, lampPaint, plantBeds, treeOf, type LampKind, type Plant } from './street';
 import * as tex from './textures';
@@ -139,7 +140,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   if (ROADS_ONLY) noFall(); carveRiver(map); await stage('Дороги и разметка'); buildGround(map, scene, roads);
   for (const [a, b] of barrierWalls) walls.add(a, b, { id: 0, kind: 'barrier', h: 0.7, min: 0, outer: [a, b], holes: [] }, 3);
   await stage('Здания'); if (DETAIL === 4) buildBuildings(map, scene, walls); else if (DETAIL >= 2) buildBoxes(map, scene, walls);
-  await stage('Деревья, знаки, фонари'); await Promise.all(ROADS_ONLY ? [loadSquare(false)] : [loadSquare(true), loadTrees(), loadMetro()]); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
+  await stage('Деревья, знаки, фонари'); await Promise.all(ROADS_ONLY ? [loadSquare(false), loadSignArt()] : [loadSquare(true), loadTrees(), loadMetro(), loadSignArt()]); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
   const victory = ROADS_ONLY ? { tick: () => {}, night: () => {} } : buildVictory(scene, (x, z) => onSurface(map, x, z), note); nightHooks.push(victory.night, flow.night); if (!ROADS_ONLY) buildScreen(scene, note); if (!ROADS_ONLY) nightHooks.push(buildPark(map, scene, walls), buildMetro(scene, walls));
   if (!ROADS_ONLY) { blockSquare((a, b, o) => walls.add(a, b, o, 3)); promenadeWalls((a, b, o) => walls.add(a, b, o, 3)); tickHooks.push(buildPromenade(scene, note)); tramWalls((a, b, o) => walls.add(a, b, o, 3)); buildTram(scene, note); }
   // Глубина захода на проезжую часть, м: внутри настоящего контура — расстояние до его края, иначе — до края ленты дороги
