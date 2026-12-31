@@ -207,7 +207,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   };
   const base = new Mesher(), S = 3000; base.flat([[-S, -S], [S, -S], [S, S], [-S, S]], [], 0, C('#b3aea4')); layer(base, tex.pbr('paving', 0.3), 1, 1.9); riverStencil(map, scene, scene.children.at(-1)!, ROADS_ONLY ? [] : [...metroHoles(), ...exitHoles()]);
   // Вокруг площади Победы тротуары — мелкая серая брусчатка, как на панорамах
-  const plazaSide = new Mesher(); if (SIDEWALKS) plazaSide.flat(Array.from({ length: 48 }, (_, i): V2 => [420 + Math.cos(i * 0.1309) * 112, -288 + Math.sin(i * 0.1309) * 112]), [], 0, C('#a9a7a1')); layer(plazaSide, null, 0.9).map = tex.pavers(-0.694);
+  const plazaSide = new Mesher(); if (SIDEWALKS) plazaSide.flat(Array.from({ length: 48 }, (_, i): V2 => [420 + Math.cos(i * 0.1309) * 112, -288 + Math.sin(i * 0.1309) * 112]), [], 0, C('#a9a7a1')); if (plazaSide.tris) layer(plazaSide, null, 0.9).map = tex.pavers(-0.694);
   const green = new Mesher(), tint = { park: '#a9cf6e', grass: '#b3d877', wood: '#8cb060', pitch: '#74c47a', water: '' };
   for (const k of ['park', 'grass', 'wood', 'pitch'] as const) for (const a of map.areas) if (a.kind === k) green.flat(a.outer, a.holes, 0, C(tint[k])); if (!ROADS_ONLY) { promenadeLawns(green); kerbLawns(green); }
   layer(green, tex.pbr('grass', 0.17), 1, 1.5);
@@ -217,7 +217,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   if (SIDEWALKS) for (const r of map.roads) if (r.cls >= 2) r.pts.forEach((p, i) => { const q = r.pts[i + 1]; if (!q) return; const [m, c] = side([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]); m.ribbon([p, q], r.width + 7, 0, c); });
   // Плитка от бордюра настоящего контура наружу; то, что попадает внутрь, закроет асфальт. У площади тротуары шире
   if (SIDEWALKS) for (const s of map.surfaces) for (const r of [s.outer, ...s.holes]) r.forEach((p, i) => { const q = r[(i + 1) % r.length], near = Math.min(toStar(p), toStar(q)) < 100; if (!near) pave.ribbon([p, q], 7, 0, slab); });
-  layer(pave, tex.pbr('paving', 0.4), 1, 1.5); layer(setts, null, 0.9).map = tex.pavers(-0.694);
+  layer(pave, tex.pbr('paving', 0.4), 1, 1.5); if (setts.tris) layer(setts, null, 0.9).map = tex.pavers(-0.694);
   // Тротуары проспекта — мелкая брусчатка с красной полосой у бордюра
   const brick = new Mesher(), avenue = map.roads.filter((r) => SIDEWALKS && r.cls >= 4 && /Независимости|Незалежнасці/.test(r.name));
   for (const r of avenue) brick.ribbon(r.pts, r.width + 7, 0, C('#d8cbb8')); for (const r of avenue) brick.ribbon(r.pts, r.width + 3, 0, C('#b9776a')); for (const r of avenue) brick.ribbon(r.pts, r.width + 1.6, 0, C('#d8cbb8'));
