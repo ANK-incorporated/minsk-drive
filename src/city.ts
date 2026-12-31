@@ -627,6 +627,14 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
 }
 
 // ---------- Деревья, фонари, знаки ----------
+/**
+ * Проспект Независимости — маршрут, который доводится до «только снятое с натуры» (решение владельца 31.12.2026).
+ * На нём выключено то, чьё место придумано правилом: саженцы в клумбах «между фонарями» (avenuePlants в src/street.ts)
+ * и скамейки с урнами «каждые 36 метров». Владелец увидел такие деревья перед знаками у перекрёстка с Янки Купалы,
+ * а на панораме 2026 года их там нет. Настоящие посадки и скамейки возвращать поштучно по снимку или панораме
+ * (как саженцы у дома 37 на Киселёва — streetSaplings в src/victory.ts). На остальных улицах правила пока работают.
+ */
+const AVENUE_BY_RULE = false, AVENUE = /Независимости|Незалежнасці/;
 function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, walls: SegGrid<Building>) {
   const island = victoryIsland(map);
   const onRoad = (x: number, z: number, pad: number) => roads.near(x, z).some((s) => s.dist < s.o.width / 2 + pad) || onSurface(map, x, z) || (!ROADS_ONLY && (inMetro(x, z, pad) || inExit(x, z, pad)));
@@ -682,7 +690,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   }
   const free = (x: number, z: number) => !onRoad(x, z, 0.9) && !boxes.some((k) => x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1);
   for (const l of lamps) note('lamp', l.p[0], l.p[1]);
-  if (!ROADS_ONLY) plants.push(...(island.length ? [...victoryPlants(), ...streetSaplings((x, z) => onSurface(map, x, z)), ...gardenPlants((x, z) => !onRoad(x, z, 0.9) && !map.buildings.some((b) => inRing(x, z, b.outer)), wallAt)] : []), ...promenadePlants(), ...avenuePlants(map, lamps.map((l) => l.p), free)); if (!ROADS_ONLY) plantBeds(scene, plants); lampPosts.push(...lamps.map((l) => ({ p: l.p, h: 7 }))); if (!ROADS_ONLY) tickHooks.push(plantForest(scene, [...trees, ...plants.map(treeOf)], walls));
+  if (!ROADS_ONLY) plants.push(...(island.length ? [...victoryPlants(), ...streetSaplings((x, z) => onSurface(map, x, z)), ...gardenPlants((x, z) => !onRoad(x, z, 0.9) && !map.buildings.some((b) => inRing(x, z, b.outer)), wallAt)] : []), ...promenadePlants(), ...(AVENUE_BY_RULE ? avenuePlants(map, lamps.map((l) => l.p), free) : [])); if (!ROADS_ONLY) plantBeds(scene, plants); lampPosts.push(...lamps.map((l) => ({ p: l.p, h: 7 }))); if (!ROADS_ONLY) tickHooks.push(plantForest(scene, [...trees, ...plants.map(treeOf)], walls));
   // Плафоны и пятна света под фонарями: включаются в сумерках. Пятно умножает цвет земли, а не прибавляется к нему: видно, где трава, а где асфальт; проёмы лестниц (трафарет 1) не закрывает
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xe4e4dc }), glowMat = new THREE.MeshBasicMaterial({ map: tex.glow(), transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, premultipliedAlpha: true, opacity: 0, stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1 });
   for (const e of lampSets) { tickHooks.push(swapLamps(placeLamps(e.g.bulb, bulbMat, e.list), e.g, 'bulb')); }
@@ -697,7 +705,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   // Скамейки и урны вдоль тротуаров проспекта
   const kit = new StreetKit();
   for (const r of map.roads) {
-    if (r.cls < 4 || !r.name || r.round) continue; let s0 = 0;
+    if (r.cls < 4 || !r.name || r.round || (!AVENUE_BY_RULE && AVENUE.test(r.name))) continue; let s0 = 0;
     for (let i = 1; i < r.pts.length; i++) {
       const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], off = r.width / 2 + 4.6;
       for (let s = 36 - (s0 % 36); s < len; s += 36) {
