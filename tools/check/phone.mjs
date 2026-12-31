@@ -11,9 +11,10 @@ process.env.CHROME_REAL = process.env.CHROME ?? '/usr/bin/google-chrome'; proces
 const { launch, URL_BASE } = await import('./browser.mjs');
 let failed = false;
 for (const mb of limits) {
-  process.env.GAME_MEM = mb + 'M'; let state = 'загрузилась', browser; const t0 = Date.now();
+  process.env.GAME_MEM = mb + 'M'; let state = 'загрузилась', browser, t0 = Date.now();
   try {
-    browser = await launch(); process.env.GAME_NO_QUEUE = '1'; const page = await browser.newPage({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.6, hasTouch: true, isMobile: true });
+    browser = await launch(); t0 = Date.now(); process.env.GAME_NO_QUEUE = '1'; // секундомер — после очереди: ожидание чужого браузера не загрузка
+    const page = await browser.newPage({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.6, hasTouch: true, isMobile: true });
     let dead = false; page.on('crash', () => { dead = true; }); browser.on('disconnected', () => { dead = true; });
     await page.goto(URL_BASE + query, { timeout: 150000 });
     await Promise.race([page.waitForFunction('window.game', null, { timeout: 240000 }), new Promise((_, no) => { const t = setInterval(() => { if (dead) { clearInterval(t); no(new Error('упала')); } }, 500); })]);
