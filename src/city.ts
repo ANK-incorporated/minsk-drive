@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
-import { HOUSE_PATCHES } from './housePatches';
+import { HOUSE_PATCHES, HOUSE_SHIFTS } from './housePatches';
 import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inJunctionHole, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas } from './roadModel';
 import { EXTRA_SIGNALS, settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
@@ -87,6 +87,7 @@ const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: string) => Promise<void> = async () => {}): Promise<City> {
   { const gone = droppedRoads(); if (gone.size) map.roads = map.roads.filter((r) => !gone.has(r.id)); } // дороги, чьё место занял перекрёсток сети
   for (const b of map.buildings) { const fix = HOUSE_PATCHES[b.id]; if (fix) b.outer = fix.map((q) => [q[0], q[1]] as V2); } // дома, чей контур заходил на проезжую часть
+  for (const b of map.buildings) { const by = HOUSE_SHIFTS[b.id]; if (by) for (const ring of [b.outer, ...b.holes]) for (const q of ring) { q[0] += by[0]; q[1] += by[1]; } } // дома нужной формы, но не на своём месте
   for (const r of map.roads) { const fix = ROAD_PATCHES[r.id]; if (fix) r.pts = fix.map((q) => [q[0], q[1]] as V2); } // оси проездов, поправленные по замеру
   map.surfaces = map.surfaces.filter((s) => !(s.id in SURFACE_SKIP) && !JUNCTIONS.some((j) => j.instead?.includes(s.id))); // только контуры, сверенные со снимком; место, переведённое в сеть дорог, берётся из неё
   // Ручные правки контура из OSM по снимку — до всего, что читает map.surfaces (в том числе островок монумента)
