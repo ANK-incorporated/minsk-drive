@@ -60,10 +60,10 @@ const released = new WeakSet<Src>();
  * Телефон: холст, с которого текстура уже отправлена в видеокарту, больше не нужен — обнуляем его размер, и память уходит сразу
  * (в телефонном виде таких холстов на 60 МБ; сама уборка мусора их не трогает, пока жива текстура). Отдаётся только холст,
  * все текстуры которого уже залиты; ночные огни и всё, что ещё ни разу не рисовалось, подберут следующие вызовы.
- * Холсты под dynamic (приборы машины перерисовываются) не трогаются. После этого перезалить текстуру нечем: если видеокарта
- * потеряет контекст, страницу нужно перезагрузить (см. main.ts). Возвращает, сколько мегабайт отдано.
+ * Холсты под dynamic (приборы машины перерисовываются) не трогаются. После этого перезалить текстуру нечем: при потере контекста
+ * видеокарты страница перезагружается (так уже сделано в main.ts из-за геометрии). Возвращает, сколько мегабайт отдано.
  */
-export function releasePictures(scene: THREE.Scene, renderer: THREE.WebGLRenderer, dynamic: THREE.Object3D) {
+export function releasePictures(scene: THREE.Scene, renderer: THREE.WebGLRenderer, dynamic: THREE.Object3D, force = false) {
   const users = new Map<Src, THREE.Texture[]>(), keep = new Set<Src>();
   const see = (v: unknown, live: boolean) => {
     const t = v as THREE.Texture; if (!t || !t.isTexture || !t.source || !(t.source.data instanceof HTMLCanvasElement)) return;
@@ -81,7 +81,10 @@ export function releasePictures(scene: THREE.Scene, renderer: THREE.WebGLRendere
   const sent = (t: THREE.Texture) => { const p = renderer.properties.get(t) as { __webglTexture?: unknown; __version?: number }; return !!p.__webglTexture && p.__version === t.version; };
   let bytes = 0;
   for (const [source, list] of users) {
-    const el = source.data as HTMLCanvasElement; if (keep.has(source) || released.has(source) || !el.width || !list.every(sent)) continue;
+    const el = source.data as HTMLCanvasElement; if (keep.has(source) || released.has(source) || !el.width) continue;
+    // force — перед последним этапом загрузки: готовые холсты заливаются сразу, не дожидаясь первого кадра, чтобы их память ушла до того, как видеокарта получит геометрию
+    if (force) for (const t of list) if (t.version > 0 && !sent(t)) renderer.initTexture(t);
+    if (!list.every(sent)) continue;
     bytes += el.width * el.height * 4; el.width = el.height = 0; released.add(source);
   }
   return bytes / 1048576;

@@ -310,7 +310,10 @@ async function start() {
   setQuality(pick(QUALITY, q.get('q') ?? saved, TOUCH ? 'low' : 'medium')); setTime(pick(TIMES, q.get('time'), 'day')); setWet(q.has('wet'));
   setOverview(!q.has('drive')); if (overview) fly(q.get('place') ?? 'Весь район', true);
   // Материалы готовятся заранее, чтобы первый кадр не подвисал; если это затянется, не ждём дольше 20 секунд
-  await stage('Материалы и свет'); await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise((done) => setTimeout(done, 20000))]);
+  await stage('Материалы и свет');
+  // Телефон: текстуры с холстов уходят в видеокарту раньше геометрии, и холсты сразу отдаются (около 55 МБ) — на последнем этапе память страницы и видеокарты не складываются
+  if (HALF_TEXTURES) releasePictures(scene, renderer, car.mesh, true);
+  await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise((done) => setTimeout(done, 20000))]);
   $('#load-bar').style.width = '100%'; $('#load').classList.add('done'); setTimeout(() => $('#load').remove(), 500);
   // Счётчик кадров (?fps): кадров в секунду, треугольников и вызовов отрисовки в кадре — чтобы сравнивать «до» и «после» на своём устройстве
   // Время сборки сайта (минское) — чтобы на телефоне было видно, новая версия открыта или старая из памяти браузера
@@ -320,14 +323,13 @@ async function start() {
   // Видеокарта иногда «теряет» страницу (телефон в фоне): копий геометрии в памяти страницы больше нет, поэтому при возврате страница перезагружается
   renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault()); renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
   let last = performance.now(), acc = 0; const H = 1 / 120;
-  let lostHook = false;
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt; nowSec = now / 1000; skids.tick(nowSec); sound.tick({ v: car.v, rpm: car.rpm, throttle: car.throttle, slide: car.slide, bump: car.bumps }, dt, !overview && !document.hidden);
     drawn++; if (drawn === 1) warmAll(scene, true); else if (drawn === 4) warmAll(scene, false);
     // картинки, которые догрузились позже (листва, модель машины), уменьшаются следующими вызовами
     if (HALF_TEXTURES && drawn < 3000 && drawn % 120 === 5) slimTextures(scene, car.mesh);
-    // Холсты уже залитых текстур отдаются сразу после первых кадров и потом изредка (ночные огни, поздние картинки). Перезалить их после потери контекста нечем — тогда перезагрузка
-    if (HALF_TEXTURES && drawn < 6000 && (drawn === 9 || drawn % 120 === 30) && releasePictures(scene, renderer, car.mesh) > 0 && !lostHook) { lostHook = true; renderer.domElement.addEventListener('webglcontextrestored', () => location.reload()); }
+    // Холсты уже залитых текстур отдаются сразу после первых кадров и потом изредка (ночные огни, поздние картинки). Перезалить их после потери контекста нечем — страница тогда перезагружается (см. ниже)
+    if (HALF_TEXTURES && drawn < 6000 && (drawn === 9 || drawn % 120 === 30)) releasePictures(scene, renderer, car.mesh);
     if (TILES) { cullTiles(camera.position, plan ? Infinity : (scene.fog as THREE.Fog).far, overview ? orbit.target : camera.position); }
     if (meter) { frames++; if (now - since >= 1000) { meter.textContent = `${Math.round((frames * 1000) / (now - since))} кадров/с · ${(renderer.info.render.triangles / 1e6).toFixed(2)} млн треугольников · ${renderer.info.render.calls} вызовов${TILES ? '' : ' · без нарезки'}${BUILD ? ` · сборка ${BUILD}` : ''}`; frames = 0; since = now; } renderer.info.reset(); }
     if (overview) { acc = 0; signals.update(dt); moveOverview(dt); }
