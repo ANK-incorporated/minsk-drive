@@ -53,7 +53,7 @@ export const shops = () => canvas(1024, 256, (c) => {
 /** «Пешеходный переход» по панораме x+0261_z-0140 h069: у знака справа от дороги человек идёт влево, под ним три полосы «зебры». */
 export const walker = (c: CanvasRenderingContext2D) => {
   const shape = (pts: number[][]) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
-  c.fillStyle = '#fff'; c.fillRect(3, 3, 122, 122); c.fillStyle = '#1556a8'; c.fillRect(8, 8, 112, 112); c.fillStyle = '#fff'; shape([[64, 12], [116, 101], [12, 101]]);
+  c.fillStyle = '#fff'; c.fillRect(3, 3, 122, 122); c.fillStyle = '#0d69e1'; c.fillRect(8, 8, 112, 112); c.fillStyle = '#fff'; shape([[64, 12], [116, 101], [12, 101]]);
   c.fillStyle = c.strokeStyle = '#111'; c.lineWidth = 7; c.lineCap = c.lineJoin = 'round';
   c.beginPath(); c.arc(60, 33, 5.5, 0, 7); c.fill();
   c.beginPath(); for (const l of [[66, 43, 65, 62, 51, 76, 46, 94], [66, 70, 82, 94]]) l.forEach((v, i) => { if (i % 2) i > 1 ? c.lineTo(l[i - 1], v) : c.moveTo(l[0], v); }); c.stroke();
@@ -62,7 +62,7 @@ export const walker = (c: CanvasRenderingContext2D) => {
 };
 export const crossingSign = () => canvas(128, 128, walker, false);
 export const giveWaySign = () => canvas(128, 128, (c) => {
-  c.clearRect(0, 0, 128, 128); c.fillStyle = '#fff'; c.strokeStyle = '#d3202a'; c.lineWidth = 17; c.lineJoin = 'round';
+  c.clearRect(0, 0, 128, 128); c.fillStyle = '#fff'; c.strokeStyle = '#ff0000'; c.lineWidth = 17; c.lineJoin = 'round';
   c.beginPath(); c.moveTo(12, 16); c.lineTo(116, 16); c.lineTo(64, 108); c.closePath(); c.fill(); c.stroke();
 }, false);
 
@@ -125,20 +125,20 @@ const round = (c: CanvasRenderingContext2D, fill: string, ring?: string) => {
   if (ring) { c.strokeStyle = ring; c.lineWidth = 15; c.beginPath(); c.arc(64, 64, 51, 0, 7); c.stroke(); }
 };
 export const speedSign = (limit: number) => canvas(128, 128, (c) => {
-  round(c, '#fff', '#d3202a'); c.fillStyle = '#111'; c.font = 'bold 58px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(limit), 64, 68);
+  round(c, '#fff', '#ff0000'); c.fillStyle = '#111'; c.font = 'bold 58px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(limit), 64, 68);
 }, false);
-export const noEntrySign = () => canvas(128, 128, (c) => { round(c, '#d3202a'); c.fillStyle = '#fff'; c.fillRect(22, 52, 84, 24); c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(64, 64, 58, 0, 7); c.stroke(); }, false);
+export const noEntrySign = () => canvas(128, 128, (c) => { round(c, '#ff0000'); c.fillStyle = '#fff'; c.fillRect(22, 52, 84, 24); c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(64, 64, 58, 0, 7); c.stroke(); }, false);
 export const oneWaySign = () => canvas(128, 128, (c) => {
-  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#1556a8'; c.fillRect(4, 4, 120, 120);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#0d69e1'; c.fillRect(4, 4, 120, 120);
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(64, 14); c.lineTo(102, 60); c.lineTo(78, 60); c.lineTo(78, 114); c.lineTo(50, 114); c.lineTo(50, 60); c.lineTo(26, 60); c.fill();
 }, false);
 export const busStopSign = () => canvas(128, 128, (c) => {
-  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#1556a8'; c.fillRect(4, 4, 120, 120); c.fillStyle = '#fff'; c.fillRect(20, 26, 88, 76);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#0d69e1'; c.fillRect(4, 4, 120, 120); c.fillStyle = '#fff'; c.fillRect(20, 26, 88, 76);
   c.fillStyle = '#111'; c.fillRect(30, 44, 68, 36); c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) c.fillRect(35 + i * 15, 49, 11, 12);
   c.fillStyle = '#111'; for (const x of [44, 84]) { c.beginPath(); c.arc(x, 82, 7, 0, 7); c.fill(); }
 }, false);
 export const lanesSign = (moves: Move[]) => canvas(128, 128, (c) => {
-  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#1556a8'; c.fillRect(4, 4, 120, 120); c.fillStyle = '#fff';
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#0d69e1'; c.fillRect(4, 4, 120, 120); c.fillStyle = '#fff';
   const n = moves.length, w = 112 / n, across = Math.min(20, w / 2.3); // пикселей на метр поперёк: стрелка шириной до 2 м
   moves.forEach((m, i) => {
     const x = 8 + w * (i + 0.5);
@@ -148,16 +148,16 @@ export const lanesSign = (moves: Move[]) => canvas(128, 128, (c) => {
 }, false);
 export const stopSign = () => canvas(128, 128, (c) => {
   const oct = (r: number, fill: string) => { c.fillStyle = fill; c.beginPath(); for (let i = 0; i < 8; i++) { const a = ((i + 0.5) * Math.PI) / 4; c.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } c.fill(); };
-  c.clearRect(0, 0, 128, 128); oct(66, '#fff'); oct(61, '#d3202a'); c.fillStyle = '#fff'; c.font = 'bold 40px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('STOP', 64, 67);
+  c.clearRect(0, 0, 128, 128); oct(66, '#fff'); oct(61, '#ff0000'); c.fillStyle = '#fff'; c.font = 'bold 40px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('STOP', 64, 67);
 }, false);
 export const noTurnSign = (left: boolean) => canvas(128, 128, (c) => {
-  round(c, '#fff', '#d3202a'); c.save(); if (left) { c.translate(128, 0); c.scale(-1, 1); }
+  round(c, '#fff', '#ff0000'); c.save(); if (left) { c.translate(128, 0); c.scale(-1, 1); }
   c.strokeStyle = c.fillStyle = '#111'; c.lineWidth = 10; c.beginPath(); c.moveTo(50, 98); c.lineTo(50, 60); c.lineTo(78, 60); c.stroke(); c.beginPath(); c.moveTo(98, 60); c.lineTo(76, 45); c.lineTo(76, 75); c.fill(); c.restore();
-  c.strokeStyle = '#d3202a'; c.lineWidth = 12; c.beginPath(); const k = left ? 1 : -1; c.moveTo(64 - k * 36, 28); c.lineTo(64 + k * 36, 100); c.stroke();
+  c.strokeStyle = '#ff0000'; c.lineWidth = 12; c.beginPath(); const k = left ? 1 : -1; c.moveTo(64 - k * 36, 28); c.lineTo(64 + k * 36, 100); c.stroke();
 }, false);
 /** «Движение прямо или направо». */
 export const aheadRightSign = () => canvas(128, 128, (c) => {
-  round(c, '#1556a8'); c.fillStyle = '#fff'; c.fillRect(48, 44, 10, 62); c.fillRect(48, 66, 32, 10);
+  round(c, '#0d69e1'); c.fillStyle = '#fff'; c.fillRect(48, 44, 10, 62); c.fillRect(48, 66, 32, 10);
   c.beginPath(); c.moveTo(53, 18); c.lineTo(70, 46); c.lineTo(36, 46); c.fill(); c.beginPath(); c.moveTo(106, 71); c.lineTo(78, 54); c.lineTo(78, 88); c.fill();
 }, false);
 /** Обратная сторона знака: оцинкованный лист той же формы с рёбрами жёсткости и хомутами крепления. */
@@ -173,7 +173,7 @@ export const mainRoadSign = () => canvas(128, 128, (c) => {
   c.fillStyle = '#fff'; c.fillRect(-43, -43, 86, 86); c.fillStyle = '#111'; c.fillRect(-40, -40, 80, 80); c.fillStyle = '#fff'; c.fillRect(-38, -38, 76, 76); c.fillStyle = '#f5c400'; c.fillRect(-25, -25, 50, 50);
 }, false);
 export const roundaboutSign = () => canvas(128, 128, (c) => {
-  round(c, '#1556a8'); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 11; c.beginPath(); c.lineWidth = 3; c.arc(64, 64, 58, 0, 7); c.stroke(); c.lineWidth = 11;
+  round(c, '#0d69e1'); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 11; c.beginPath(); c.lineWidth = 3; c.arc(64, 64, 58, 0, 7); c.stroke(); c.lineWidth = 11;
   for (let k = 0; k < 3; k++) {
     const a = (k * Math.PI * 2) / 3, b = a - 1.35; c.beginPath(); c.arc(64, 64, 30, a, b, true); c.stroke();
     const x = 64 + Math.cos(b) * 30, y = 64 + Math.sin(b) * 30, t = b - Math.PI / 2;
