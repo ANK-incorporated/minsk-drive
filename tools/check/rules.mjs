@@ -34,6 +34,17 @@ const out = await page.evaluate(async () => {
   // Полоса для маршрутных ТС на том же участке: за мостом линия глухая (едем 40 м по полосе и по соседней общей; путь s — от юго-западного конца моста), а перед площадью — линия 1.11 (s 174…262), там заезд разрешён
   const along = (s, o, len) => { const P = game.SECTIONS.find((q) => q.id === 'prospekt-cirk-pobedy'), R = P.ref.slice(P.zero ?? 0); let i = 1, t = s; for (; i < R.length - 1; i++) { const l = Math.hypot(R[i][0] - R[i - 1][0], R[i][1] - R[i - 1][1]); if (t <= l) break; t -= l; } const a = R[i - 1], b = R[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; car.place([a[0] + e[0] * t - e[1] * o, a[1] + e[1] * t + e[0] * o], e); fresh(); let seen = ''; run(len / 10, () => { car.v = 10; if (toast()) seen = toast(); }); return seen; };
   out.busDrive = along(90, 10.3, 40); out.busNear = along(90, 7.5, 40); out.busTurn = along(190, 10.3, 60);
+  // Стрелки на полосах: подъезд проспекта к Янки Купалы с запада, вторая полоса от осевой — «только прямо» (o = 4,95), первая — «налево» (o = 2,05).
+  // Прямо через перекрёсток — без нарушения; налево со второй полосы — нарушение; налево с первой — нет. Поворот задаётся переносом машины на выезд к северу.
+  {
+    const P = game.SECTIONS.find((q) => q.id === 'prospekt-engelsa-kupaly'), a = P.ref[P.ref.length - 2], b = P.ref[P.ref.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    const from = (o) => { car.place([b[0] - e[0] * 17 - e[1] * o, b[1] - e[1] * 17 + e[0] * o], e); fresh(); }, seen = new Set(), watch = () => { car.v = 9; if (toast()) seen.add(toast()); };
+    const left = [e[1], -e[0]], found = () => [...seen].filter((t) => /разметка разрешает|крайней левой/.test(t)).join(' | ');
+    const turnLeft = () => { run(2.6, watch); car.place([b[0] + e[0] * 10 + left[0] * 4, b[1] + e[1] * 10 + left[1] * 4], left); run(4, watch); };
+    from(4.95); run(7, watch); out.straight = found(); seen.clear();
+    from(4.95); turnLeft(); out.wrongLeft = found(); seen.clear();
+    from(2.05); turnLeft(); out.rightLeft = found(); seen.clear();
+  }
   // Согласованность: в группе не горит зелёный обеим фазам сразу
   let conflict = 0; for (let t = 0; t < 60; t += 0.5) { signals.time = t; const m = {}; for (const s of map.signals) if (['green','blink','yellow'].includes(signals.state(s))) (m[s.g] ??= new Set()).add(s.phase); conflict += Object.values(m).filter(x => x.size > 1).length; } out.conflict = conflict;
   // Столкновение: в стену самого длинного здания
@@ -58,6 +69,9 @@ want(/Пересечение.*маршрутных/.test(out.lineBus), 'пере
 want(/Движение по полосе/.test(out.busDrive), 'движение по полосе маршрутных ТС замечено: ' + out.busDrive);
 want(out.busNear === '', 'езда по соседней общей полосе — не нарушение' + (out.busNear ? ': ' + out.busNear : ''));
 want(out.busTurn === '', 'заезд на полосу через прерывистую для поворота — не нарушение' + (out.busTurn ? ': ' + out.busTurn : ''));
+want(out.straight === '', 'прямо с полосы «только прямо» — не нарушение' + (out.straight ? ': ' + out.straight : ''));
+want(/Поворот налево с полосы/.test(out.wrongLeft), 'поворот налево с полосы «только прямо» замечен: ' + out.wrongLeft);
+want(out.rightLeft === '', 'поворот налево с полосы «налево» — не нарушение' + (out.rightLeft ? ': ' + out.rightLeft : ''));
 want(out.rightTurn > 0.3, 'руль вправо уводит машину вправо');
 want(out.to60 > 2 && out.to60 < 12, `разгон до 60 км/ч за ${out.to60} с`);
 want(out.brake60 > 5 && out.brake60 < 40, `тормозной путь с 60 км/ч: ${out.brake60} м`);

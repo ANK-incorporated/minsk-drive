@@ -1604,6 +1604,11 @@ export function inJunction(x: number, z: number) {
   for (const j of JUNCTIONS) { if (!j.tram) continue; let inside = false; const r = j.outer; for (let i = 0, k = r.length - 1; i < r.length; k = i++) if (r[i][1] > z !== r[k][1] > z && x < ((r[k][0] - r[i][0]) * (z - r[i][1])) / (r[k][1] - r[i][1]) + r[i][0]) inside = !inside; if (inside) return true; }
   return false;
 }
+/** Перекрёсток сети, внутри контура которого лежит точка (для правил: въезд на перекрёсток и выезд с него). */
+export function junctionAt(x: number, z: number): Junction | null {
+  for (const j of JUNCTIONS) { let inside = false; const r = j.outer; for (let i = 0, k = r.length - 1; i < r.length; k = i++) if (r[i][1] > z !== r[k][1] > z && x < ((r[k][0] - r[i][0]) * (z - r[i][1])) / (r[k][1] - r[i][1]) + r[i][0]) inside = !inside; if (inside) return j; }
+  return null;
+}
 /** Точка в вырезе перекрёстка сети (островок, газон): старая лента дороги карты там не рисуется. */
 export function inJunctionHole(x: number, z: number) {
   for (const j of JUNCTIONS) for (const r of j.holes) { let inside = false; for (let i = 0, k = r.length - 1; i < r.length; k = i++) if (r[i][1] > z !== r[k][1] > z && x < ((r[k][0] - r[i][0]) * (z - r[i][1])) / (r[k][1] - r[i][1]) + r[i][0]) inside = !inside; if (inside) return true; }
