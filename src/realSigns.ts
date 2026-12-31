@@ -249,10 +249,10 @@ export const POSTS: Post[] = [
   { p: [550.14, 503.74], own: true, faces: [{ to: 50, plates: [pl('park', 3.2), pl('walkRight', 2.65)] }], src: 'x+0546_z+0505 h085_t5_plus1, 2026' },
   { p: [537.76, 509.75], wire: true, faces: [{ to: 50, plates: [pl('deadEndRight', 6.2)] }], src: 'x+0528_z+0521 h050_t10_plus1, x+0505_z+0539 h054_t3_plus3, 2026' },
   { p: [428.01, 604.7], own: true, faces: [{ to: 50, plates: [pl('stop', 2.9)] }], src: 'x+0410_z+0618 h056_plus3, 2026' },
-  { p: [442.5, 598], own: true, faces: [{ to: 140, plates: [pl('closed', 2.4)] }], src: 'x+0442_z+0574 h180_plus1, 2026' }, // проезд к арке, место до 1,5 м
+  { p: [442.5, 598], own: true, faces: [{ to: 140, plates: [pl('closed', 2.4)] }], src: 'x+0442_z+0574 h180_plus1, x+0433_z+0599 h090_t-35, 2026' }, // проезд к арке; настоящее место (441.2, 599.6), у конца бетонной стенки: перенести, когда въезд карты и торец дома 20 встанут на место
   { p: [404.09, 594.08], own: true, faces: [{ to: 230, plates: [pl('stop', 4.3)] }], src: 'x+0417_z+0593 h231_t6_plus2, h247_t5_plus1, 2026' }, // под ним белые указатели улиц: Первомайская, Пулихова
   { p: [401.22, 601.14], wire: true, faces: [{ to: 230, plates: [pl('lanesLS', 6.6)] }], src: 'x+0417_z+0593 h231_t6_plus2, 2026' },
-  { p: [426.9, 587.88], own: true, faces: [{ to: 230, plates: [pl('keepRight', 2.25), pl('stripes', 1.35)] }], src: 'x+0442_z+0574 h220_plus2, 2026' },
+  { p: [426.7, 588.14], own: true, faces: [{ to: 230, plates: [pl('keepRight', 2.25), pl('stripes', 1.35)] }], src: 'x+0442_z+0574 h220_plus2, 2026' },
   { p: [409.19, 601.37], own: true, faces: [{ to: 230, plates: [pl('tramStop', 3.7)] }], src: 'x+0417_z+0593 h231_t6_plus2, 2026' },
   { p: FP(88.1, -9.3), own: true, faces: [{ to: 57, plates: [pl('stop', 3.55)] }], src: 'x+0550_z+0256 h057, 2026' }, // на фонаре
   { p: FP(108.8, 6.1), own: true, faces: [{ to: 147, plates: [pl('park', 4.4), pl('walkRight', 3.75), pl('workHours', 3.25), pl('parkSK', 2.6)] }], src: 'x+0550_z+0256 h163_plus2, 2026' },
@@ -428,7 +428,7 @@ export const POSTS: Post[] = [
   { p: IN_(173.8, 9.1), own: true, faces: [{ to: 52, plates: [pl('crossYellowLeft', 3.9)] }, { to: 232, plates: [pl('crossYellow', 3.9)] }], src: 'x-0433_z+0098 h005_t8_plus2, 2026' },
   { p: IN_(181.7, 2.5), own: true, faces: [{ to: 52, plates: [pl('crossYellow', 3.9)] }, { to: 232, plates: [pl('crossYellowLeft', 3.9)] }], src: 'x-0433_z+0098 h205_t4_plus3, 2026' },
   { p: IN_(183.2, 3.1), tub: true, faces: [{ to: 52, plates: [pl('keepLeft', 1.6)] }], src: 'x-0459_z+0119 h052_t5_plus1, 2026' },
-  { p: IN_(187.8, 10.7), tub: true, faces: [{ to: 52, plates: [pl('keepRight', 1.6)] }], src: 'x-0459_z+0119 h052_t5_plus1, 2026' },
+  { p: IN_(186.6, 8.9), tub: true, faces: [{ to: 52, plates: [pl('keepRight', 1.6)] }], src: 'x-0459_z+0119 h052_t5_plus1, 2026' },
   { p: IN_(199.5, 3.4), tub: true, faces: [{ to: 52, plates: [pl('keepLeft', 1.5)] }], src: 'x-0459_z+0119 h052_t5_plus1, 2026' },
   { p: IN_(183.2, -7), own: true, faces: [{ to: 322, plates: [pl('give', 2.4)] }], src: 'x-0459_z+0119 h090_t5_plus1, 2026' },
   { p: INTER_SOUTH[4], faces: [{ to: 52, plates: [pl('main', 3.73)] }, { to: 232, plates: [pl('noScooter', 2.86)] }], src: 'x-0433_z+0098 h205_t4_plus3, 2026' },
@@ -468,7 +468,7 @@ export const POSTS: Post[] = [
   { p: NB(121.5, -5), own: true, faces: [{ to: 30, plates: [pl('give', 2.7)] }], src: 'x-0567_z-0283 h299_t5_plus1 (изнанка), 2026' }, // над ним ещё прямоугольный щиток, не прочитан; место до 1,5 м
   // от Куйбышева к Немиге
   { p: NB_RIGHT[0], faces: [{ to: 300, plates: [pl('stop', 4.16)] }], src: 'x-0453_z-0241 h300_t5_plus1, 2026' }, { p: NB_RIGHT[2], faces: [{ to: 300, plates: [pl('stop', 4.6), pl('arrows', 3.8)] }], src: 'x-0512_z-0264 h300_t5_plus1, 2026' },
-  { p: NB(122.6, 11.1), own: true, faces: [{ to: 300, plates: [pl('keepRight', 1.6), pl('stripes', 0.68)] }], src: 'x-0558_z-0295 h300_t5_plus1, 2026' },
+  { p: NB(122.5, 10.65), own: true, faces: [{ to: 300, plates: [pl('keepRight', 1.6), pl('stripes', 0.68)] }], src: 'x-0558_z-0295 h300_t5_plus1, 2026' },
   { p: NB_RIGHT[3], faces: [{ to: 300, plates: [pl('bus', 5.17), pl('stop', 4.32), pl('arrows', 3.55)] }], src: 'x-0581_z-0307 h300_t5_plus1, x-0567_z-0283 h299_t5_plus1, 2026' },
   { p: NB(198.6, 21.6), own: true, faces: [{ to: 300, plates: [pl('bus', 2.3)] }], src: 'x-0628_z-0332 h320_t6_plus1, 2026' },
   { p: NB(213, 5.3), own: true, faces: [{ to: 300, plates: [pl('lanesL_LS', 2.9)] }], src: 'x-0625_z-0312 h300_t5_plus2, 2026' }, { p: NB_RIGHT[6], faces: [{ to: 300, plates: [pl('lanesS_R', 3.7), pl('niamihaLeft', 2.85)] }], src: 'x-0628_z-0332 h320_t6_plus1, 2026' },
@@ -511,12 +511,12 @@ export const POSTS: Post[] = [
   { p: BG(18, -9.7), wire: true, faces: [{ to: 205, plates: [pl('lanesL_S_SR', 6.4)] }], src: 'x-0670_z-0406 h249_t6_plus2, 2026' }, { p: BG(8.6, -17), own: true, faces: [{ to: 205, plates: [pl('cross', 3.8, 0.6)] }], src: 'x-0670_z-0406 h249_t6_plus2, 2026' },
   // Архитектора Заборского: тумбы на концах выступов и «Движение запрещено» у въезда во двор
   { p: ZR(16.2, 3.8), own: true, faces: [{ to: 115, plates: [pl('keepRight', 2.25), pl('stripes', 1.02)] }], src: 'x-0661_z-0519 h115_t-20, 2026' }, { p: ZR(16.1, -4.75), own: true, faces: [{ to: 115, plates: [pl('keepLeft', 2.25), pl('stripes', 1.02)] }], src: 'x-0661_z-0519 h115_t-20, 2026' },
-  { p: ZR(50.6, -8.5), own: true, faces: [{ to: 115, plates: [pl('keepLeft', 1.85)] }], src: 'x-0692_z-0529 h115_t-20, 2026' }, { p: ZR(41.7, -13.3), own: true, faces: [{ to: 115, plates: [pl('closed', 3.2)] }], src: 'x-0692_z-0529 h115_t-5_plus1, 2026' },
+  { p: ZR(50.6, -8.5), own: true, faces: [{ to: 115, plates: [pl('keepLeft', 1.85)] }], src: 'x-0692_z-0529 h115_t-20, 2026' }, { p: ZR(41.65, -13.6), own: true, faces: [{ to: 115, plates: [pl('closed', 3.2)] }], src: 'x-0692_z-0529 h115_t-5_plus1, 2026' },
   // перекрёсток с Немигой: стойки на концах островка, угол парка, тумба на носу газона Немиги
   { p: BG(-2.2, -5.7), own: true, faces: [{ to: 25, plates: [pl('keepRight', 1.85), pl('stripes', 0.95)] }, { to: 205, plates: [pl('crossLeft', 3.6, 0.5)] }], src: 'x-0688_z-0362 h340_t5_plus1, x-0682_z-0378 h250_plus1, 2026' },
   { p: BG(5.5, -5), faces: [{ to: 205, plates: [pl('keepRight', 1.9)] }, { to: 25, plates: [pl('crossLeft', 3.4, 0.5)] }], src: 'x-0682_z-0378 h295_t5_plus1, x-0688_z-0362 h340_t5_plus1, 2026' },
   { p: BG(-1.6, 9.6), own: true, faces: [{ to: 25, plates: [pl('cross', 3.5, -0.5)] }], src: 'x-0688_z-0362 h070_t5_plus1, x-0682_z-0378 h115_t-20, 2026' },
-  { p: BG(-22.4, 9), own: true, faces: [{ to: 122, plates: [pl('keepRight', 1.9), pl('stripes', 1)] }], src: 'x-0688_z-0362 h160_t5_plus1, 2026' },
+  { p: BG(-21.95, 9.15), own: true, faces: [{ to: 122, plates: [pl('keepRight', 1.9), pl('stripes', 1)] }], src: 'x-0688_z-0362 h160_t5_plus1, 2026' },
   { p: BG(83, -10.1), wire: true, faces: [{ to: 205, plates: [pl('v40', 7)] }], src: 'x-0646_z-0484 h205_t5_plus1, 2026' },
   { p: BG(112, 2.8), wire: true, faces: [{ to: 25, plates: [pl('main', 5.6)] }], src: 'x-0660_z-0455 h025_t5_plus1, 2026' }, { p: BG(112, 3.8), wire: true, faces: [{ to: 25, plates: [pl('straight', 5.6)] }], src: 'x-0660_z-0455 h025_t5_plus1, 2026' },
   { p: BG(110.5, -9.3), wire: true, faces: [{ to: 205, plates: [pl('lanesL_S_SR', 5.6)] }], src: 'x-0616_z-0518 h205_t5_plus1, 2026' }, { p: BG(110.5, -14.1), wire: true, faces: [{ to: 205, plates: [pl('stop', 5.9)] }], src: 'x-0616_z-0518 h205_t5_plus1, 2026' }, { p: BG(110.5, -14.9), wire: true, faces: [{ to: 205, plates: [pl('arrows', 5.9)] }], src: 'x-0616_z-0518 h205_t5_plus1, 2026' },
