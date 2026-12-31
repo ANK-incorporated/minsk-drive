@@ -21,9 +21,25 @@ const ROWS: [from: number, to: number][] = [[0, 0], [-1, 1], [-2, 2], [-3, 3], [
 
 const C = (s: string) => new THREE.Color(s), FIELD = C('#ffffff'), RED = C('#f2b8a9'), DEEP = C('#ef9f8c'), GREEN = C('#d3e6c6');
 
+/** Часть многоугольника по одну сторону линии x = at или z = at: k — ось, side — 1 оставить большее, −1 меньшее. */
+function cut(ring: V2[], k: 0 | 1, at: number, side: 1 | -1): V2[] {
+  const out: V2[] = [], put = (p: V2) => { const l = out[out.length - 1]; if (!l || Math.hypot(l[0] - p[0], l[1] - p[1]) > 1e-4) out.push(p); };
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length], a = (p[k] - at) * side, b = (q[k] - at) * side;
+    if (a >= 0) put(p); if (a * b < 0) { const t = a / (a - b); put([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+  });
+  if (out.length > 1 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) < 1e-4) out.pop();
+  return out;
+}
+
 export function squareFloor(m: Mesher) {
   const kerb: V2[] = []; for (let s = 0; s < KERB_TO; s += 6) kerb.push(placeAt('prospekt-engelsa-kupaly', s, 'left', -0.2).p); kerb.push(placeAt('prospekt-engelsa-kupaly', KERB_TO, 'left', -0.2).p);
-  m.flat([...kerb, ...EDGE], [], 0, FIELD);
+  // Поле — кусками по 12 м: длинные треугольники на склоне расходились между собой на сантиметры, и в щель было видно основу
+  const field = [...kerb, ...EDGE], span = (k: 0 | 1) => [Math.min(...field.map((p) => p[k])), Math.max(...field.map((p) => p[k]))], [x0, x1] = span(0), [z0, z1] = span(1);
+  for (let x = Math.floor(x0 / 12) * 12; x < x1; x += 12) {
+    const strip = cut(cut(field, 0, x, 1), 0, x + 12, -1);
+    for (let z = Math.floor(z0 / 12) * 12; z < z1; z += 12) { const piece = cut(cut(strip, 1, z, 1), 1, z + 12, -1); if (piece.length > 2) m.flat(piece, [], 0, FIELD); }
+  }
   for (const { a, b, spots } of BANDS) {
     m.flat([...a, ...b.slice().reverse()], [], 0, RED);
     for (const [x, z] of spots) m.flat(Array.from({ length: 14 }, (_, i): V2 => { const r = 2.6 + hash(x + i * 3.7) * 1.1; return [x + Math.sin(i * 0.4488) * r, z + Math.cos(i * 0.4488) * r]; }), [], 0, DEEP);
@@ -37,9 +53,10 @@ export function squareFloor(m: Mesher) {
   for (const [w, tone] of [[1.2, GREEN], [0.6, RED]] as const) for (const [p, q] of sides.values()) {
     const l = Math.hypot(q[0] - p[0], q[1] - p[1]), d: V2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; m.quad((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, d, l + w, w, 0, tone);
   }
-  // Розетка — шестнадцать лучей с каймой
-  const star = ([x, z]: V2, out: number, inn: number, tone: THREE.Color) => m.flat(Array.from({ length: 32 }, (_, i): V2 => { const r = i % 2 ? inn : out, t = i * 0.19635 + 0.105; return [x + Math.sin(t) * r, z + Math.cos(t) * r]; }), [], 0, tone);
-  for (const c of cells) { star(c, 3.3, 2, GREEN); star(c, 2.9, 1.35, RED); star(c, 1.5, 1.1, FIELD); star(c, 1.1, 0.8, DEEP); }
+  // Розетка — двенадцать лучей с каймой и сердцевина. Простая намеренно: их тридцать, а у телефона при загрузке нет запаса памяти
+  const star = ([x, z]: V2, out: number, inn: number, tone: THREE.Color) => m.flat(Array.from({ length: 24 }, (_, i): V2 => { const r = i % 2 ? inn : out, t = i * 0.2618 + 0.105; return [x + Math.sin(t) * r, z + Math.cos(t) * r]; }), [], 0, tone);
+  const core = ([x, z]: V2) => m.flat(Array.from({ length: 6 }, (_, i): V2 => [x + Math.sin(i * 1.0472) * 1.05, z + Math.cos(i * 1.0472) * 1.05]), [], 0, DEEP);
+  for (const c of cells) { star(c, 3.3, 2, GREEN); star(c, 2.9, 1.35, RED); core(c); }
 }
 
 /** Пёстрая мелкая плитка 20 × 10 см, 5,12 м на картинку: серая с бежевыми скоплениями. */
