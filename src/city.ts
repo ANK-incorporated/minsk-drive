@@ -6,7 +6,7 @@ import { HOUSE_PATCHES, HOUSE_SHIFTS } from './housePatches';
 import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inJunctionHole, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas, locate, SECTIONS, walkAreas, WALKWAYS, placeAt } from './roadModel';
 import { EXTRA_SIGNALS, settleSites } from './realSignals';
 import { walkStripes } from './walkStripes';
-import { ZERO_KM, buildZeroKm, squareFloor, squareLawn, squareTiles } from './squareFloor';
+import { ZERO_KM, buildZeroKm, squareFloor, squareLawns, squareTiles } from './squareFloor';
 import { buildKerbBeds, kerbLawns } from './kerbBeds';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
@@ -209,7 +209,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   // Вокруг площади Победы тротуары — мелкая серая брусчатка, как на панорамах
   const plazaSide = new Mesher(); if (SIDEWALKS) plazaSide.flat(Array.from({ length: 48 }, (_, i): V2 => [420 + Math.cos(i * 0.1309) * 112, -288 + Math.sin(i * 0.1309) * 112]), [], 0, C('#a9a7a1')); layer(plazaSide, null, 0.9).map = tex.pavers(-0.694);
   const green = new Mesher(), tint = { park: '#a9cf6e', grass: '#b3d877', wood: '#8cb060', pitch: '#74c47a', water: '' };
-  for (const k of ['park', 'grass', 'wood', 'pitch'] as const) for (const a of map.areas) if (a.kind === k) green.flat(a.outer, a.holes, 0, C(tint[k])); if (!ROADS_ONLY) { promenadeLawns(green); kerbLawns(green); squareLawn(green); }
+  for (const k of ['park', 'grass', 'wood', 'pitch'] as const) for (const a of map.areas) if (a.kind === k) green.flat(a.outer, a.holes, 0, C(tint[k])); if (!ROADS_ONLY) { promenadeLawns(green); kerbLawns(green); }
   layer(green, tex.pbr('grass', 0.17), 1, 1.5);
   const water = new Mesher(); for (const a of map.areas) if (a.kind === 'water' && !a.river) water.flat(a.outer, a.holes, 0, C('#2f4d5c')); layer(water, null, 0.05);
   const pave = new Mesher(), setts = new Mesher(), slab = C('#e9e5dd'), sett = C('#a9a7a1'), toStar = (v: V2) => Math.hypot(v[0] - map.victory[0], v[1] - map.victory[1]), side = (p: V2) => (toStar(p) < 125 ? ([setts, sett] as const) : ([pave, slab] as const));
@@ -237,7 +237,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     if (!ROADS_ONLY) walkStripes(walk, (id, s, side, offset) => placeAt(id, s, side, offset).p);
     if (walk.tris) layer(walk, null, 0.9).map = tex.pavers(0);
     // Плитка Октябрьской площади — своя картинка и рисунок (src/squareFloor.ts)
-    if (!ROADS_ONLY) { const floor = new Mesher(); squareFloor(floor); layer(floor, null, 0.9).map = squareTiles(); }
+    if (!ROADS_ONLY) { const floor = new Mesher(); squareFloor(floor); layer(floor, null, 0.9).map = squareTiles(); const lawn = new Mesher(); squareLawns(lawn); layer(lawn, tex.pbr('grass', 0.17), 1, 1.5); }
   }
   const island = victoryIsland(map);
   // Жёлтая рельефная плитка для незрячих вокруг фонарей площади
