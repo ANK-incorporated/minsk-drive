@@ -17,7 +17,19 @@ const SKIP = /^(toRight|toLeft|left70|weekend|except)/;
  */
 export function signGates(city: City): Gate[] {
   const out: Gate[] = [];
-  for (const post of POSTS) for (const face of post.faces) {
+  for (const post of POSTS) {
+    // Поперечник, заданный сессией разметки прямо у столба (поле gate в POSTS): края и курс въезда; null — знак ничего на проезжей части не закрывает
+    // (стоянка за столбиками, ворота). Он уже стоит за столбом и берётся как есть; расчёт ниже — только для столбов без этого поля.
+    const given = (post as unknown as { gate?: [V2, V2, number] | null }).gate;
+    if (given !== undefined) {
+      const kind = post.faces.flatMap((f) => f.plates).find((p) => p.k === 'noEntry' || p.k === 'closed');
+      if (given && kind) { const t = (given[2] * Math.PI) / 180; out.push({ a: given[0], b: given[1], d: [Math.sin(t), -Math.cos(t)], text: kind.k === 'noEntry' ? 'Въезд под знак «Въезд запрещён»' : 'Въезд под знак «Движение запрещено»', post: post.p, via: 'задан в POSTS' }); }
+      continue;
+    }
+    // До появления поля gate в записях: два знака, которые расчёт принимал за закрытую улицу (сверка сессии разметки 31.12.2026) — 3.2 на Пашкевич
+    // закрывает двор под аркой, 3.1 на Зыбицкой — стоянку отеля; сами улицы открыты
+    if ([[-335.13, -536.21], [-653.1, 1.5]].some(([x, z]) => Math.hypot(post.p[0] - x, post.p[1] - z) < 1.5)) continue;
+    for (const face of post.faces) {
     const k = face.plates.find((p) => p.k === 'noEntry' || p.k === 'closed'); if (!k || face.plates.some((p) => SKIP.test(p.k))) continue;
     const t = (face.to * Math.PI) / 180, d: V2 = [Math.sin(t), -Math.cos(t)], [x, z] = post.p, text = k.k === 'noEntry' ? 'Въезд под знак «Въезд запрещён»' : 'Въезд под знак «Движение запрещено»';
     const move = (p: V2): V2 => [p[0] + d[0] * 3, p[1] + d[1] * 3]; // на 3 м за столб: поперечник лежит уже на закрытой дороге, а не в устье
@@ -31,6 +43,7 @@ export function signGates(city: City): Gate[] {
     const s = city.roads.near(x, z).filter((e) => e.dist < e.o.width / 2 + 10 && Math.abs(e.d[0] * d[0] + e.d[1] * d[1]) > 0.8).sort((p, q) => p.dist - q.dist)[0]; if (!s) continue;
     const hw = s.o.width / 2 + 0.5, n: V2 = [-s.d[1], s.d[0]], l: V2 = [s.q[0] - n[0] * hw, s.q[1] - n[1] * hw], r: V2 = [s.q[0] + n[0] * hw, s.q[1] + n[1] * hw];
     if (fits(l, r)) out.push({ a: move(l), b: move(r), d, text, post: post.p, via: `дорога ${s.o.id}` });
+    }
   }
   return out;
 }

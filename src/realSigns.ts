@@ -66,7 +66,7 @@ export const SIGNS: Record<Kind, { no: string; metres?: number; /** масса �
 };
 interface Plate { k: Kind; /** середина щитка над землёй, м */ y: number; /** вынос на кронштейне влево, к дороге, м */ out?: number; /** к каким своим полосам относится, счёт от осевой с нуля; нет — ко всей проезжей части */ lanes?: number[] }
 interface Face { /** курс водителя, который читает знак: 0 — север, по часовой */ to: number; plates: Plate[] }
-interface Post { p: V2; own?: true; /** знак на жёлтой пластиковой тумбе, а не на столбе */ tub?: true; /** висит на растяжке над дорогой, столба нет */ wire?: true; /** столб стоит на самой стоянке, между машинами: она входит в асфальт участка */ bay?: true; faces: Face[]; /** откуда взято: точка съёмки панорамы и курс, как в имени файла, и год */ src?: string }
+interface Post { p: V2; own?: true; /** знак на жёлтой пластиковой тумбе, а не на столбе */ tub?: true; /** висит на растяжке над дорогой, столба нет */ wire?: true; /** столб стоит на самой стоянке, между машинами: она входит в асфальт участка */ bay?: true; /** что закрывает знак 3.1 или 3.2, если не дорогу прямо за столбом: края поперечника и курс въезда; null — закрытого места на дорогах игры нет или знак действует не всегда */ gate?: [V2, V2, number] | null; faces: Face[]; /** откуда взято: точка съёмки панорамы и курс, как в имени файла, и год */ src?: string }
 
 const IN = 49, OUT = 229; // проспект: к площади и от площади
 const pl = (k: Kind, y: number, out = 0): Plate => ({ k, y, out });
@@ -387,7 +387,7 @@ export const POSTS: Post[] = [
   // Проспект вдоль Октябрьской площади: фонари (PLAZA) стоят парами напротив друг друга
   { p: PLAZA[0], faces: [{ to: OUT, plates: [pl('noRight', 5.65), pl('zone200', 5.1), pl('exceptRdkp', 4.7), pl('bus', 4.05)] }], src: 'x-0334_z+0355 h229_t3_plus1, 2026' },
   { p: PLAZA[1], faces: [{ to: OUT, plates: [pl('stop', 3.6), pl('arrows', 2.9)] }], src: 'x-0310_z+0335 h229_t3_plus1, h238_t3_plus2, 2026' },
-  { p: PLAZA[4], faces: [{ to: OUT, plates: [pl('closed', 5.45, 0.8), pl('closed', 3.55), pl('toRight', 3)] }, { to: IN, plates: [pl('closed', 5.45, -0.8)] }], src: 'x-0240_z+0275 h262_t6_plus1, x-0262_z+0309 h049_t3_plus1, 2026' }, // въезд во двор дома 27
+  { p: PLAZA[4], gate: null, faces: [{ to: OUT, plates: [pl('closed', 5.45, 0.8), pl('closed', 3.55), pl('toRight', 3)] }, { to: IN, plates: [pl('closed', 5.45, -0.8)] }], src: 'x-0240_z+0275 h262_t6_plus1, x-0262_z+0309 h049_t3_plus1, 2026' }, // въезд во двор дома 27
   { p: [-369.7, 375.4], own: true, faces: [{ to: OUT, plates: [pl('bus', 2.2)] }], src: 'x-0357_z+0375 h229_t3_plus1, 2026' },
   { p: PLAZA[8], faces: [{ to: IN, plates: [pl('bus', 3.4)] }], src: 'x-0358_z+0392 h062_t3_plus2, 2026' },
   { p: PLAZA[9], faces: [{ to: IN, plates: [pl('sight', 2.4)] }], src: 'x-0334_z+0372 h049_t3_plus1, x-0357_z+0375 h049_t3_plus2, 2026' },
@@ -433,7 +433,7 @@ export const POSTS: Post[] = [
   // Янки Купалы — Интернациональная (references/zamery/kupaly-internacionalnaya.md: места до 0,7 м, высоты до 0,4 м). Столбы E1, W1, P31, I1, E3 — те же, что у светофоров
   { p: [-276.4, -6.5], faces: [{ to: 322, plates: [pl('main', 4.6), pl('cross', 3.2, -0.55)] }, { to: 142, plates: [pl('walkPath', 4.3), pl('crossLeft', 3.2, 0.55)] }], src: 'x-0265_z+0039 h345_t6_plus3, x-0291_z-0017 h142_t5_plus1, 2026' },
   { p: [-313.8, -22.4], faces: [{ to: 142, plates: [pl('main', 6.6, 1.5), pl('straight', 5)] }], src: 'x-0305_z-0035 h180_t5_plus1, x-0324_z-0060 h142_t4_plus1, 2026' },
-  { p: [-311.3, -11.1], faces: [{ to: 232, plates: [pl('closed', 5.1), pl('cross', 3.5, -0.55)] }, { to: 52, plates: [pl('crossLeft', 3.5, 0.55)] }], src: 'x-0291_z-0017 h232_t4_plus2, x-0336_z+0020 h052_t5_plus3, 2026' },
+  { p: [-311.3, -11.1], faces: [{ to: 232, plates: [pl('noEntry', 5.1), pl('cross', 3.5, -0.55)] }, { to: 52, plates: [pl('crossLeft', 3.5, 0.55)] }], src: 'x-0291_z-0017 h232_t4_plus2, x-0336_z+0020 h052_t5_plus3, 2026' },
   { p: [-300.8, 1.6], own: true, faces: [{ to: 52, plates: [pl('cross', 3.4, -0.55)] }, { to: 232, plates: [pl('crossLeft', 3.4, 0.55)] }], src: 'x-0310_z+0001 h090_t5_plus1, x-0284_z+0014 h285_t5_plus1, 2026' },
   { p: [-308, 4.3], faces: [{ to: 52, plates: [pl('halt', 5.5), pl('oneWayEnd', 4.75), pl('cross', 3.2, -0.6)] }], src: 'x-0336_z+0020 h052_t5_plus3, 2026' },
   { p: KI_INTER, faces: [{ to: 52, plates: [pl('lanesL_LR_R', 3.65)] }], src: 'x-0336_z+0020 h052_t5_plus3, 2026' },
@@ -451,8 +451,8 @@ export const POSTS: Post[] = [
   { p: IN_(199.5, 3.4), tub: true, faces: [{ to: 52, plates: [pl('keepLeft', 1.5)] }], src: 'x-0459_z+0119 h052_t5_plus1, 2026' },
   { p: IN_(183.2, -7), own: true, faces: [{ to: 322, plates: [pl('give', 2.4)] }], src: 'x-0459_z+0119 h090_t5_plus1, 2026' },
   { p: INTER_SOUTH[4], faces: [{ to: 52, plates: [pl('main', 3.73)] }, { to: 232, plates: [pl('noScooter', 2.86)] }], src: 'x-0433_z+0098 h205_t4_plus3, 2026' },
-  { p: [-439.2, 122.08], own: true, faces: [{ to: 142, plates: [pl('noEntry', 2.6)] }], src: 'x-0433_z+0098 h205_t4_plus3, 2026' },
-  { p: [-440, 117.85], own: true, faces: [{ to: 142, plates: [pl('closed', 2.6)] }], src: 'x-0433_z+0098 h205_t4_plus3, 2026' }, // место по одному взгляду, до 2 м
+  { p: [-439.2, 122.08], own: true, gate: [[-438.6, 122.9], [-428.2, 114.8], 142], faces: [{ to: 142, plates: [pl('noEntry', 2.6)] }], src: 'x-0433_z+0098 h205_t4_plus3, 2026' },
+  { p: [-440, 117.85], own: true, gate: null, faces: [{ to: 142, plates: [pl('closed', 2.6)] }], src: 'x-0433_z+0098 h205_t4_plus3, 2026' }, // место по одному взгляду, до 2 м
   { p: [-438.65, 126.51], own: true, faces: [{ to: 52, plates: [pl('oneWayEnd', 3)] }], src: 'x-0483_z+0139 h092_t6_plus3, x-0459_z+0119 h108_t4_plus3, 2026' },
   // проезд в сторону Музыкального переулка: под знаком перехода справа ещё синий круг со стрелкой, направление не прочитано
   // второй знак перехода, слева от проезда, — в точке IN_(201, 19), 2,6 м: проезд в игре пока лежит по карте и накрывает это место, поставить после замера проезда
@@ -514,7 +514,7 @@ export const POSTS: Post[] = [
   // Пашкевич от Куйбышева до второго перехода
   { p: PA_LEFT[3], faces: [{ to: 308, plates: [pl('stop', 4.8, -1.6), pl('arrows', 4.8, -0.75)] }], src: 'x-0346_z-0533 h308_t-20, x-0321_z-0513 h308_t5_plus1, 2026' },
   { p: PA_RIGHT[2], faces: [{ to: 308, plates: [pl('children', 4.75, 2.7), pl('zone250', 4.2, 2.7), pl('v40', 4.75, 1.7), pl('hours21', 4.15, 1.7)] }], src: 'x-0321_z-0513 h308_t5_plus1, 2026' },
-  { p: PA(80.2, 7), own: true, faces: [{ to: 308, plates: [pl('closed', 3.4)] }, { to: 128, plates: [pl('closed', 3.4)] }], src: 'x-0321_z-0513 h308_t5_plus1, x-0346_z-0533 h128_t5_plus1, 2026' },
+  { p: PA(80.2, 7), own: true, gate: [[-334.6, -537.3], [-330.4, -533.9], 39], faces: [{ to: 308, plates: [pl('closed', 3.4)] }, { to: 128, plates: [pl('closed', 3.4)] }], src: 'x-0321_z-0513 h308_t5_plus1, x-0346_z-0533 h128_t5_plus1, 2026' },
   // Второй переход и перекрёсток с Чичерина. У столба с 2.4 под ним ещё круглый знак, виден только с изнанки — не поставлен
   { p: PA(133.3, 0.2), own: true, faces: [{ to: 308, plates: [pl('keepLeft', 1.9)] }], src: 'x-0370_z-0551 h308_t5_plus1, 2026' }, { p: PA(145.5, 0.2), own: true, faces: [{ to: 308, plates: [pl('oneWayEnd', 3.75), pl('cross', 2.95)] }], src: 'x-0388_z-0565 h308_t5_plus1, 2026' },
   { p: PA(151.6, -7.2), own: true, faces: [{ to: 308, plates: [pl('crossLeft', 2.95)] }], src: 'x-0388_z-0565 h308_t5_plus1, 2026' }, { p: PA_LEFT[4], faces: [{ to: 128, plates: [pl('noEntry', 5.3, 2.6)] }], src: 'x-0404_z-0576 h128_t5_plus1, 2026' },
@@ -530,7 +530,7 @@ export const POSTS: Post[] = [
   { p: BG(18, -9.7), wire: true, faces: [{ to: 205, plates: [pl('lanesL_S_SR', 6.4)] }], src: 'x-0670_z-0406 h249_t6_plus2, 2026' }, { p: BG(8.6, -17), own: true, faces: [{ to: 205, plates: [pl('cross', 3.8, 0.6)] }], src: 'x-0670_z-0406 h249_t6_plus2, 2026' },
   // Архитектора Заборского: тумбы на концах выступов и «Движение запрещено» у въезда во двор
   { p: ZR(16.2, 3.8), own: true, faces: [{ to: 115, plates: [pl('keepRight', 2.25), pl('stripes', 1.02)] }], src: 'x-0661_z-0519 h115_t-20, 2026' }, { p: ZR(16.1, -4.75), own: true, faces: [{ to: 115, plates: [pl('keepLeft', 2.25), pl('stripes', 1.02)] }], src: 'x-0661_z-0519 h115_t-20, 2026' },
-  { p: ZR(50.6, -8.5), own: true, faces: [{ to: 115, plates: [pl('keepLeft', 1.85)] }], src: 'x-0692_z-0529 h115_t-20, 2026' }, { p: ZR(41.65, -13.6), own: true, faces: [{ to: 115, plates: [pl('closed', 3.2)] }], src: 'x-0692_z-0529 h115_t-5_plus1, 2026' },
+  { p: ZR(50.6, -8.5), own: true, faces: [{ to: 115, plates: [pl('keepLeft', 1.85)] }], src: 'x-0692_z-0529 h115_t-20, 2026' }, { p: ZR(41.65, -13.6), own: true, gate: [[-684.1, -513.7], [-678.9, -511.7], 201], faces: [{ to: 115, plates: [pl('closed', 3.2)] }], src: 'x-0692_z-0529 h115_t-5_plus1, 2026' },
   // перекрёсток с Немигой: стойки на концах островка, угол парка, тумба на носу газона Немиги
   { p: BG(-2.2, -5.7), own: true, faces: [{ to: 25, plates: [pl('keepRight', 1.85), pl('stripes', 0.95)] }, { to: 205, plates: [pl('crossLeft', 3.6, 0.5)] }], src: 'x-0688_z-0362 h340_t5_plus1, x-0682_z-0378 h250_plus1, 2026' },
   { p: BG(5.5, -5), faces: [{ to: 205, plates: [pl('keepRight', 1.9)] }, { to: 25, plates: [pl('crossLeft', 3.4, 0.5)] }], src: 'x-0682_z-0378 h295_t5_plus1, x-0688_z-0362 h340_t5_plus1, 2026' },
@@ -547,7 +547,7 @@ export const POSTS: Post[] = [
   { p: ZY(224.5, -3.2), own: true, faces: [{ to: 295, plates: [pl('noEntry', 4.57), pl('weekend', 4), pl('exceptSpecial', 3.6), pl('stop', 3.05)] }], src: 'x-0444_z+0107 h296_t4_plus3, h303_t6_plus3, 2026' }, { p: ZY(220.5, -2.9), own: true, faces: [{ to: 295, plates: [pl('park', 2.9), pl('paid', 2.35)] }], src: 'x-0444_z+0107 h296_t4_plus3, 2026' },
   { p: ZY(229.2, 2.6), own: true, faces: [{ to: 295, plates: [pl('keepRight', 1.8)] }], src: 'x-0444_z+0107 h295_t5_plus1, 2026' }, { p: ZY_RIGHT[2], faces: [{ to: 295, plates: [pl('park', 3.4), pl('parkSide', 2.9), pl('paid', 2.5)] }], src: 'x-0483_z+0087 h115_t5_plus1, 2026' },
   { p: ZY_LEFT[4], faces: [{ to: 115, plates: [pl('park', 3.4), pl('parkSide', 2.9), pl('paid', 2.5)] }], src: 'x-0567_z+0044 h115_t5_plus1, 2026' },
-  { p: ZY(8.6, -5.6), own: true, faces: [{ to: 295, plates: [pl('main', 2.8)] }, { to: 115, plates: [pl('noEntry', 2.8)] }], src: 'x-0642_z+0011 h295_t5_plus1, 2023' }, { p: ZY(2, -5.9), own: true, faces: [{ to: 295, plates: [pl('noRight', 2.8)] }], src: 'x-0642_z+0011 h295_t5_plus1, 2023' },
+  { p: ZY(8.6, -5.6), own: true, gate: null, faces: [{ to: 295, plates: [pl('main', 2.8)] }, { to: 115, plates: [pl('noEntry', 2.8)] }], src: 'x-0642_z+0011 h295_t5_plus1, 2023' }, { p: ZY(2, -5.9), own: true, faces: [{ to: 295, plates: [pl('noRight', 2.8)] }], src: 'x-0642_z+0011 h295_t5_plus1, 2023' },
   { p: ZY(56, -5.8), own: true, faces: [{ to: 295, plates: [pl('noRight', 2.8), pl('exceptGuests', 2.3)] }], src: 'x-0583_z+0039 h295_t5_plus1, 2026; надпись — x-0601_z+0030 h315_plus3, 2023' }, { p: ZY(-25, -3), own: true, faces: [{ to: 295, plates: [pl('park', 3.4), pl('parkSide', 2.9), pl('paid', 2.5)] }], src: 'x-0681_z-0005 h295_t-20, 2026' },
   { p: KV_LEFT[2], faces: [{ to: 56, plates: [pl('stop', 3.4)] }], src: 'x-0017_z+0564 h054_t5_plus1, 2026; табличка под знаком закрыта листвой' },
   // Герцена: выезд к Зыбицкой закрыт для въезда; Музыкальный переулок у края карты
