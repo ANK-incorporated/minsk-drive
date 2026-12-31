@@ -9,7 +9,7 @@ import { weather } from './asphalt';
 import { JUNCTIONS, NODES, SECTIONS, spawnLane } from './roadModel';
 import { squareAt, squareBox } from './squares';
 import { mirrors } from './mirrors';
-import { cullTiles, tiles, warmAll } from './tiles';
+import { cullTiles, LITE_SHADOW, SHADOW_LAYER, tiles, warmAll } from './tiles';
 import { HALF_TEXTURES, slimTextures } from './slim';
 import { FAR_GROUND, PHONE, SHORT } from './device';
 import { farGround } from './farGround';
@@ -61,6 +61,8 @@ const pmrem = new THREE.PMREMGenerator(renderer); let envMap: THREE.WebGLRenderT
 const hemi = new THREE.HemisphereLight(0xcfe3f5, 0x8a8470, 1); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffeccc, 3), SUN = new THREE.Vector3(-90, 130, 70);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.15;
+// камера света видит и слой «только тень»: на нём лежат упрощённые версии ближних домов (src/tiles.ts)
+if (LITE_SHADOW) sun.shadow.camera.layers.enable(SHADOW_LAYER);
 // Квадрат, внутри которого предметы дают тень: на компьютере ±110 м вокруг машины, на телефоне ±65 м со сдвигом на 30 м вперёд по взгляду (SHORT)
 const SHADOW = SHORT ? { r: 65, ahead: 30 } : { r: 110, ahead: 0 };
 Object.assign(sun.shadow.camera, { left: -SHADOW.r, right: SHADOW.r, top: SHADOW.r, bottom: -SHADOW.r, near: 1, far: 420 }); scene.add(sun, sun.target);

@@ -26,6 +26,13 @@ export const LOD = 320;
  */
 const asked = new URLSearchParams(location.search);
 export const FAR_ONLY = asked.get('houses') === 'far' || (asked.get('houses') !== 'full' && (asked.has('touch') || matchMedia('(pointer: coarse)').matches));
+/**
+ * Тень от упрощённой версии дома (31.12.2026): рядом с машиной дом рисуется подробным, а тень отбрасывает его дальняя версия —
+ * силуэт тот же, а треугольников в девять раз меньше (на площади Победы подробные фасады давали 375 тыс. из 0,97 млн прохода теней).
+ * Дальняя версия ближнего квадрата лежит на слое SHADOW_LAYER: основная камера, зеркала и отражения его не видят,
+ * а камера света видит (в src/main.ts ей включён этот слой). `?shadow=full` — как было: тень от подробной версии.
+ */
+export const SHADOW_LAYER = 1, LITE_SHADOW = asked.get('shadow') !== 'full' && !FAR_ONLY;
 
 /**
  * Компактные вершины: направление поверхности (нормаль) хранится не тремя числами по 4 байта, а четырьмя байтами на вершину
@@ -198,7 +205,20 @@ export function cullTiles(eye: THREE.Vector3, far: number, focus: THREE.Vector3 
   const wet = weather.wet.value > 0;
   for (const t of cells) {
     let show = Math.hypot(t.c.x - eye.x, t.c.z - eye.z) - t.r < far;
-    if (show && t.lod && !warm && (t.ground || !FAR_ONLY)) show = ((t.ground && wet) || Math.hypot(t.x - focus.x, t.z - focus.z) < LOD) === (t.lod === 'near');
+    if (show && t.lod && !warm && (t.ground || !FAR_ONLY)) {
+      const close = (t.ground && wet) || Math.hypot(t.x - focus.x, t.z - focus.z) < LOD;
+      if (LITE_SHADOW && !t.ground) { // дом: вблизи подробная версия в кадре и дальняя — только в тени
+        // у части дальних версий тень выключена (вдали она не нужна): на слое «только тень» она включается, иначе ближний дом остался бы без тени
+        const m = t.o as THREE.Mesh;
+        if (t.lod === 'near') { show = close; m.castShadow = false; } else {
+          m.userData.cast ??= m.castShadow; m.layers.set(close ? SHADOW_LAYER : 0); m.castShadow = close || m.userData.cast;
+          // В карту теней идут задние грани упрощённой версии. Её передняя стена плоская, а у подробной версии стёкла утоплены:
+          // плоская копия затеняла их, и рисунок светлых и тёмных окон менялся (1–2 % точек кадра на типовых домах).
+          // Задняя сторона дома даёт ту же тень на землю, а освещённый фасад копия больше не затеняет.
+          if (!m.userData.back) { m.userData.back = true; for (const k of Array.isArray(m.material) ? m.material : [m.material]) k.shadowSide = THREE.BackSide; }
+        }
+      } else show = close === (t.lod === 'near');
+    }
     t.o.visible = show;
   }
 }
