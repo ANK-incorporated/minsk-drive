@@ -86,8 +86,8 @@ export class Rules {
         if (along > 0 && along < far - 0.5 && side < 1.6 && a.d[0] * mx + a.d[1] * mz > 0.8) { best = a; far = along; }
       }
       // Знаки запрета поворота и обязательного направления этого подъезда: столб с тем же курсом до 26 м вбок от пути машины, не дальше 50 м позади точки въезда,
-      // а впереди — пока прямой путь машины напротив столба ещё лежит в этом же перекрёстке (большие контуры начинаются за 35–60 м до столба; знак следующего перекрёстка так не попадёт)
-      const signs = cross.id.startsWith('ploshchad-pobedy') ? [] : (this.signs ??= turnSigns()).filter((g) => { const rx = g.p[0] - car.x, rz = g.p[1] - car.z, along = rx * mx + rz * mz; return g.d[0] * mx + g.d[1] * mz > 0.9 && along > -50 && along < 80 && Math.abs(rz * mx - rx * mz) < 26 && (along <= 0 || junctionAt(car.x + mx * along, car.z + mz * along) === cross); });
+      // а впереди — пока прямой путь машины за 12 м до столба ещё лежит в этом же перекрёстке (большие контуры начинаются за 35–60 м до столба, а сам столб бывает в нескольких метрах за дальним краем контура; знак следующего перекрёстка так не попадёт)
+      const signs = cross.id.startsWith('ploshchad-pobedy') ? [] : (this.signs ??= turnSigns()).filter((g) => { const rx = g.p[0] - car.x, rz = g.p[1] - car.z, along = rx * mx + rz * mz; return g.d[0] * mx + g.d[1] * mz > 0.9 && along > -50 && along < 80 && Math.abs(rz * mx - rx * mz) < 26 && (along <= 12 || junctionAt(car.x + mx * (along - 12), car.z + mz * (along - 12)) === cross); });
       this.turn = { id: cross.id, run: 0, d: [mx, mz], arrow: best, signs };
     }
     if (this.turn) {

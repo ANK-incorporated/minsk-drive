@@ -53,6 +53,15 @@ const out = await page.evaluate(async () => {
     from(); run(7, watch); out.signStraight = found(); seen.clear();
     from(); run(2.6, watch); car.place([b[0] + e[0] * 10 + left[0] * 4, b[1] + e[1] * 10 + left[1] * 4], left); run(4, watch); out.signLeft = found(); seen.clear();
   }
+  // Знак 3.18.1 на Фрунзе (курс 327°) у проезда дома 38: контур перекрёстка начинается за 35 м до столба — знак должен читаться; направо в проезд — нарушение
+  {
+    const t = (327 * Math.PI) / 180, g = (rules.signs ?? []).find((q) => q.name === 'Поворот направо запрещён' && Math.hypot(q.d[0] - Math.sin(t), q.d[1] + Math.cos(t)) < 0.05);
+    if (!g) out.signRight = 'знак не найден'; else {
+      const d = g.d, right = [-d[1], d[0]], seen = new Set(), watch = () => { car.v = 9; if (toast()) seen.add(toast()); };
+      car.place([g.p[0] - d[0] * 45 - right[0] * 5, g.p[1] - d[1] * 45 - right[1] * 5], d); fresh(); run(4, watch);
+      car.place([g.p[0] + right[0] * 6 + d[0] * 3, g.p[1] + right[1] * 6 + d[1] * 3], right); run(3, watch); out.signRight = [...seen].filter((q) => /вопреки знаку/.test(q)).join(' | ');
+    }
+  }
   // Закрытые въезды (знаки 3.1 и 3.2): через каждый поперечник едем курсом знака — нарушение; навстречу (выезд из-под знака) — нет
   {
     car.v = 1; step(H); const gates = rules.gates ?? [], res = { n: gates.length, in: 0, out: 0, bad: [] };
@@ -96,6 +105,7 @@ want(out.gates.n > 10 && out.gates.in === out.gates.n, `въезд под зна
 want(out.gates.out === out.gates.n, `выезд из-под этих знаков — не нарушение: ${out.gates.out} из ${out.gates.n}`);
 want(out.signStraight === '', 'прямо при знаке «Движение прямо или направо» — не нарушение' + (out.signStraight ? ': ' + out.signStraight : ''));
 want(/вопреки знаку/.test(out.signLeft), 'поворот налево вопреки знаку замечен: ' + out.signLeft);
+want(/Поворот направо вопреки знаку/.test(out.signRight), 'поворот направо под знак 3.18.1 в большом контуре замечен: ' + out.signRight);
 want(out.rightTurn > 0.3, 'руль вправо уводит машину вправо');
 want(out.to60 > 2 && out.to60 < 12, `разгон до 60 км/ч за ${out.to60} с`);
 want(out.brake60 > 5 && out.brake60 < 40, `тормозной путь с 60 км/ч: ${out.brake60} м`);
