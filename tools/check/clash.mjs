@@ -28,7 +28,7 @@ const out = await page.evaluate((box) => {
     for (let k = 0; k + 5 < n; k += 6) {
       const v = [0, 1, 2, 3, 4, 5].map((j) => at(k + j)), c = [0, 1, 2].map((j) => (Math.min(...v.map((p) => p[j])) + Math.max(...v.map((p) => p[j]))) / 2);
       const nor = unit(cross(sub(v[1], v[0]), sub(v[2], v[0]))), up = [0, 1, 0], right = unit(cross(up, nor));
-      const hw = Math.max(...v.map((p) => Math.abs(dot(sub(p, c), right)))), hh = Math.max(...v.map((p) => Math.abs(p[1] - c[1])));
+      const hw = Math.max(...v.map((p) => Math.abs(dot(sub(p, c), right)))), edge = Math.max(...v.flatMap((p) => v.filter((q) => Math.hypot(q[0] - p[0], q[2] - p[2]) < 0.01).map((q) => Math.abs(q[1] - p[1])))), hh = edge / 2;
       if (inBox(c[0], c[2])) faces.push({ what: 'знак', c, nor, right, up, hw, hh, own: m, quad: k, sheet: mi });
     }
   });

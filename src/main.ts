@@ -22,6 +22,7 @@ import { DETAIL, buildCity, type City } from './city';
 import { Rules } from './rules';
 import { Signals } from './signals';
 import { drape, groundAt, loadTerrain } from './terrain';
+import { settleSigns } from './realSigns';
 import type { CityMap, V2 } from './types';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -301,7 +302,7 @@ async function start() {
   map = await res.json(); await stage('Рельеф'); await loadTerrain(); city = await buildCity(map, scene, stage);
   // Под колесом асфальт (любая дорога карты или проезжая часть сети) — ноль, иначе бордюр или тротуар: 12 см выше
   car.ground = (x, z) => (city.asphalt(x, z) || city.roads.near(x, z).some((r) => r.dist < r.o.width / 2 + 0.2) ? 0 : 0.12);
-  await stage('Светофоры и рельеф улиц'); signals = new Signals(map.signals, scene, (x, z) => city.asphalt(x, z) || city.roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.3 && !city.onSurface(s.q[0], s.q[1]))); car.mesh.userData.level = true; drape(scene, map.bounds); const TILES = !new URLSearchParams(location.search).has('notiles'); if (TILES && FAR_GROUND) { await pbrLoaded(); const far = farGround(scene); if (import.meta.env.DEV) console.info('Дальняя земля:', far); } if (TILES) { const made = tiles(scene, [car.mesh]); if (import.meta.env.DEV) console.info('Город по квадратам:', made); } if (HALF_TEXTURES) slimTextures(scene, car.mesh); rules = new Rules(map, city, signals, toast); mini = buildMini();
+  await stage('Светофоры и рельеф улиц'); signals = new Signals(map.signals, scene, city.paved); car.mesh.userData.level = true; settleSigns(groundAt); drape(scene, map.bounds); const TILES = !new URLSearchParams(location.search).has('notiles'); if (TILES && FAR_GROUND) { await pbrLoaded(); const far = farGround(scene); if (import.meta.env.DEV) console.info('Дальняя земля:', far); } if (TILES) { const made = tiles(scene, [car.mesh]); if (import.meta.env.DEV) console.info('Город по квадратам:', made); } if (HALF_TEXTURES) slimTextures(scene, car.mesh); rules = new Rules(map, city, signals, toast); mini = buildMini();
   // Старт за рулём: проспект Независимости, перед площадью Победы; ?x=&z= — другая точка
   const q = new URLSearchParams(location.search); car.x = Number(q.get('x') ?? map.victory[0] - 190); car.z = Number(q.get('z') ?? map.victory[1] + 150); car.heading = Number(q.get('h') ?? 2.2); view = Number(q.get('view') ?? 0); respawn();
   let saved: string | null = null; try { saved = localStorage.getItem('quality'); } catch { /* без сохранённой настройки */ }

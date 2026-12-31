@@ -4,6 +4,7 @@ import { arrow, ringArrow } from './roadMarks';
 import { atKozlova } from './junctionMarks';
 import { KT, locate, placeAt } from './roadModel';
 import { REAL_POLES } from './realSignals';
+import type { Block } from './signals';
 import { axisPoint } from './streetMarks';
 import { aheadRightSign, mainRoadSign, stopSign, walker } from './textures';
 import type { Move } from './survey';
@@ -800,37 +801,109 @@ function sheet(back: boolean) {
   // whole — на телефоне лицевой лист не уменьшается вдвое (src/slim.ts): иначе цифры на табличках не читаются
   const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.whole = !back; return t;
 }
-/** Ставит знаки. lamps — фонари игры: знак вешается на ближайший, если он не дальше 2,5 м, иначе получает свой столб. */
-export function buildRealSigns(scene: THREE.Scene, lamps: V2[], note: (kind: 'sign', x: number, z: number) => void) {
+/**
+ * Во сколько раз щитки в игре крупнее настоящих (решение владельца 31.12.2026: круг 105 см вместо 70).
+ * Камера игры берёт широкий угол, и знак настоящего размера на экране мельче, чем его видит водитель.
+ * SIZE и высоты в POSTS остаются настоящими: низ щитка стоит на измеренной высоте, вынос считается от кромки у столба.
+ */
+export const SIGN_SCALE = 1.5;
+const pending: { mesh: THREE.Mesh; runs: [number, number, number, number][] }[] = [];
+/** Поднимает знаки на рельеф: каждый столб со всеми щитками — на высоту земли у своего основания. Вызывать один раз перед drape. */
+export function settleSigns(groundAt: (x: number, z: number) => number) {
+  for (const { mesh, runs } of pending) { const p = mesh.geometry.attributes.position; for (const [a, b, x, z] of runs) { const y = groundAt(x, z); for (let i = a; i < b; i++) p.setY(i, p.getY(i) + y); } p.needsUpdate = true; mesh.geometry.computeBoundingSphere(); mesh.geometry.computeBoundingBox(); }
+  pending.length = 0;
+}
+/** Расстояние между двумя отрезками на плане. */
+function apart(a: V2, b: V2, c: V2, d: V2) {
+  const cr = (o: V2, p: V2, q: V2) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  if (cr(a, b, c) * cr(a, b, d) < 0 && cr(c, d, a) * cr(c, d, b) < 0) return 0;
+  const to = (p: V2, u: V2, v: V2) => { const x = v[0] - u[0], z = v[1] - u[1], t = Math.max(0, Math.min(1, ((p[0] - u[0]) * x + (p[1] - u[1]) * z) / (x * x + z * z || 1))); return Math.hypot(p[0] - u[0] - x * t, p[1] - u[1] - z * t); };
+  return Math.min(to(a, c, d), to(b, c, d), to(c, a, b), to(d, a, b));
+}
+/** Задевает ли отрезок прямоугольник секции светофора (с запасом 5 см и местом перед линзами, откуда на неё смотрят). */
+function touches(l: V2, r: V2, k: Block) {
+  const loc = (p: V2): V2 => [(p[0] - k.c[0]) * k.ax[0] + (p[1] - k.c[1]) * k.ax[1], (p[0] - k.c[0]) * k.ax[1] - (p[1] - k.c[1]) * k.ax[0]], p = loc(l), q = loc(r);
+  // местные оси секции: x — поперёк, второе число — навстречу её водителю; перед линзами держим свободными 45 см
+  let t0 = 0, t1 = 1;
+  for (const [u, v, lo, hi] of [[p[0], q[0], -k.hw - 0.05, k.hw + 0.05], [p[1], q[1], -k.hd - 0.05, k.hd + 0.45]]) {
+    if (Math.abs(v - u) < 1e-9) { if (u < lo || u > hi) return false; continue; }
+    let e = (lo - u) / (v - u), f = (hi - u) / (v - u); if (e > f) [e, f] = [f, e]; t0 = Math.max(t0, e); t1 = Math.min(t1, f);
+  }
+  return t0 <= t1;
+}
+/**
+ * Ставит знаки. lamps — фонари игры: знак вешается на ближайшую опору (фонарь, мачта или стойка светофора), если она не дальше 2,5 м,
+ * иначе получает свой столб. signals — стойки типовых светофоров и место, занятое секциями (signalBlocks из src/signals.ts).
+ * Раскладка на опоре: щитки одной стороны не перекрываются (верхний поднимается, порядок «знак — его таблички» сохраняется),
+ * стороны разных направлений разводятся по высоте, знак не пересекает секцию светофора и не прячется за ней
+ * (сдвиг вбок от дороги на кронштейне; знаки на растяжке — только вверх).
+ */
+export function buildRealSigns(scene: THREE.Scene, lamps: V2[], note: (kind: 'sign', x: number, z: number) => void, signals: { poles: V2[]; blocks: Block[] } = { poles: [], blocks: [] }) {
   const front = new Mesher(), back = new Mesher(), steel = new Mesher(), white = new THREE.Color('#ffffff'), grey = new THREE.Color('#8d9498'), tubs = new Mesher(), yellow = new THREE.Color('#f0a800');
   // мачты светофоров строятся после города и в список фонарей не входят
-  const supports = [...lamps, ...REAL_POLES.map((q) => q.base)];
+  const supports = [...lamps, ...REAL_POLES.map((q) => q.base), ...signals.poles], S = SIGN_SCALE, GAP = 0.04;
+  interface Put { k: Kind; w: number; h: number; y: number; out: number }
+  const hung: { l: V2; r: V2; y0: number; y1: number }[] = [], moved = { side: 0, up: 0 };
+  const tube = (X: number, Z: number, r: number, y0: number, y1: number) => { for (let i = 0; i < 8; i++) { const e = (j: number): V2 => [X + Math.cos((j * Math.PI) / 4) * r, Z + Math.sin((j * Math.PI) / 4) * r]; steel.wall(e(i + 1), e(i), y0, e(i + 1), e(i), y1, grey); } };
+  const all = [front, back, steel, tubs], runs = all.map((): [number, number, number, number][] => []);
   for (const post of POSTS) {
+    const from = all.map((m) => m.tris * 3);
     const near = post.own || post.wire ? undefined : supports.filter((l) => Math.hypot(l[0] - post.p[0], l[1] - post.p[1]) < 2.5).sort((a, b) => Math.hypot(a[0] - post.p[0], a[1] - post.p[1]) - Math.hypot(b[0] - post.p[0], b[1] - post.p[1]))[0], [X, Z] = near ?? post.p;
     if (!post.tub && !post.wire && !post.bay) note('sign', X, Z); // тумба стоит на островке-штриховке посреди дороги, это её настоящее место
     if (post.tub) for (const [r, y0, y1] of [[0.2, 0, 0.12], [0.12, 0.12, 0.95]]) for (let i = 0; i < 10; i++) { const e = (j: number): V2 => [X + Math.cos((j * Math.PI) / 5) * r, Z + Math.sin((j * Math.PI) / 5) * r]; tubs.wall(e(i + 1), e(i), y0, e(i + 1), e(i), y1, yellow); tubs.flat([[X, Z], e(i), e(i + 1)], [], y1, yellow); }
-    if (post.wire) { // растяжка поперёк дороги над щитками
-      const f = post.faces[0], q = f.plates[0], a = (f.to * Math.PI) / 180, y = q.y + (SIZE[q.k]?.[1] ?? 0.7) / 2 + 0.06, p1: V2 = [X - Math.cos(a) * 7, Z - Math.sin(a) * 7], p2: V2 = [X + Math.cos(a) * 7, Z + Math.sin(a) * 7];
-      steel.wall(p1, p2, y - 0.012, p1, p2, y + 0.012, grey); steel.wall(p2, p1, y - 0.012, p2, p1, y + 0.012, grey);
-    } else if (!near) { const top = Math.max(...post.faces.flatMap((f) => f.plates.map((q) => q.y))) + 0.6, r = top > 4.5 ? 0.09 : 0.045; for (let i = 0; i < 8; i++) { const e = (j: number): V2 => [X + Math.cos((j * Math.PI) / 4) * r, Z + Math.sin((j * Math.PI) / 4) * r]; steel.wall(e(i + 1), e(i), 0, e(i + 1), e(i), top, grey); } }
-    const mast = near && REAL_POLES.find((q) => q.base === near && !q.lamp), high = Math.max(...post.faces.flatMap((f) => f.plates.map((q) => q.y + (SIZE[q.k]?.[1] ?? 0.7) / 2)));
-    // столб светофора ниже верхнего щитка: дальше вверх идёт труба потоньше
-    if (mast && high > mast.height) for (let i = 0; i < 8; i++) { const e = (j: number): V2 => [X + Math.cos((j * Math.PI) / 4) * 0.045, Z + Math.sin((j * Math.PI) / 4) * 0.045]; steel.wall(e(i + 1), e(i), mast.height - 0.1, e(i + 1), e(i), high, grey); }
-    for (const f of post.faces) {
+    const gap = near ? 0.2 : 0.12, blocks = signals.blocks.filter((k) => Math.hypot(k.c[0] - X, k.c[1] - Z) < 5); // щиток перед столбом, со стороны водителя
+    const faces = post.faces.map((f) => {
       const a = (f.to * Math.PI) / 180, d: V2 = [Math.sin(a), -Math.cos(a)], at = (side: number, fwd: number): V2 => [X - d[1] * side + d[0] * fwd, Z + d[0] * side + d[1] * fwd];
-      const gap = near ? 0.2 : 0.07; // щиток перед столбом, со стороны водителя
-      for (const { k, y, out = 0 } of f.plates) {
-        const [w, h] = SIZE[k] ?? [0.7, 0.7], i = KINDS.indexOf(k), u0 = (i % COLS) / COLS, v1 = 1 - Math.floor(i / COLS) / ROWS, u1 = u0 + 1 / COLS, v0 = v1 - 1 / ROWS, l = at(-out - w / 2, -gap), r = at(-out + w / 2, -gap), l2 = at(-out - w / 2, -gap + 0.02), r2 = at(-out + w / 2, -gap + 0.02);
-        front.wall(r, l, y - h / 2, r, l, y + h / 2, white, [u1, u0], [v0, v1]); back.wall(l2, r2, y - h / 2, l2, r2, y + h / 2, white, [u0, u1], [v0, v1]);
+      // настоящий размер и место → увеличенный щиток: низ на той же высоте, кромка у столба там же
+      const put: Put[] = f.plates.map(({ k, y, out = 0 }) => { const [w, h] = SIZE[k] ?? [0.7, 0.7]; return { k, w: w * S, h: h * S, y: y + ((S - 1) * h) / 2, out: out + (Math.sign(out) * (S - 1) * w) / 2 }; });
+      const over = (p: Put, q: Put) => Math.abs(p.out - q.out) < (p.w + q.w) / 2 - 0.02;
+      // снизу вверх: щиток не ниже верха тех, что под ним в списке
+      const stack = () => { for (let i = put.length - 2; i >= 0; i--) for (let j = i + 1; j < put.length; j++) if (over(put[i], put[j])) put[i].y = Math.max(put[i].y, put[j].y + put[j].h / 2 + put[i].h / 2 + GAP); };
+      stack();
+      const ends = (p: Put, fwd = 0): [V2, V2] => [at(-p.out - p.w / 2, -gap - fwd), at(-p.out + p.w / 2, -gap - fwd)];
+      // секция светофора на пути щитка: по высоте совпадает, а в плане щиток её задевает или стоит прямо за ней
+      const blocked = (p: Put) => blocks.filter((k) => p.y - p.h / 2 < k.y1 + GAP && p.y + p.h / 2 > k.y0 - GAP && [0, 0.15, 0.3, 0.45].some((t) => touches(...ends(p, t), k)));
+      if (put.some((p) => blocked(p).length)) {
+        const road = blocks[0].road, away = Math.sign((X - road[0]) * -d[1] + (Z - road[1]) * d[0]) || 1, was = put.map((p) => p.out); let ok = false;
+        if (!post.wire && !post.tub) for (let e = 0.1; e <= 3 && !ok; e += 0.1) { put.forEach((p, i) => (p.out = was[i] - away * e)); ok = !put.some((p) => blocked(p).length); }
+        if (ok) moved.side++; else { // вбок нельзя или не помогло: вся сторона поднимается над секциями
+          put.forEach((p, i) => (p.out = was[i]));
+          for (let n = 0; n < 8; n++) { const hit = put.flatMap((p) => blocked(p).map((k) => k.y1 + GAP - (p.y - p.h / 2))); if (!hit.length) break; const up = Math.max(...hit); put.forEach((p) => (p.y += up)); }
+          moved.up++;
+        }
       }
-      const reach = f.plates.reduce((m, q) => (Math.abs(q.out ?? 0) > Math.abs(m) ? q.out! : m), 0), arm = f.plates.find((q) => q.out);
-      if (arm) for (const dy of [-0.2, 0.2]) { // две трубы кронштейна за щитками
-        const y = arm.y + dy, [p, q] = reach > 0 ? [at(-reach, -gap + 0.05), at(0, -gap + 0.05)] : [at(0, -gap + 0.05), at(-reach, -gap + 0.05)];
-        steel.wall(q, p, y - 0.02, q, p, y + 0.02, grey); steel.wall(p, q, y - 0.02, p, q, y + 0.02, grey);
+      // уже повешенные щитки (другие стороны этой опоры, соседний столб на том же фонаре): вся сторона поднимается над ними
+      for (let n = 0; n < 12; n++) {
+        const hit = put.flatMap((p) => { const [l, r] = ends(p); return hung.filter((q) => p.y - p.h / 2 < q.y1 + GAP && p.y + p.h / 2 > q.y0 - GAP && apart(l, r, q.l, q.r) < 0.05).map((q) => q.y1 + GAP - (p.y - p.h / 2)); });
+        if (!hit.length) break; const up = Math.max(...hit); put.forEach((p) => (p.y += up)); if (!n) moved.up++;
+      }
+      for (const p of put) { const [l, r] = ends(p); hung.push({ l, r, y0: p.y - p.h / 2, y1: p.y + p.h / 2 }); }
+      return { put, at, a };
+    });
+    const high = Math.max(...faces.flatMap((f) => f.put.map((p) => p.y + p.h / 2)));
+    if (post.wire) { // растяжка поперёк дороги над щитками
+      const f = faces[0], q = f.put[0], y = q.y + q.h / 2 + 0.06, p1: V2 = [X - Math.cos(f.a) * 7, Z - Math.sin(f.a) * 7], p2: V2 = [X + Math.cos(f.a) * 7, Z + Math.sin(f.a) * 7];
+      steel.wall(p1, p2, y - 0.012, p1, p2, y + 0.012, grey); steel.wall(p2, p1, y - 0.012, p2, p1, y + 0.012, grey);
+    } else if (!near) tube(X, Z, high > 4.6 ? 0.09 : 0.045, 0, high + 0.08);
+    const mast = near && REAL_POLES.find((q) => q.base === near && !q.lamp), stand = near && signals.poles.includes(near);
+    // столб светофора ниже верхнего щитка: дальше вверх идёт труба потоньше
+    if (mast && high > mast.height) tube(X, Z, 0.045, mast.height - 0.1, high);
+    if (stand && high > 4) tube(X, Z, 0.045, 4, high);
+    for (const f of faces) for (const { k, w, h, y, out } of f.put) {
+      const i = KINDS.indexOf(k), u0 = (i % COLS) / COLS, v1 = 1 - Math.floor(i / COLS) / ROWS, u1 = u0 + 1 / COLS, v0 = v1 - 1 / ROWS, l = f.at(-out - w / 2, -gap), r = f.at(-out + w / 2, -gap), l2 = f.at(-out - w / 2, -gap + 0.02), r2 = f.at(-out + w / 2, -gap + 0.02);
+      front.wall(r, l, y - h / 2, r, l, y + h / 2, white, [u1, u0], [v0, v1]); back.wall(l2, r2, y - h / 2, l2, r2, y + h / 2, white, [u0, u1], [v0, v1]);
+      if (out) for (const dy of [-1, 1]) { // две трубы кронштейна за щитком
+        const e = y + dy * Math.min(0.3, h / 2 - 0.06), [p, q] = out > 0 ? [f.at(-out, -gap + 0.05), f.at(0, -gap + 0.05)] : [f.at(0, -gap + 0.05), f.at(-out, -gap + 0.05)];
+        steel.wall(q, p, e - 0.02, q, p, e + 0.02, grey); steel.wall(p, q, e - 0.02, p, q, e + 0.02, grey);
       }
     }
+    all.forEach((m, i) => { if (m.tris * 3 > from[i]) runs[i].push([from[i], m.tris * 3, X, Z]); });
   }
-  scene.add(new THREE.Mesh(tubs.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }))); buildRoadPosts(scene);
+  if (import.meta.env.DEV) console.info('Знаки по панорамам: сторон сдвинуто вбок от светофора', moved.side, ', поднято', moved.up);
+  buildRoadPosts(scene);
   const t = sheet(false), o = { alphaTest: 0.5, roughness: 0.5 };
-  scene.add(new THREE.Mesh(front.geometry(), new THREE.MeshStandardMaterial({ ...o, map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.15 })), new THREE.Mesh(back.geometry(), new THREE.MeshStandardMaterial({ ...o, map: sheet(true), metalness: 0.4 })), new THREE.Mesh(steel.geometry(), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 })));
+  const mats = [new THREE.MeshStandardMaterial({ ...o, map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.15 }), new THREE.MeshStandardMaterial({ ...o, map: sheet(true), metalness: 0.4 }), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 }), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide })];
+  // Щитки поднимаются на рельеф целиком, по высоте земли у своей опоры (settleSigns): общий подъём «каждой вершины по земле под ней»
+  // на уклоне перекашивал широкие щиты. Поэтому сетки помечены level, и рельеф их не трогает.
+  all.forEach((m, i) => { const mesh = new THREE.Mesh(m.geometry(), mats[i]); mesh.userData.level = true; scene.add(mesh); pending.push({ mesh, runs: runs[i] }); });
 }

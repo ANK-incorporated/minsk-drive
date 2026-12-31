@@ -22,6 +22,7 @@ import { noFall } from './embankment';
 import { buildPromenade, onPromenade, promenadeLawns, promenadePlants, promenadeWalls } from './promenade';
 import { buildTram, tramGround, tramLamps, tramPlatforms, tramStop, tramStreet, tramWalls } from './tram';
 import { avenueLamps, buildRealSigns, signsKnown } from './realSigns';
+import { signalBlocks } from './signals';
 import { detailNear, scatter as placeModel } from './squareKit';
 import { StreetKit, avenuePlants, cornerLamps, lampKinds, lampPaint, plantBeds, treeOf, type LampKind, type Plant } from './street';
 import * as tex from './textures';
@@ -78,7 +79,7 @@ const note = (kind: string, x: number, z: number) => roadside.push({ kind, x, z 
 const barrierWalls: [V2, V2][] = [];
 /** Отрезки всех бордюров (линия со стороны дороги): проверка находит места, где один бордюр пересекает другой. */
 const kerbSegs: [V2, V2, /** 0 — край ленты по общим правилам, 1 — край настоящего контура или модели */ number][] = [];
-export interface City { /** куски бордюра: начало, конец, источник (для проверок и отладочных схем) */ kerbs: [V2, V2, number][]; /** контуры асфальта до сглаживания */ rawSurfaces: { id: number; outer: V2[]; holes: V2[][] }[]; /** островок монумента, как его видит город (для отладки) */ island: V2[]; /** точка на нарисованном асфальте: настоящий контур или лента дороги */ asphalt(x: number, z: number): boolean; /** находки проверки «ничего не стоит на проезжей части» */ audit(extra?: { kind: string; x: number; z: number }[]): { kind: string; x: number; z: number; depth: number }[]; roads: SegGrid<Road>; walls: SegGrid<Building>; /** асфальт вне лент дорог */ onSurface(x: number, z: number): boolean; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
+export interface City { /** куски бордюра: начало, конец, источник (для проверок и отладочных схем) */ kerbs: [V2, V2, number][]; /** контуры асфальта до сглаживания */ rawSurfaces: { id: number; outer: V2[]; holes: V2[][] }[]; /** островок монумента, как его видит город (для отладки) */ island: V2[]; /** точка на нарисованном асфальте: настоящий контур или лента дороги */ asphalt(x: number, z: number): boolean; /** проезжая часть с запасом: туда не ставятся стойки светофоров */ paved(x: number, z: number): boolean; /** находки проверки «ничего не стоит на проезжей части» */ audit(extra?: { kind: string; x: number; z: number }[]): { kind: string; x: number; z: number; depth: number }[]; roads: SegGrid<Road>; walls: SegGrid<Building>; /** асфальт вне лент дорог */ onSurface(x: number, z: number): boolean; /** 0 — день, 1 — ночь: окна, фонари */ setNight(k: number): void; /** движение в городе: огонь; t — секунды */ tick(t: number): void }
 const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
@@ -178,10 +179,13 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   const audit: City['audit'] = (extra = []) => (AUDIT || console.warn('Проверка разметки не считалась: откройте игру с ?audit'), [...roadside, ...extra, ...walls.items.filter((w) => w.o.kind === 'tree' || w.o.kind === 'metro').map((w) => ({ kind: w.o.kind, x: (w.a[0] + w.b[0]) / 2, z: (w.a[1] + w.b[1]) / 2 }))]
     .map((o) => ({ ...o, x: Math.round(o.x * 10) / 10, z: Math.round(o.z * 10) / 10, depth: Math.round(depthOn(o.x, o.z) * 10) / 10 })).filter((o) => o.depth > (o.kind === 'kerb' ? 0.8 : 0.3)).concat(markOff, kerbCrossings(), nodeFindings()));
   const asphalt = (x: number, z: number) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.o.cls >= 1 && s.dist < s.o.width / 2 && !onSurface(map, s.q[0], s.q[1]));
-  return { asphalt, audit, rawSurfaces, island: victoryIsland(map), kerbs: kerbSegs, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => { setNightlight(k); nightHooks.forEach((f) => f(k)); }, tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
+  const paved = signalGround(map, roads);
+  return { asphalt, paved, audit, rawSurfaces, island: victoryIsland(map), kerbs: kerbSegs, roads, walls, onSurface: (x, z) => onSurface(map, x, z), setNight: (k) => { setNightlight(k); nightHooks.forEach((f) => f(k)); }, tick: (t) => { victory.tick(t); flow.tick(t); tickHooks.forEach((f) => f()); } };
 }
 
 // ---------- Плоские слои: рисуются по порядку без записи глубины, поэтому не мерцают ----------
+/** Куда нельзя ставить стойку светофора: проезжая часть с запасом 30 см у старых лент. Одна функция для светофоров и для знаков, которые их обходят. */
+const signalGround = (map: CityMap, roads: SegGrid<Road>) => (x: number, z: number) => onSurface(map, x, z) || roads.near(x, z).some((s) => !onSurface(map, s.q[0], s.q[1]) && ((s.o.cls >= 1 && s.dist < s.o.width / 2) || s.dist < s.o.width / 2 + 0.3));
 function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   let order = -100;
   const layer = (m: Mesher, maps: tex.Pbr | null, rough = 0.95, tint = 1) => {
@@ -717,7 +721,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
     placed.push({ k, x, z });
     let pole = poles.find((q) => Math.hypot(q.x - x, q.z - z) < 1.2); if (!pole) { poles.push((pole = { x, z, n: 0 })); note('sign', x, z); }
     let e = kinds.get(k); if (!e) kinds.set(k, (e = { t: make(), m: new Mesher(), back: new Mesher() }));
-    const h = 0.55, y = 3.1 - pole.n++ * 1.15, at = (side: number, fwd: number): V2 => [pole.x - d[1] * side + d[0] * fwd, pole.z + d[0] * side + d[1] * fwd];
+    const h = 0.525, y = 3.1 - pole.n++ * 1.15, at = (side: number, fwd: number): V2 => [pole.x - d[1] * side + d[0] * fwd, pole.z + d[0] * side + d[1] * fwd];
     e.m.wall(at(h, -0.06), at(-h, -0.06), y - h, at(h, -0.06), at(-h, -0.06), y + h, white, [1, 0], [0, 1]);
     e.back.wall(at(-h, -0.04), at(h, -0.04), y - h, at(-h, -0.04), at(h, -0.04), y + h, white, [0, 1], [0, 1]);
   };
@@ -778,7 +782,8 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
     for (const e of list) { e.t.dispose(); backs.get(e)!.dispose(); }
     if (import.meta.env.DEV) console.info('Знаки по правилам:', JSON.stringify([...kinds.keys()].map((k) => { const q = placed.filter((v) => v.k === k); return [k, q.length, Math.round(q[0].x), Math.round(q[0].z)]; })));
   }
-  if (island.length) buildRealSigns(scene, lamps.map((l) => l.p), note); // проспект от моста и площадь: знаки по панорамам
+  // проспект от моста и площадь: знаки по панорамам; им нужно знать, где встанут светофоры (те строятся после города)
+  if (island.length) buildRealSigns(scene, lamps.map((l) => l.p), note, signalBlocks(map.signals, signalGround(map, roads)));
   const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 3.7, 6).translate(0, 1.85, 0), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 }), poles.length);
   poles.forEach((p, i) => post.setMatrixAt(i, m.makeTranslation(p.x, 0, p.z))); post.castShadow = true; scene.add(post);
   if (import.meta.env.DEV) console.info('Знаков:', placed.length);
