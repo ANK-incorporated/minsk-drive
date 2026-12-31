@@ -6,6 +6,7 @@ import { HOUSE_PATCHES, HOUSE_SHIFTS } from './housePatches';
 import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inJunctionHole, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas, locate, SECTIONS, walkAreas, WALKWAYS, placeAt } from './roadModel';
 import { EXTRA_SIGNALS, settleSites } from './realSignals';
 import { walkStripes } from './walkStripes';
+import { ZERO_KM, buildZeroKm, squareFloor, squareLawn, squareTiles } from './squareFloor';
 import { buildKerbBeds, kerbLawns } from './kerbBeds';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
@@ -92,6 +93,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   { const flat = map.roads.filter((r) => WALKWAYS.has(r.id)); if (flat.length) { map.roads = map.roads.filter((r) => !WALKWAYS.has(r.id)); map.paths.push(...flat.map((r) => ({ w: r.width, area: false, pts: r.pts }))); } }
   for (const b of map.buildings) { const fix = HOUSE_PATCHES[b.id]; if (fix) b.outer = fix.map((q) => [q[0], q[1]] as V2); } // дома, чей контур заходил на проезжую часть
   for (const b of map.buildings) { const by = HOUSE_SHIFTS[b.id]; if (by) for (const ring of [b.outer, ...b.holes]) for (const q of ring) { q[0] += by[0]; q[1] += by[1]; } } // дома нужной формы, но не на своём месте
+  if (!ROADS_ONLY) map.buildings = map.buildings.filter((b) => !ZERO_KM.has(b.id)); // вместо куба — своя пирамидка (src/squareFloor.ts)
   for (const r of map.roads) { const fix = ROAD_PATCHES[r.id]; if (fix) r.pts = fix.map((q) => [q[0], q[1]] as V2); } // оси проездов, поправленные по замеру
   map.surfaces = map.surfaces.filter((s) => !(s.id in SURFACE_SKIP) && !JUNCTIONS.some((j) => j.instead?.includes(s.id))); // только контуры, сверенные со снимком; место, переведённое в сеть дорог, берётся из неё
   // Ручные правки контура из OSM по снимку — до всего, что читает map.surfaces (в том числе островок монумента)
@@ -207,7 +209,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   // Вокруг площади Победы тротуары — мелкая серая брусчатка, как на панорамах
   const plazaSide = new Mesher(); if (SIDEWALKS) plazaSide.flat(Array.from({ length: 48 }, (_, i): V2 => [420 + Math.cos(i * 0.1309) * 112, -288 + Math.sin(i * 0.1309) * 112]), [], 0, C('#a9a7a1')); layer(plazaSide, null, 0.9).map = tex.pavers(-0.694);
   const green = new Mesher(), tint = { park: '#a9cf6e', grass: '#b3d877', wood: '#8cb060', pitch: '#74c47a', water: '' };
-  for (const k of ['park', 'grass', 'wood', 'pitch'] as const) for (const a of map.areas) if (a.kind === k) green.flat(a.outer, a.holes, 0, C(tint[k])); if (!ROADS_ONLY) { promenadeLawns(green); kerbLawns(green); }
+  for (const k of ['park', 'grass', 'wood', 'pitch'] as const) for (const a of map.areas) if (a.kind === k) green.flat(a.outer, a.holes, 0, C(tint[k])); if (!ROADS_ONLY) { promenadeLawns(green); kerbLawns(green); squareLawn(green); }
   layer(green, tex.pbr('grass', 0.17), 1, 1.5);
   const water = new Mesher(); for (const a of map.areas) if (a.kind === 'water' && !a.river) water.flat(a.outer, a.holes, 0, C('#2f4d5c')); layer(water, null, 0.05);
   const pave = new Mesher(), setts = new Mesher(), slab = C('#e9e5dd'), sett = C('#a9a7a1'), toStar = (v: V2) => Math.hypot(v[0] - map.victory[0], v[1] - map.victory[1]), side = (p: V2) => (toStar(p) < 125 ? ([setts, sett] as const) : ([pave, slab] as const));
@@ -234,6 +236,8 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
     // Красная и жёлтая полосы, площадки под фонарями — «Здания» (src/walkStripes.ts), в тот же слой
     if (!ROADS_ONLY) walkStripes(walk, (id, s, side, offset) => placeAt(id, s, side, offset).p);
     if (walk.tris) layer(walk, null, 0.9).map = tex.pavers(0);
+    // Плитка Октябрьской площади — своя картинка и рисунок (src/squareFloor.ts)
+    if (!ROADS_ONLY) { const floor = new Mesher(); squareFloor(floor); layer(floor, null, 0.9).map = squareTiles(); }
   }
   const island = victoryIsland(map);
   // Жёлтая рельефная плитка для незрячих вокруг фонарей площади
@@ -650,11 +654,13 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
  */
 const AVENUE_BY_RULE = false, AVENUE = /Независимости|Незалежнасці/;
 // Павильоны остановок проспекта: участок сети, метр пути, сторона, от бордюра до середины павильона, м. Снимки Esri трёх лет и панорамы 2026 года
-// (сверка 31.12.2026 и «Здания»). У Октябрьской площади слева павильона нет — только знак; у площади Победы слева и за Козлова не выяснено — не ставится.
+// (сверка 31.12.2026 и «Здания»). У Октябрьской площади слева павильона нет — только знак.
 const SHELTERS: [id: string, s: number, side: 'left' | 'right', off: number][] = [
   ['prospekt-engelsa-kupaly', 177.5, 'right', 3.3],
   ['prospekt-kupaly-cirk', 48, 'right', 3.6], ['prospekt-kupaly-cirk', 50, 'left', 3.9],
   ['prospekt-cirk-pobedy', 235.5, 'right', 1.95], // по снимку 12,7–15,5 м от осевой; уверенность низкая
+  ['prospekt-cirk-pobedy', 206.5, 'left', 5.2], // «Плошча Перамогі»: есть на панораме 2026 года, место — тёмный прямоугольник на трёх снимках
+  ['prospekt-kozlova-sv', 57.5, 'right', 3.25], // «Козлова»: есть на панораме 2026 года; место по снимку 2018 года, вдоль ± 5 м, отступ не измерен
 ];
 function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, walls: SegGrid<Building>) {
   const island = victoryIsland(map);
@@ -674,7 +680,11 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
       if (inRing(px, pz, a.outer) && !a.holes.some((h) => inRing(px, pz, h)) && !blocked(px, pz)) spots.push([px, pz]);
     }
   };
+  const mapped = spots.length;
   if (ROADS_ONLY) spots.length = 0; else for (const a of map.areas) if (a.kind === 'wood') scatter(a, 8); else if (a.kind === 'park') scatter(a, 14);
+  // Дерево, расставленное по правилу, не стоит на плитке тротуара, снятой по снимку: контур парка в карте бывает шире настоящего газона (угол у Янки Купалы, берег у моста).
+  // Деревья, отмеченные в самой карте, остаются: это настоящие деревья в лунках
+  { const rings = walkAreas().map((w) => w.ring); for (let i = spots.length - 1; i >= mapped; i--) if ([[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([dx, dz]) => rings.some((r) => inRing(spots[i][0] + dx, spots[i][1] + dz, r)))) spots.splice(i, 1); } // и не ближе 1,5 м к её краю
   // Порода и размер дерева — по месту: вода, улица, стены рядом
   const near = (rings: V2[][], pad: number) => { const g = new SegGrid<null>(); for (const k of rings) k.forEach((p, i) => g.add(p, k[(i + 1) % k.length], null, pad)); return (x: number, z: number) => g.near(x, z).reduce((d, s) => Math.min(d, s.dist), 99); };
   const wallAt = near(map.buildings.filter((b) => b.min < 9).map((b) => b.outer), 7), shoreAt = near(water.map((a) => a.outer), 14);
@@ -709,7 +719,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
     const deck = (k: 'star' | 'talk' | 'wire') => square.filter((l) => l[k]).map((l) => m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a), one).clone()), vases = squareVases((x, z) => onSurface(map, x, z)).filter((p) => !inMetro(p[0], p[1], 0.8) && !square.some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 1.8));
     placeModel(scene, 'RingStar', deck('star')); placeModel(scene, 'Speakers', deck('talk')); placeModel(scene, 'Garland', deck('wire')); placeModel(scene, 'Vase', vases.map((p) => m.makeRotationY(hash(p[0] * 7) * 6.28).setPosition(p[0], 0, p[1]).clone())); for (const p of vases) note('vase', p[0], p[1]);
   }
-  if (!ROADS_ONLY) buildKerbBeds(scene);
+  if (!ROADS_ONLY) { buildKerbBeds(scene); const zero = buildZeroKm(scene); zero.forEach((p, i) => walls.add(p, zero[(i + 1) % 4], { id: 0, kind: 'monument', h: 1, min: 0, outer: zero, holes: [] }, 2)); }
   for (const l of lamps) note('lamp', l.p[0], l.p[1]);
   if (!ROADS_ONLY) plants.push(...(island.length ? [...victoryPlants(), ...streetSaplings((x, z) => onSurface(map, x, z)), ...gardenPlants((x, z) => !onRoad(x, z, 0.9) && !map.buildings.some((b) => inRing(x, z, b.outer)), wallAt)] : []), ...promenadePlants(), ...avenuePlants()); if (!ROADS_ONLY) plantBeds(scene, plants); lampPosts.push(...lamps.map((l) => ({ p: l.p, h: 7 }))); if (!ROADS_ONLY) tickHooks.push(plantForest(scene, [...trees, ...plants.filter((t) => !t.bare).map(treeOf)], walls));
   if (!ROADS_ONLY) { const bare = plants.filter((t) => t.bare); bareTrees(scene, bare); for (const { p } of bare) { walls.add([p[0] - 0.06, p[1]], [p[0] + 0.06, p[1]], { id: 0, kind: 'tree', h: 5, min: 0, outer: [p], holes: [] }, 2); } } // саженцы проспекта
