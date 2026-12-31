@@ -1,0 +1,1726 @@
+{
+ "1.1": [
+  {
+   "file": "RU road sign 1.1.svg",
+   "what": "Railway crossing with a barrier"
+  }
+ ],
+ "1.2": [
+  {
+   "file": "RU road sign 1.2.svg",
+   "what": "Railway crossing without a barrier"
+  }
+ ],
+ "1.3.1": [
+  {
+   "file": "RU road sign 1.3.1.svg",
+   "what": "Single-track railway"
+  }
+ ],
+ "1.3.2": [
+  {
+   "file": "RU road sign 1.3.2.svg",
+   "what": "Multi-track railway"
+  }
+ ],
+ "1.4.1": [
+  {
+   "file": "RU road sign 1.4.1.svg",
+   "what": "Approaching a railway crossing"
+  }
+ ],
+ "1.4.2": [
+  {
+   "file": "RU road sign 1.4.2.svg",
+   "what": "Approaching a railway crossing"
+  }
+ ],
+ "1.4.3": [
+  {
+   "file": "RU road sign 1.4.3.svg",
+   "what": "Approaching a railway crossing"
+  }
+ ],
+ "1.4.4": [
+  {
+   "file": "RU road sign 1.4.4.svg",
+   "what": "Approaching a railway crossing"
+  }
+ ],
+ "1.4.5": [
+  {
+   "file": "RU road sign 1.4.5.svg",
+   "what": "Approaching a railway crossing"
+  }
+ ],
+ "1.4.6": [
+  {
+   "file": "RU road sign 1.4.6.svg",
+   "what": "Approaching a railway crossing"
+  }
+ ],
+ "1.5": [
+  {
+   "file": "RU road sign 1.5.svg",
+   "what": "Trams"
+  }
+ ],
+ "1.6": [
+  {
+   "file": "BY road sign 1.6.svg",
+   "what": "End of paved road"
+  }
+ ],
+ "1.7": [
+  {
+   "file": "RU road sign 1.7.svg",
+   "what": "Roundabout"
+  }
+ ],
+ "1.8": [
+  {
+   "file": "RU road sign 1.8.svg",
+   "what": "Traffic signals"
+  }
+ ],
+ "1.9": [
+  {
+   "file": "RU road sign 1.9.svg",
+   "what": "Opening bridge"
+  }
+ ],
+ "1.10": [
+  {
+   "file": "RU road sign 1.10.svg",
+   "what": "Departure to the embankment"
+  }
+ ],
+ "1.11.1": [
+  {
+   "file": "RU road sign 1.11.1.svg",
+   "what": "Dangerous curve"
+  }
+ ],
+ "1.11.2": [
+  {
+   "file": "RU road sign 1.11.2.svg",
+   "what": "Dangerous curve"
+  }
+ ],
+ "1.12.1": [
+  {
+   "file": "RU road sign 1.12.1.svg",
+   "what": "Dangerous curves"
+  }
+ ],
+ "1.12.2": [
+  {
+   "file": "RU road sign 1.12.2.svg",
+   "what": "Dangerous curves"
+  }
+ ],
+ "1.13": [
+  {
+   "file": "RU road sign 1.13.svg",
+   "what": "Steep descent"
+  }
+ ],
+ "1.14": [
+  {
+   "file": "RU road sign 1.14.svg",
+   "what": "Steep climb"
+  }
+ ],
+ "1.15": [
+  {
+   "file": "BY road sign 1.15.svg",
+   "what": "Slippery road"
+  }
+ ],
+ "1.16.2": [
+  {
+   "file": "BY road sign 1.16.2.svg",
+   "what": "Uneven road"
+  }
+ ],
+ "1.16.3": [
+  {
+   "file": "BY road sign 1.16.1.svg",
+   "what": "Road for bump"
+  }
+ ],
+ "1.16.4": [
+  {
+   "file": "BY road sign 1.16.3.svg",
+   "what": "Road for bump (temporary)"
+  }
+ ],
+ "1.16.5": [
+  {
+   "file": "BY road sign 1.16.4.svg",
+   "what": "Dip"
+  }
+ ],
+ "1.17": [
+  {
+   "file": "BY road sign 1.17.svg",
+   "what": "Gravel surface"
+  }
+ ],
+ "1.18.1": [
+  {
+   "file": "RU road sign 1.20.1.svg",
+   "what": "Road narrows on both sides"
+  }
+ ],
+ "1.18.2": [
+  {
+   "file": "RU road sign 1.20.2.svg",
+   "what": "Road narrows on the right"
+  }
+ ],
+ "1.18.3": [
+  {
+   "file": "RU road sign 1.20.3.svg",
+   "what": "Road narrows on the left"
+  }
+ ],
+ "1.18.4": [
+  {
+   "file": "BY road sign 1.18.4.svg",
+   "what": "Road narrows on both sides (temporary)"
+  }
+ ],
+ "1.18.5": [
+  {
+   "file": "BY road sign 1.18.5.svg",
+   "what": "Road narrows on the right (temporary)"
+  }
+ ],
+ "1.18.6": [
+  {
+   "file": "BY road sign 1.18.6.svg",
+   "what": "Road narrows on the left (temporary)"
+  }
+ ],
+ "1.19.1": [
+  {
+   "file": "RU road sign 1.21.svg",
+   "what": "Two-way traffic"
+  }
+ ],
+ "1.19.2": [
+  {
+   "file": "BY road sign 1.19.2.svg",
+   "what": "Two-way traffic (temporary)"
+  }
+ ],
+ "1.22": [
+  {
+   "file": "RU road sign 1.24.svg",
+   "what": "Intersection with a bike path or bike and pedestri"
+  }
+ ],
+ "1.24": [
+  {
+   "file": "RU road sign 1.26.svg",
+   "what": "Cattle ahead"
+  }
+ ],
+ "1.25": [
+  {
+   "file": "RU road sign 1.27.svg",
+   "what": "Deer ahead"
+  }
+ ],
+ "1.26": [
+  {
+   "file": "RU road sign 1.28.svg",
+   "what": "Falling rocks surface"
+  }
+ ],
+ "1.27": [
+  {
+   "file": "RU road sign 1.29.svg",
+   "what": "Side wind"
+  }
+ ],
+ "1.28": [
+  {
+   "file": "RU road sign 1.30.svg",
+   "what": "Low-flying aircraft"
+  }
+ ],
+ "1.29": [
+  {
+   "file": "BY road sign 1.29.svg",
+   "what": "Accident danger zone"
+  }
+ ],
+ "1.30": [
+  {
+   "file": "RU road sign 1.33.svg",
+   "what": "Other dangers"
+  }
+ ],
+ "1.31.1": [
+  {
+   "file": "BY road sign 1.31.1.svg",
+   "what": "Hazard chevron"
+  }
+ ],
+ "1.31.2": [
+  {
+   "file": "BY road sign 1.31.2.svg",
+   "what": "Hazard chevron"
+  }
+ ],
+ "1.31.3": [
+  {
+   "file": "BY road sign 1.31.3.svg",
+   "what": "Hazard chevron"
+  }
+ ],
+ "1.31.4": [
+  {
+   "file": "BY road sign 1.31.4.svg",
+   "what": "Hazard chevron"
+  }
+ ],
+ "1.31.5": [
+  {
+   "file": "BY road sign 1.31.5.svg",
+   "what": "Hazard chevron"
+  }
+ ],
+ "1.32": [
+  {
+   "file": "BY road sign 1.32.svg",
+   "what": "Dangerous roadside"
+  }
+ ],
+ "1.33": [
+  {
+   "file": "BY road sign 1.33.svg",
+   "what": "Ice on road"
+  }
+ ],
+ "1.34": [
+  {
+   "file": "BY road sign 1.34.svg",
+   "what": "Congestion"
+  }
+ ],
+ "1.35": [
+  {
+   "file": "BY road sign 1.35.svg",
+   "what": "Seasonal migrations of amphibians"
+  }
+ ],
+ "1.36": [
+  {
+   "file": "BY road sign 1.36.svg",
+   "what": "Driving mode control"
+  }
+ ],
+ "2.1": [
+  {
+   "file": "RU road sign 2.1.svg",
+   "what": "Priority road"
+  }
+ ],
+ "2.2": [
+  {
+   "file": "RU road sign 2.2.svg",
+   "what": "End of priority road"
+  }
+ ],
+ "2.3.1": [
+  {
+   "file": "RU road sign 2.3.1.svg",
+   "what": "Intersection with a secondary road"
+  }
+ ],
+ "2.3.2": [
+  {
+   "file": "RU road sign 2.3.2.svg",
+   "what": "Secondary road junction"
+  }
+ ],
+ "2.3.3": [
+  {
+   "file": "RU road sign 2.3.3.svg",
+   "what": "Secondary road junction"
+  }
+ ],
+ "2.3.4": [
+  {
+   "file": "RU road sign 1.6.svg",
+   "what": "Crossroads"
+  }
+ ],
+ "2.4": [
+  {
+   "file": "RU road sign 2.4.svg",
+   "what": "[[Yield sign|Give way]]"
+  }
+ ],
+ "2.5": [
+  {
+   "file": "RU road sign 2.5.svg",
+   "what": "[[Stop sign|Stop]]"
+  }
+ ],
+ "2.6.1": [
+  {
+   "file": "RU road sign 2.6.svg",
+   "what": "Give way to oncoming traffic"
+  }
+ ],
+ "2.6.2": [
+  {
+   "file": "BY road sign 2.6.2.svg",
+   "what": "Give way to oncoming traffic (temporary)"
+  }
+ ],
+ "2.7": [
+  {
+   "file": "RU road sign 2.7.svg",
+   "what": "Priority over oncoming traffic"
+  }
+ ],
+ "3.1": [
+  {
+   "file": "RU road sign 3.1.svg",
+   "what": "Entry is prohibited"
+  }
+ ],
+ "3.2": [
+  {
+   "file": "RU road sign 3.2.svg",
+   "what": "Traffic is prohibited"
+  }
+ ],
+ "3.3": [
+  {
+   "file": "RU road sign 3.3.svg",
+   "what": "The movement of motor vehicles is prohibited"
+  }
+ ],
+ "3.4": [
+  {
+   "file": "RU road sign 3.4.svg",
+   "what": "Lorries exceeding indicated weight prohibited"
+  }
+ ],
+ "3.5": [
+  {
+   "file": "RU road sign 3.5.svg",
+   "what": "The movement of motorcycles is prohibited"
+  }
+ ],
+ "3.6": [
+  {
+   "file": "RU road sign 3.6.svg",
+   "what": "The movement of tractors is prohibited"
+  }
+ ],
+ "3.7": [
+  {
+   "file": "SU road sign 3.7.svg",
+   "what": "Driving with a trailer is prohibited"
+  }
+ ],
+ "3.8": [
+  {
+   "file": "RU road sign 3.8.svg",
+   "what": "The movement of horse-drawn carts is prohibited"
+  }
+ ],
+ "3.9": [
+  {
+   "file": "RU road sign 3.9.svg",
+   "what": "Cycling is prohibited"
+  }
+ ],
+ "3.11.1": [
+  {
+   "file": "RU road sign 3.11.svg",
+   "what": "Vehicle weight limit"
+  }
+ ],
+ "3.11.2": [
+  {
+   "file": "BY road sign 3.11.2.svg",
+   "what": "Vehicle weight limit (temporary)"
+  }
+ ],
+ "3.12.1": [
+  {
+   "file": "SU road sign 3.12.svg",
+   "what": "Limitation of the mass per axle of the vehicle"
+  }
+ ],
+ "3.12.2": [
+  {
+   "file": "BY road sign 3.12.2.svg",
+   "what": "Limitation of the mass per axle of the vehicle (te"
+  }
+ ],
+ "3.13": [
+  {
+   "file": "SU road sign 3.13.svg",
+   "what": "Height limit"
+  }
+ ],
+ "3.14": [
+  {
+   "file": "RU road sign 3.14.svg",
+   "what": "Width limit"
+  }
+ ],
+ "3.15.1": [
+  {
+   "file": "RU road sign 3.15.svg",
+   "what": "Length limit"
+  }
+ ],
+ "3.15.2": [
+  {
+   "file": "BY road sign 3.15.2.svg",
+   "what": "Length limit (temporary)"
+  }
+ ],
+ "3.16": [
+  {
+   "file": "RU road sign 3.16.svg",
+   "what": "Limitation of the minimum distance"
+  }
+ ],
+ "3.17.1": [
+  {
+   "file": "BY road sign 3.17.1.svg",
+   "what": "Customs"
+  }
+ ],
+ "3.17.2": [
+  {
+   "file": "BY road sign 3.17.2.svg",
+   "what": "Danger"
+  }
+ ],
+ "3.18.1": [
+  {
+   "file": "RU road sign 3.18.1.svg",
+   "what": "Turning to the right is prohibited"
+  }
+ ],
+ "3.18.2": [
+  {
+   "file": "RU road sign 3.18.2.svg",
+   "what": "Turning to the left is prohibited"
+  }
+ ],
+ "3.19": [
+  {
+   "file": "RU road sign 3.19.svg",
+   "what": "U-turn is prohibited"
+  }
+ ],
+ "3.20.1": [
+  {
+   "file": "RU road sign 3.20.svg",
+   "what": "Overtaking is prohibited"
+  }
+ ],
+ "3.20.2": [
+  {
+   "file": "BY road sign 3.20.2.svg",
+   "what": "Overtaking is prohibited (temporary)"
+  }
+ ],
+ "3.20.3": [
+  {
+   "file": "BY road sign 3.20.3.svg",
+   "what": "Overtaking is prohibited (overtaking vehicles, the"
+  }
+ ],
+ "3.21.1": [
+  {
+   "file": "BY road sign 3.21.1.svg",
+   "what": "End of overtaking prohibition zone"
+  }
+ ],
+ "3.21.2": [
+  {
+   "file": "BY road sign 3.21.2.svg",
+   "what": "End of overtaking prohibition zone (temporary)"
+  }
+ ],
+ "3.22": [
+  {
+   "file": "BY road sign 3.22.svg",
+   "what": "Overtaking by trucks is prohibited"
+  }
+ ],
+ "3.23": [
+  {
+   "file": "BY road sign 3.23.svg",
+   "what": "End of the zone prohibiting overtaking by trucks"
+  }
+ ],
+ "3.24.1": [
+  {
+   "file": "RU road sign 3.24-50.svg",
+   "what": "Maximum speed limit"
+  }
+ ],
+ "3.24.2": [
+  {
+   "file": "BY road sign 3.24.2.svg",
+   "what": "Maximum speed limit (temporary)"
+  }
+ ],
+ "3.25.1": [
+  {
+   "file": "BY road sign 3.25.1.svg",
+   "what": "End of the maximum speed limit zone"
+  }
+ ],
+ "3.25.2": [
+  {
+   "file": "BY road sign 3.25.2.svg",
+   "what": "End of the maximum speed limit zone (temporary)"
+  }
+ ],
+ "3.26": [
+  {
+   "file": "RU road sign 3.26.svg",
+   "what": "Beeping is prohibited"
+  }
+ ],
+ "3.27": [
+  {
+   "file": "RU road sign 3.27.svg",
+   "what": "Stopping is prohibited"
+  }
+ ],
+ "3.28": [
+  {
+   "file": "RU road sign 3.28.svg",
+   "what": "Parking is prohibited"
+  }
+ ],
+ "3.29": [
+  {
+   "file": "RU road sign 3.29.svg",
+   "what": "Parking is prohibited on odd days of the month"
+  }
+ ],
+ "3.30": [
+  {
+   "file": "RU road sign 3.30.svg",
+   "what": "Parking is prohibited on even days of the month"
+  }
+ ],
+ "3.31": [
+  {
+   "file": "RU road sign 3.31.svg",
+   "what": "End of all restrictions zone"
+  }
+ ],
+ "3.32": [
+  {
+   "file": "BY road sign 3.32.svg",
+   "what": "The movement of vehicles with [[dangerous goods]] "
+  }
+ ],
+ "4.1.1": [
+  {
+   "file": "BY road sign 4.1.1.svg",
+   "what": "Driving straight"
+  }
+ ],
+ "4.1.2": [
+  {
+   "file": "BY road sign 4.1.2.svg",
+   "what": "Turn right"
+  }
+ ],
+ "4.1.3": [
+  {
+   "file": "BY road sign 4.1.3.svg",
+   "what": "Turn left"
+  }
+ ],
+ "4.1.4": [
+  {
+   "file": "BY road sign 4.1.4.svg",
+   "what": "Proceed straight or turn right"
+  }
+ ],
+ "4.1.5": [
+  {
+   "file": "BY road sign 4.1.5.svg",
+   "what": "Proceed straight or turn left"
+  }
+ ],
+ "4.1.6": [
+  {
+   "file": "BY road sign 4.1.6.svg",
+   "what": "Turn right or left"
+  }
+ ],
+ "4.2.1": [
+  {
+   "file": "BY road sign 4.2.1.svg",
+   "what": "Keep right"
+  }
+ ],
+ "4.2.2": [
+  {
+   "file": "BY road sign 4.2.2.svg",
+   "what": "Keep left"
+  }
+ ],
+ "4.2.3": [
+  {
+   "file": "BY road sign 4.2.3.svg",
+   "what": "Keep right or left"
+  }
+ ],
+ "4.3": [
+  {
+   "file": "BY road sign 4.3.svg",
+   "what": "Direction of roundabout traffic"
+  }
+ ],
+ "4.4": [
+  {
+   "file": "BY road sign 4.4.svg",
+   "what": "Passenger car traffic"
+  }
+ ],
+ "4.5.1": [
+  {
+   "file": "RU road sign 4.4.1.svg",
+   "what": "Bicycle path"
+  }
+ ],
+ "4.5.2": [
+  {
+   "file": "RU road sign 4.4.2.svg",
+   "what": "End of bicycle path"
+  }
+ ],
+ "4.7": [
+  {
+   "file": "RU road sign 4.6-50.svg",
+   "what": "Minimum speed limit"
+  }
+ ],
+ "4.8": [
+  {
+   "file": "RU road sign 4.7-50.svg",
+   "what": "End of the minimum speed limit zone"
+  }
+ ],
+ "4.9.1": [
+  {
+   "file": "BY road sign 4.9.1.svg",
+   "what": "Direction of movement of vehicles with dangerous g"
+  }
+ ],
+ "4.9.2": [
+  {
+   "file": "BY road sign 4.9.2.svg",
+   "what": "Direction of movement of vehicles with dangerous g"
+  }
+ ],
+ "4.9.3": [
+  {
+   "file": "BY road sign 4.9.3.svg",
+   "what": "Direction of movement of vehicles with dangerous g"
+  }
+ ],
+ "4.10.1": [
+  {
+   "file": "BY road sign 4.10.1.svg",
+   "what": "Rider path"
+  }
+ ],
+ "4.10.2": [
+  {
+   "file": "BY road sign 4.10.2.svg",
+   "what": "End of rider path"
+  }
+ ],
+ "5.1": [
+  {
+   "file": "RU road sign 5.1.svg",
+   "what": "Motorway"
+  }
+ ],
+ "5.2": [
+  {
+   "file": "RU road sign 5.2.svg",
+   "what": "End of the motorway"
+  }
+ ],
+ "5.3": [
+  {
+   "file": "RU road sign 5.3.svg",
+   "what": "Road for cars"
+  }
+ ],
+ "5.4": [
+  {
+   "file": "RU road sign 5.4.svg",
+   "what": "End of  the road for cars"
+  }
+ ],
+ "5.5": [
+  {
+   "file": "RU road sign 5.5.svg",
+   "what": "One-way road"
+  }
+ ],
+ "5.6": [
+  {
+   "file": "RU road sign 5.6.svg",
+   "what": "End of one-way road"
+  }
+ ],
+ "5.7.1": [
+  {
+   "file": "RU road sign 5.7.1.svg",
+   "what": "Exit to a one-way road"
+  }
+ ],
+ "5.7.2": [
+  {
+   "file": "RU road sign 5.7.2.svg",
+   "what": "Exit to a one-way road"
+  }
+ ],
+ "5.8.1": [
+  {
+   "file": "RU road sign 5.15.1.svg",
+   "what": "Lane directions"
+  }
+ ],
+ "5.8.2": [
+  {
+   "file": "RU road sign 5.15.2 A.svg",
+   "what": "Lane directions"
+  },
+  {
+   "file": "RU road sign 5.15.2 B.svg",
+   "what": "Lane directions"
+  },
+  {
+   "file": "RU road sign 5.15.2 C.svg",
+   "what": "Lane directions"
+  },
+  {
+   "file": "RU road sign 5.15.2 D.svg",
+   "what": "Lane directions"
+  },
+  {
+   "file": "RU road sign 5.15.2 E.svg",
+   "what": "Lane directions"
+  },
+  {
+   "file": "RU road sign 5.15.2 D.svg",
+   "what": "Lane directions"
+  },
+  {
+   "file": "RU road sign 5.15.2 E.svg",
+   "what": "Lane directions"
+  }
+ ],
+ "5.8.3": [
+  {
+   "file": "RU road sign 5.15.3 A.svg",
+   "what": "The beginning of the lane"
+  },
+  {
+   "file": "RU road sign 5.15.3 B.svg",
+   "what": "The beginning of the lane"
+  }
+ ],
+ "5.8.4": [
+  {
+   "file": "RU road sign 5.15.4 A.svg",
+   "what": "The beginning of the lane"
+  }
+ ],
+ "5.8.5": [
+  {
+   "file": "RU road sign 5.15.5.svg",
+   "what": "End of the lane"
+  }
+ ],
+ "5.8.6": [
+  {
+   "file": "RU road sign 5.15.6.svg",
+   "what": "End of the lane"
+  }
+ ],
+ "5.8.7": [
+  {
+   "file": "RU road sign 5.15.7 A.svg",
+   "what": "Lane direction"
+  }
+ ],
+ "5.8.8": [
+  {
+   "file": "RU road sign 5.15.7 B.svg",
+   "what": "Lane direction"
+  },
+  {
+   "file": "RU road sign 5.15.7 C.svg",
+   "what": "Lane direction"
+  }
+ ],
+ "5.9.1": [
+  {
+   "file": "RU road sign 5.14.1.svg",
+   "what": "Bus lane"
+  }
+ ],
+ "5.9.2": [
+  {
+   "file": "RU road sign 5.14.3.svg",
+   "what": "End of bus lane"
+  }
+ ],
+ "5.10.1": [
+  {
+   "file": "RU road sign 5.11.1.svg",
+   "what": "A road with a line for fixed-route vehicles"
+  }
+ ],
+ "5.10.2": [
+  {
+   "file": "RU road sign 5.12.1.svg",
+   "what": "End of the road with a lane for fixed-route vehicl"
+  }
+ ],
+ "5.10.3": [
+  {
+   "file": "RU road sign 5.13.1.svg",
+   "what": "Exit to the road with a lane for fixed-route vehic"
+  }
+ ],
+ "5.10.4": [
+  {
+   "file": "RU road sign 5.13.2.svg",
+   "what": "Exit to the road with a lane for fixed-route vehic"
+  }
+ ],
+ "5.11.1": [
+  {
+   "file": "RU road sign 6.3.1.svg",
+   "what": "U-turn"
+  }
+ ],
+ "5.11.2": [
+  {
+   "file": "RU road sign 6.3.2.svg",
+   "what": "U-turn"
+  }
+ ],
+ "5.12.1": [
+  {
+   "file": "RU road sign 5.16.svg",
+   "what": "Bus and/or trolleybus stop location"
+  }
+ ],
+ "5.12.2": [
+  {
+   "file": "5.12.2 Belarusian road sign.svg",
+   "what": "Bus and (or) trolley bus stop"
+  }
+ ],
+ "5.13": [
+  {
+   "file": "RU road sign 5.17.svg",
+   "what": "Tram stop location"
+  }
+ ],
+ "5.14.1": [
+  {
+   "file": "BY road sign 5.14.1.svg",
+   "what": "Express route stop"
+  }
+ ],
+ "5.14.2": [
+  {
+   "file": "BY road sign 5.14.2.svg",
+   "what": "Parking place for passenger taxis"
+  }
+ ],
+ "5.15": [
+  {
+   "file": "RU road sign 6.4 A.svg",
+   "what": "Parking"
+  }
+ ],
+ "5.18.1": [
+  {
+   "file": "BY road sign 5.18.1.svg",
+   "what": "Recommended speed"
+  }
+ ],
+ "5.18.2": [
+  {
+   "file": "BY road sign 5.18.2.svg",
+   "what": "End of recommended speed zone"
+  }
+ ],
+ "5.19.1": [
+  {
+   "file": "RU road sign 6.8.1.svg",
+   "what": "[[Dead end (street)|Dead end]]"
+  }
+ ],
+ "5.19.2": [
+  {
+   "file": "RU road sign 6.8.2.svg",
+   "what": "Dead end"
+  }
+ ],
+ "5.19.3": [
+  {
+   "file": "RU road sign 6.8.3.svg",
+   "what": "Dead end"
+  }
+ ],
+ "5.20.1": [
+  {
+   "file": "BY road sign 5.20.1 A.svg",
+   "what": "A preliminary sign of directions"
+  },
+  {
+   "file": "BY road sign 5.20.1 B.svg",
+   "what": "A preliminary sign of directions"
+  },
+  {
+   "file": "BY road sign 5.20.1 C.svg",
+   "what": "A preliminary sign of directions"
+  },
+  {
+   "file": "BY road sign 5.20.1 D.svg",
+   "what": "A preliminary sign of directions"
+  }
+ ],
+ "5.20.2": [
+  {
+   "file": "BY road sign 5.20.2 A.svg",
+   "what": "A preliminary sign of direction"
+  },
+  {
+   "file": "BY road sign 5.20.2 B.svg",
+   "what": "A preliminary sign of direction"
+  }
+ ],
+ "5.20.3": [
+  {
+   "file": "SU road sign 5.20.3.svg",
+   "what": "Traffic scheme"
+  }
+ ],
+ "5.21.1": [
+  {
+   "file": "BY road sign 5.21.1 A.svg",
+   "what": "Pointing direction"
+  },
+  {
+   "file": "BY road sign 5.21.1 B.svg",
+   "what": "Pointing direction"
+  },
+  {
+   "file": "BY road sign 5.21.1 C.svg",
+   "what": "Pointing direction"
+  }
+ ],
+ "5.21.2": [
+  {
+   "file": "BY road sign 5.21.2.svg",
+   "what": "Pointing directions"
+  }
+ ],
+ "5.22.1": [
+  {
+   "file": "BY road sign 5.22.1.svg",
+   "what": "Entrance to built-up area"
+  }
+ ],
+ "5.22.2": [
+  {
+   "file": "BY road sign 5.22.2.svg",
+   "what": "Entrance to built-up area"
+  }
+ ],
+ "5.23.1": [
+  {
+   "file": "BY road sign 5.23.1.svg",
+   "what": "End of built-up area"
+  }
+ ],
+ "5.23.2": [
+  {
+   "file": "BY road sign 5.23.2.svg",
+   "what": "End of built-up area"
+  }
+ ],
+ "5.24": [
+  {
+   "file": "BY road sign 5.24.svg",
+   "what": "Entrance to locality"
+  }
+ ],
+ "5.25": [
+  {
+   "file": "BY road sign 5.25.svg",
+   "what": "End of locality"
+  }
+ ],
+ "5.26.1": [
+  {
+   "file": "BY road sign 5.26.1.svg",
+   "what": "Object name (river name)"
+  }
+ ],
+ "5.26.2": [
+  {
+   "file": "BY road sign 5.26.2.svg",
+   "what": "Object name (street name)"
+  }
+ ],
+ "5.27.1": [
+  {
+   "file": "BY road sign 5.27.1.svg",
+   "what": "Distance indicator"
+  }
+ ],
+ "5.27.2": [
+  {
+   "file": "BY road sign 5.27.2.svg",
+   "what": "Distance indicator"
+  }
+ ],
+ "5.28": [
+  {
+   "file": "BY road sign 5.28 A.svg",
+   "what": "Kilometer sign"
+  },
+  {
+   "file": "BY road sign 5.28 B.svg",
+   "what": "Kilometer sign"
+  }
+ ],
+ "5.29.1": [
+  {
+   "file": "E30-BY.svg",
+   "what": "Route number ([[International E-road network|Europ"
+  },
+  {
+   "file": "M9-RUS.svg",
+   "what": "Route number (Highway or state roads)"
+  },
+  {
+   "file": "P43-BY.svg",
+   "what": "Route number (Regional roads)"
+  }
+ ],
+ "5.30.1": [
+  {
+   "file": "RU road sign 6.15.1.svg",
+   "what": "Direction of movement for trucks"
+  }
+ ],
+ "5.30.2": [
+  {
+   "file": "RU road sign 6.15.2.svg",
+   "what": "Direction of movement for trucks"
+  }
+ ],
+ "5.30.3": [
+  {
+   "file": "RU road sign 6.15.3.svg",
+   "what": "Direction of movement for trucks"
+  }
+ ],
+ "5.31": [
+  {
+   "file": "BY_road_sign_5.31.svg",
+   "what": "Detour scheme"
+  }
+ ],
+ "5.32.1": [
+  {
+   "file": "BY road sign 5.32.1.svg",
+   "what": "Detour direction"
+  }
+ ],
+ "5.32.2": [
+  {
+   "file": "BY road sign 5.32.2.svg",
+   "what": "Detour direction"
+  }
+ ],
+ "5.32.3": [
+  {
+   "file": "BY road sign 5.32.3.svg",
+   "what": "Detour direction"
+  }
+ ],
+ "5.33": [
+  {
+   "file": "BY road sign 5.33.svg",
+   "what": "[[Stop line]]"
+  }
+ ],
+ "5.34.1": [
+  {
+   "file": "RU road sign 6.19.1.svg",
+   "what": "Preliminary index of the lane change to another ca"
+  }
+ ],
+ "5.34.2": [
+  {
+   "file": "RU road sign 6.19.2.svg",
+   "what": "Preliminary index of the lane change to another ca"
+  }
+ ],
+ "5.35": [
+  {
+   "file": "RU road sign 5.8.svg",
+   "what": "Reversible lane"
+  }
+ ],
+ "5.36": [
+  {
+   "file": "RU road sign 5.9.svg",
+   "what": "End of reversible lane"
+  }
+ ],
+ "5.37": [
+  {
+   "file": "RU road sign 5.10.svg",
+   "what": "Entrance to a road with reversible lane"
+  }
+ ],
+ "5.38": [
+  {
+   "file": "BY RS 538.svg",
+   "what": "Residential area (also uses [[File:RU road sign 5."
+  }
+ ],
+ "5.39": [
+  {
+   "file": "BY RS 539.svg",
+   "what": "End of residential area (also uses [[File:RU road "
+  }
+ ],
+ "5.42": [
+  {
+   "file": "BY road sign 5.42.svg",
+   "what": "Toll road"
+  }
+ ],
+ "5.43": [
+  {
+   "file": "BY road sign 5.43.svg",
+   "what": "End of toll road"
+  }
+ ],
+ "5.4.4": [
+  {
+   "file": "BY road sign 5.44.svg",
+   "what": "Directions to the toll collection"
+  }
+ ],
+ "6.1": [
+  {
+   "file": "BY road sign 6.1.svg",
+   "what": "Point of medical care"
+  }
+ ],
+ "6.2": [
+  {
+   "file": "BY road sign 6.2.svg",
+   "what": "Hospital"
+  }
+ ],
+ "6.3.1": [
+  {
+   "file": "BY road sign 6.3.1.svg",
+   "what": "Gas station"
+  }
+ ],
+ "6.3.2": [
+  {
+   "file": "BY road sign 6.3.2.svg",
+   "what": "Gas station"
+  }
+ ],
+ "6.3.3": [
+  {
+   "file": "BY road sign 6.3.3.svg",
+   "what": "Gas station"
+  }
+ ],
+ "6.3.4": [
+  {
+   "file": "6.3.4 Belarus road sign.svg",
+   "what": "Charging station"
+  }
+ ],
+ "6.3.5": [
+  {
+   "file": "6.3.5 Belarus road sign.svg",
+   "what": "Gas station combined with a charging station"
+  }
+ ],
+ "6.3.6": [
+  {
+   "file": "6.3.6 Belarus road sign.svg",
+   "what": "Gas station combined with a charging station"
+  }
+ ],
+ "6.3.7": [
+  {
+   "file": "BY road sign 6.3.7.svg",
+   "what": "Gas station combined with a charging station"
+  }
+ ],
+ "6.4": [
+  {
+   "file": "RU road sign 7.4.svg",
+   "what": "Vehicle maintenance"
+  }
+ ],
+ "6.5": [
+  {
+   "file": "RU road sign 7.5.svg",
+   "what": "Car washing"
+  }
+ ],
+ "6.6": [
+  {
+   "file": "RU road sign 7.6.svg",
+   "what": "Phone"
+  }
+ ],
+ "6.7": [
+  {
+   "file": "RU road sign 7.7.svg",
+   "what": "Food point"
+  }
+ ],
+ "6.8": [
+  {
+   "file": "RU road sign 7.8.svg",
+   "what": "Drinking water"
+  }
+ ],
+ "6.9": [
+  {
+   "file": "RU road sign 7.9.svg",
+   "what": "Hotel or motel"
+  }
+ ],
+ "6.10": [
+  {
+   "file": "RU road sign 7.10.svg",
+   "what": "Camping"
+  }
+ ],
+ "6.11": [
+  {
+   "file": "RU road sign 7.11.svg",
+   "what": "Place of rest"
+  }
+ ],
+ "6.12.1": [
+  {
+   "file": "BY road sign 6.12.1.svg",
+   "what": "Militia"
+  }
+ ],
+ "6.12.2": [
+  {
+   "file": "BY road sign 6.12.2.svg",
+   "what": "Traffic police post"
+  }
+ ],
+ "6.13": [
+  {
+   "file": "BY road sign 6.13.svg",
+   "what": "Toilet"
+  }
+ ],
+ "6.14": [
+  {
+   "file": "BY road sign 6.14.svg",
+   "what": "Transport control point"
+  }
+ ],
+ "6.15": [
+  {
+   "file": "BY road sign 6.15.svg",
+   "what": "Landmark"
+  }
+ ],
+ "7.1.1": [
+  {
+   "file": "RU road sign 8.1.1.svg",
+   "what": "Distance to the object"
+  }
+ ],
+ "7.1.2": [
+  {
+   "file": "RU road sign 8.1.2.svg",
+   "what": "Distance to the object"
+  }
+ ],
+ "7.1.3": [
+  {
+   "file": "RU road sign 8.1.3.svg",
+   "what": "Distance to the object"
+  }
+ ],
+ "7.1.4": [
+  {
+   "file": "RU road sign 8.1.4.svg",
+   "what": "Distance to the object"
+  }
+ ],
+ "7.2.1": [
+  {
+   "file": "RU road sign 8.2.1.svg",
+   "what": "Coverage area"
+  }
+ ],
+ "7.2.2": [
+  {
+   "file": "RU road sign 8.2.2.svg",
+   "what": "Coverage area"
+  }
+ ],
+ "7.2.3": [
+  {
+   "file": "RU road sign 8.2.3.svg",
+   "what": "Coverage area"
+  }
+ ],
+ "7.2.4": [
+  {
+   "file": "RU road sign 8.2.4.svg",
+   "what": "Coverage area"
+  }
+ ],
+ "7.2.5": [
+  {
+   "file": "RU road sign 8.2.5.svg",
+   "what": "Coverage area"
+  }
+ ],
+ "7.2.6": [
+  {
+   "file": "RU road sign 8.2.6.svg",
+   "what": "Coverage area"
+  }
+ ],
+ "7.3.1": [
+  {
+   "file": "RU road sign 8.3.1.svg",
+   "what": "Directions of action"
+  }
+ ],
+ "7.3.2": [
+  {
+   "file": "RU road sign 8.3.2.svg",
+   "what": "Directions of action"
+  }
+ ],
+ "7.3.3": [
+  {
+   "file": "RU road sign 8.3.3.svg",
+   "what": "Directions of action"
+  }
+ ],
+ "7.4.1": [
+  {
+   "file": "RU road sign 8.4.1.svg",
+   "what": "Type of vehicle"
+  }
+ ],
+ "7.4.2": [
+  {
+   "file": "SU road sign 7.4.2.svg",
+   "what": "Type of vehicle"
+  }
+ ],
+ "7.4.3": [
+  {
+   "file": "RU road sign 8.4.3.2.svg",
+   "what": "Type of vehicle"
+  }
+ ],
+ "7.4.4": [
+  {
+   "file": "RU road sign 8.4.4.svg",
+   "what": "Type of vehicle"
+  }
+ ],
+ "7.4.5": [
+  {
+   "file": "RU road sign 8.4.5.svg",
+   "what": "Type of vehicle"
+  }
+ ],
+ "7.4.6": [
+  {
+   "file": "RU road sign 8.4.6.svg",
+   "what": "Type of vehicle"
+  }
+ ],
+ "7.4.7": [
+  {
+   "file": "RU road sign 8.4.7.svg",
+   "what": "Type of vehicle"
+  }
+ ],
+ "7.4.8": [
+  {
+   "file": "RU road sign 8.4.8.svg",
+   "what": "Type of vehicle"
+  }
+ ],
+ "7.5.1": [
+  {
+   "file": "RU road sign 8.5.1.svg",
+   "what": "Saturdays, Sundays and holidays"
+  }
+ ],
+ "7.5.2": [
+  {
+   "file": "RU road sign 8.5.2.svg",
+   "what": "Working days"
+  }
+ ],
+ "7.5.3": [
+  {
+   "file": "7.5.3 Belarus road sign.svg",
+   "what": "Days of the week"
+  }
+ ],
+ "7.5.4": [
+  {
+   "file": "RU road sign 8.5.4.svg",
+   "what": "Validity period"
+  }
+ ],
+ "7.5.5": [
+  {
+   "file": "RU road sign 8.5.5.svg",
+   "what": "Validity period"
+  }
+ ],
+ "7.5.6": [
+  {
+   "file": "RU road sign 8.5.6.svg",
+   "what": "Validity period"
+  }
+ ],
+ "7.5.7": [
+  {
+   "file": "BY road sign 7.5.7.svg",
+   "what": "Validity period"
+  }
+ ],
+ "7.6.1": [
+  {
+   "file": "RU road sign 8.6.1.svg",
+   "what": "Method of parking the vehicle"
+  }
+ ],
+ "7.6.2": [
+  {
+   "file": "RU road sign 8.6.2.svg",
+   "what": "Method of parking the vehicle"
+  }
+ ],
+ "7.6.3": [
+  {
+   "file": "RU road sign 8.6.3.svg",
+   "what": "Method of parking the vehicle"
+  }
+ ],
+ "7.6.4": [
+  {
+   "file": "RU road sign 8.6.4.svg",
+   "what": "Method of parking the vehicle"
+  }
+ ],
+ "7.6.5": [
+  {
+   "file": "RU road sign 8.6.5.svg",
+   "what": "Method of parking the vehicle"
+  }
+ ],
+ "7.6.6": [
+  {
+   "file": "RU road sign 8.6.6.svg",
+   "what": "Method of parking the vehicle"
+  }
+ ],
+ "7.6.7": [
+  {
+   "file": "RU road sign 8.6.7.svg",
+   "what": "Method of parking the vehicle"
+  }
+ ],
+ "7.6.8": [
+  {
+   "file": "RU road sign 8.6.8.svg",
+   "what": "Method of parking the vehicle"
+  }
+ ],
+ "7.6.9": [
+  {
+   "file": "RU road sign 8.6.9.svg",
+   "what": "Method of parking the vehicle"
+  }
+ ],
+ "7.7": [
+  {
+   "file": "BY road sign 7.7.svg",
+   "what": "Number of dangerous turns"
+  }
+ ],
+ "7.8": [
+  {
+   "file": "RU road sign 8.8.svg",
+   "what": "Paid services"
+  }
+ ],
+ "7.9": [
+  {
+   "file": "7.9 Belarus road sign.svg",
+   "what": "Limitation of parking duration"
+  }
+ ],
+ "7.10": [
+  {
+   "file": "RU road sign 8.10.svg",
+   "what": "Place for car inspection"
+  }
+ ],
+ "7.11": [
+  {
+   "file": "RU road sign 8.11.svg",
+   "what": "Limitation of the permitted maximum mass"
+  }
+ ],
+ "7.12": [
+  {
+   "file": "7.12 Belarus road sign.svg",
+   "what": "Road marking"
+  }
+ ],
+ "7.13": [
+  {
+   "file": "RU road sign 8.13.svg",
+   "what": "Direction of the main road"
+  }
+ ],
+ "7.14": [
+  {
+   "file": "RU road sign 8.14.svg",
+   "what": "Traffic lane"
+  }
+ ],
+ "7.15": [
+  {
+   "file": "RU road sign 8.15.svg",
+   "what": "Blind pedestrians"
+  }
+ ],
+ "7.16": [
+  {
+   "file": "RU road sign 8.16.svg",
+   "what": "Wet coating"
+  }
+ ],
+ "7.17": [
+  {
+   "file": "7.17 Belarus road sign.svg",
+   "what": "Disabled people"
+  }
+ ],
+ "7.18": [
+  {
+   "file": "7.18 Belarus road sign.svg",
+   "what": "Except for the disabled"
+  }
+ ],
+ "7.19": [
+  {
+   "file": "7.19 Belarus road sign.svg",
+   "what": "Dangerous goods class"
+  }
+ ],
+ "7.20": [
+  {
+   "file": "7.20 Belarus (Road sign).svg",
+   "what": "Tow truck"
+  }
+ ],
+ "7.21": [
+  {
+   "file": "BY road sign 7.21.svg",
+   "what": "Slippery lane"
+  }
+ ],
+ "7.22.1": [
+  {
+   "file": "BY road sign 7.22.1.svg",
+   "what": "Type of danger"
+  }
+ ],
+ "7.22.2": [
+  {
+   "file": "BY road sign 7.22.2.svg",
+   "what": "Type of danger"
+  }
+ ],
+ "7.22.4": [
+  {
+   "file": "BY road sign 7.22.4.svg",
+   "what": "Type of danger"
+  }
+ ],
+ "7.23": [
+  {
+   "file": "BY road sign 7.23.svg",
+   "what": "Emergency help"
+  }
+ ],
+ "7.24": [
+  {
+   "file": "BY road sign 7.24.svg",
+   "what": "Be an example to your child"
+  }
+ ],
+ "7.25": [
+  {
+   "file": "BY road sign 7.25.svg",
+   "what": "Number of permitted parking spaces"
+  }
+ ]
+}

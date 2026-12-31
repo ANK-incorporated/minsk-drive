@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2250" height="500" viewBox="0 0 2250 500">
+  <defs>
+    <style>
+      .a {
+        fill: #fff;
+      }
+
+      .b {
+        fill: red;
+      }
+    </style>
+  </defs>
+  <g>
+    <rect class="a" x="1" y="1" width="2248" height="498"/>
+    <path d="M2248,2V498H2V2H2248m2-2H0V500H2250V0Z"/>
+  </g>
+  <path class="b" d="M10,250,250,490H10ZM10,10V250L250,10Zm765,0H480L240,250,480,490H775L535,250Zm495,0H1005L765,250l240,240h265l240-240Zm500,0H1500l240,240L1500,490h270l240-240Zm230,0,240,240V10Zm240,480V250L2000,490ZM210,490h1.38L210,488.36Zm0-480v1.64L211.38,10Z"/>
+</svg>
