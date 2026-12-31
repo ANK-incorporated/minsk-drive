@@ -297,6 +297,7 @@ export function edgePaint(x: number, z: number): 'yellow' | 'white' | null | und
   const near = (l: V2[]) => { let m = Infinity; for (let i = 1; i < l.length; i++) { const [a, b] = [l[i - 1], l[i]], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); m = Math.min(m, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); } return m; };
   const here = locate(x, z); if (here?.id === 'prospekt-kozlova-sv' && here.side === 'right' && here.s > 34.4 && here.s < 65.5) return null; // здесь зигзаг остановки
   if (here?.id === 'prospekt-engelsa-kupaly' && (here.side === 'right' ? here.s > 149.7 && here.s < 180.7 : here.s > 151.7 && here.s < 181.7)) return null; // зигзаги остановок у Октябрьской площади
+  if (here?.id === 'prospekt-cirk-pobedy' && (here.side === 'right' ? here.s > 203.8 && here.s < 239.9 : here.s > 198.7 && here.s < 237.6)) return null; // зигзаги остановок у площади Победы: от торца до торца
   if (here?.id === 'prospekt-kupaly-cirk' && (here.side === 'right' ? here.s > 7.9 && here.s < 44.9 : here.s > 45.9 && here.s < 77.8)) return null; // зигзаги двух остановок у Янки Купалы
   // Закругления перекрёстка с Козлова и его улицы — без краевых линий; грань бордюра лежит чуть снаружи асфальта, поэтому смотрим и в метре рядом
   if (!here && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => atKozlova(x + a, z + b))) return null;
