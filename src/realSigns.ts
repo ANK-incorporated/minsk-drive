@@ -110,6 +110,10 @@ const KY_RIGHT: V2[] = [[35.5, 7.4], [74.3, 7.4], [110, 7.4], [142.5, 7.3], [173
 const KY_LEFT: V2[] = [[75.2, -7], [109.8, -6.7], [145.2, -6.7], [176.2, -6.8], [211.5, -6.8], [241.2, -7], [271.2, -6.7], [305, -6.7], [345.5, -6.9], [386.2, -6.7]].map(([s, o]) => KY(s, o));
 /** Точка на Интернациональной в системе замера: s от Янки Купалы, o вправо; движение навстречу, курс 52. */
 const IN_ = (s: number, o: number) => axisPoint('kii', s, o);
+/** Проспект от площади Победы до Козлова и от Ленина до Энгельса: s — метры от начала участка сети, o — вправо от осевой. Основания фонарей — по снимку Esri 2025 года, до 0,7 м (справа тень домов: по верхушкам и теням). */
+const PK = (s: number, o: number) => axisPoint('prospekt-pobedy-sv', s, o), LE = (s: number, o: number) => axisPoint('prospekt-lenina-engelsa', s, o);
+const PK_LEFT = [[50.5, -13.4], [78.3, -13.2], [109.8, -12.65], [141, -12.8], [174.5, -13.3]].map(([s, o]) => PK(s, o)) /* у входов в переход — снаружи стенки, у дороги */, PK_RIGHT = [18.5, 48.8, 82.3, 118, 147, 170.5].map((s) => PK(s, 13.3));
+const LE_LAMPS = [...[27.5, 63.8, 96.6].map((s) => LE(s, -13.2)), ...[28, 63.5, 96].map((s) => LE(s, 13.3))];
 /** Проспект между цирком и Янки Купалы: u — от точки (−60, 128) к Янки Купалы, v — вправо, к парку. Основания фонарей — по снимку Esri 2025 года, до 0,5 м; шаг около 40 м. */
 const CK = (u: number, v: number): V2 => [-60 - 0.7547 * u - 0.6561 * v, 128 + 0.6561 * u - 0.7547 * v];
 const CIRK_PARK = [-122.5, -82.5, -42.7, -2.8, 37.3].map((u) => CK(u, 14.6)), CIRK_HOUSES = [[-117.4, -13.2], [-82, -12.6], [-42.4, -12.5], [-1.2, -12.4], [38, -12.5]].map(([u, v]) => CK(u, v));
@@ -347,6 +351,13 @@ export const POSTS: Post[] = [
   { p: CK(-10.5, 16.2), own: true, faces: [{ to: OUT, plates: [pl('footEnd', 2.45)] }, { to: IN, plates: [pl('foot', 2.45)] }], src: 'x-0050_z+0113 h255_t3_plus3, 2026; место — по концу белой линии дорожки на Esri' },
   { p: CIRK_PARK[4], faces: [{ to: OUT, plates: [pl('niezalAhead', 5.05), pl('yaKupalySides', 4.78)] }], src: 'x-0086_z+0143 h256_t10_plus3, 2026' },
   { p: [70.6, 32.4], faces: [{ to: IN, plates: [pl('photo', 3.2)] }], src: 'x+0035_z+0055 h063_t5_plus3, 2026' },
+  // Проспект от площади до Козлова (40 — от площади, 220 — к площади) и за Энгельса к Ленина: полоса для автобусов, велодорожка, подземный переход к метро (панорамы 2026 года; высоты до 0,3 м)
+  { p: PK_LEFT[4], faces: [{ to: 220, plates: [pl('stop', 3.5), pl('busLane', 2.75)] }], src: 'x+0609_z-0522 h223_t3_plus3, 2026' },
+  { p: PK_LEFT[1], faces: [{ to: 40, plates: [pl('footEndRev', 3.45)] }, { to: 220, plates: [pl('footRev', 3.45)] }], src: 'x+0518_z-0408 h330_t5_plus1, x+0548_z-0445 h244_t4_plus2, 2026' },
+  { p: PK_RIGHT[2], faces: [{ to: 40, plates: [pl('footEnd', 3.4)] }, { to: 220, plates: [pl('foot', 3.4)] }], src: 'x+0530_z-0403 h062_t5_plus2, x+0548_z-0445 h190_t4_plus2, 2026' },
+  { p: PK(105, -17), own: true, faces: [{ to: 220, plates: [pl('under', 2.8)] }], src: 'x+0548_z-0445 h244_t4_plus2, 2026; место до 2 м' }, { p: PK(142, -16), own: true, faces: [{ to: 220, plates: [pl('under', 2.8)] }], src: 'x+0580_z-0483 h236_t2_plus3, 2026; место до 2 м' },
+  { p: PK(111, 17.5), own: true, faces: [{ to: 40, plates: [pl('under', 2.9)] }], src: 'x+0530_z-0403 h048_t2_plus3, 2026; место до 2 м' }, { p: PK(145, 18), own: true, faces: [{ to: 40, plates: [pl('under', 2.9)] }], src: 'x+0559_z-0438 h062_t4_plus2, 2026; место до 2 м' },
+  { p: LE_LAMPS[2], faces: [{ to: OUT, plates: [pl('stop', 4.25), pl('arrows', 3.6), pl('busLane', 2.95)] }], src: 'x-0513_z+0507 h238_t4_plus3, 2026' },
   // Перекрёсток проспекта с улицей Энгельса (панорамы 2026 года): 139 и 319 — по Энгельса от площади и к площади. Столбы — по направлениям с 2–9 точек съёмки, невязка до 0,1 м; место до 0,7 м, высоты до 0,3 м
   { p: [-488, 474.5], faces: [{ to: OUT, plates: [pl('main', 5.7), pl('ahead', 4.8)] }, { to: IN, plates: [pl('ahead', 5.7)] }], src: 'x-0475_z+0475 h252_t4_plus2, x-0507_z+0517 h010_t2_plus3, 2026' },
   { p: [-498.9, 477.5], faces: [{ to: 319, plates: [pl('stop', 5.5), pl('lanesBoth', 4.75), pl('cross', 3.25, -0.5)] }, { to: 139, plates: [pl('crossLeft', 3.25, 0.5)] }, { to: IN, plates: [pl('noPed', 4.1)] }], src: 'x-0507_z+0517 h010_t2_plus3, x-0466_z+0483 h278_t2_plus2, x-0523_z+0453 h141_t3_plus1, 2026' },
@@ -546,10 +557,11 @@ export const POSTS: Post[] = [
   { p: IN_(315.3, 4.2), tub: true, faces: [{ to: 52, plates: [pl('keepLeft', 1.6)] }], src: 'x-0532_z+0175 h232_t3_plus3, 2026' }, // видна изнанка, вид — по соседним
 ];
 /** Фонари проспекта у перехода и остановок, найденные вместе со знаками (вне площади, где их места уже есть). */
-const AVENUE_LAMPS: V2[] = [...CIRK_PARK, ...CIRK_HOUSES, ...KOZLOVA, ...PLAZA, ...ENGELSA, INTER, ...KUPALY_HOUSES, ...KUPALY_PARK, ...KI_PARK, ...KI_HOUSES, KI_INTER, ...INTER_SOUTH, ...NA_RIGHT, ...NA_LEFT, ...NB_LEFT, ...NB_RIGHT, ...KY_RIGHT, ...KY_LEFT, ...PA_LEFT, ...PA_RIGHT, ...BG_PARK, ...BG_HOUSES, ...ZY_LEFT, ...ZY_RIGHT, ...KV_LEFT, [52.7, 11.4], [84.2, -15.7], [106.8, -35], [70.6, 32.4], [101, 5.9], [124, -13.7], [129.7, -53.8], [146.7, -33.5], [259.5, -166.4], [286.3, -189.9], [317.1, -215.5], [336, -232.1], [278.1, -146.9], [304.2, -169.7], [334.9, -195.8], [354.6, -212.4], [375.5, -218.1], [406, -219.2], [468.6, -362.1], [479.4, -374.5], [486.6, -341.3]];
+const AVENUE_LAMPS: V2[] = [...PK_LEFT, ...PK_RIGHT, ...LE_LAMPS, ...CIRK_PARK, ...CIRK_HOUSES, ...KOZLOVA, ...PLAZA, ...ENGELSA, INTER, ...KUPALY_HOUSES, ...KUPALY_PARK, ...KI_PARK, ...KI_HOUSES, KI_INTER, ...INTER_SOUTH, ...NA_RIGHT, ...NA_LEFT, ...NB_LEFT, ...NB_RIGHT, ...KY_RIGHT, ...KY_LEFT, ...PA_LEFT, ...PA_RIGHT, ...BG_PARK, ...BG_HOUSES, ...ZY_LEFT, ...ZY_RIGHT, ...KV_LEFT, [52.7, 11.4], [84.2, -15.7], [106.8, -35], [70.6, 32.4], [101, 5.9], [124, -13.7], [129.7, -53.8], [146.7, -33.5], [259.5, -166.4], [286.3, -189.9], [317.1, -215.5], [336, -232.1], [278.1, -146.9], [304.2, -169.7], [334.9, -195.8], [354.6, -212.4], [375.5, -218.1], [406, -219.2], [468.6, -362.1], [479.4, -374.5], [486.6, -341.3]];
 
 /** Те же фонари с поворотом каркаса к дороге. */
 export const avenueLamps = () => AVENUE_LAMPS.map((p) => {
+  if (PK_RIGHT.includes(p) || PK_LEFT.includes(p)) { const k = PK_RIGHT.includes(p) ? 1 : -1; return { p, a: Math.atan2(-0.7694 * k, -0.6388 * k) }; }
   if (KOZLOVA.includes(p)) return { p, a: Math.atan2(0.8604, 0.5096) }; // там проспект идёт под другим углом
   if (ENGELSA.includes(p) || p === INTER) return { p, a: Math.atan2(0.766, -0.643) - Math.PI / 2 }; // поперёк Энгельса, к дороге
   if (KI_PARK.includes(p)) return { p, a: Math.atan2(-0.788, 0.616) - Math.PI / 2 }; if (KI_HOUSES.includes(p)) return { p, a: Math.atan2(0.788, -0.616) - Math.PI / 2 }; if (p === KI_INTER || INTER_SOUTH.includes(p)) return { p, a: Math.atan2(-0.616, -0.788) - Math.PI / 2 };
@@ -570,7 +582,7 @@ export function signsKnown(k: string, x: number, z: number) {
   { const a = -0.6157 * (x + 290) - 0.788 * (z + 8), b = 0.788 * (x + 290) - 0.6157 * (z + 8), c = -0.866 * (x + 470) - 0.5 * (z + 225), d = 0.5 * (x + 470) - 0.866 * (z + 225), e = 0.5736 * (x + 470) - 0.8192 * (z + 225), f = 0.8192 * (x + 470) + 0.5736 * (z + 225); if ((a > 110 && a < 262 && b > -22 && b < 14) || (c > -5 && c < 255 && d > -14 && d < 40) || (e > -24 && e < 66 && Math.abs(f) < 32)) return true; }
   if ((at?.id === 'zaharova' || at?.id === 'kiseleva') && at.s > 180 && at.offset < 12) return true;
   if (['rumyanceva', 'kommunisticheskaya', 'kommunisticheskaya-krasnaya', 'kommunisticheskaya-sz', 'krasnaya'].includes(at?.id ?? '') && at && at.offset < 8) return true;
-  if ((at?.id === 'prospekt-kupaly-cirk' || at?.id === 'prospekt-engelsa-kupaly' || at?.id === 'engelsa-sever' || at?.id === 'kupaly-yug2' || at?.id === 'kupaly-yug3' || at?.id === 'internacionalnaya') && at.offset < 9) return true;
+  if ((at?.id === 'prospekt-kupaly-cirk' || at?.id === 'prospekt-pobedy-sv' || at?.id === 'prospekt-engelsa-kupaly' || at?.id === 'engelsa-sever' || at?.id === 'kupaly-yug2' || at?.id === 'kupaly-yug3' || at?.id === 'internacionalnaya') && at.offset < 9) return true;
   if ((at?.id === 'kuybysheva' || at?.id === 'pashkevich') && at.offset < 9 || at?.id.startsWith('bogdanovicha') && at.offset < 16 || at?.id === 'zybickaya' && at.offset < 12 || at?.id === 'kirova' && at.offset < 8) return true; { const [a, b] = KY(257, -18); if (Math.hypot(x - a, z - b) < 17) return true; }
   if ((at?.id === 'marksa-vostok' || at?.id === 'marksa-zapad' || at?.id === 'krasnoarmeyskaya') && at.offset < 9) return true;
   if (atKozlova(x, z, 7) || Math.hypot(x + 226, z - 512) < 30 || Math.hypot(x + 137, z - 192) < 45 || Math.hypot(x + 492, z - 497) < 42 || Math.hypot(x + 620, z - 598) < 40 || Math.hypot(x + 669, z - 283) < 30 || Math.hypot(x + 299, z + 5) < 34) return true;

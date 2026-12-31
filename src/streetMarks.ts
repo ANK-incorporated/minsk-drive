@@ -207,7 +207,8 @@ const SOLIDS: [string, V2[]][] = [...TRAM_EDGES,
 /** Прерывистая половина линии 1.11: участок, s от и до, o, штрих, шаг. С её стороны сплошную рядом пересекать можно. */
 const SOFTS: [string, number, number, number, number, number][] = [['proezd-doma-38', 188, 200, 0.14, 4, 5], ['kii', 32, 46, 5.76, 2.3, 3.1], ['kii', 32, 43.5, 8.14, 2.3, 3.1], ['kii', 101.5, 117, 5.14, 2.3, 3.1], ['kii', 166, 174.8, 4.11, 2.3, 3.1]];
 /** Двойная сплошная осевая: участок, точки середины. */
-const DOUBLES: [string, V2[]][] = [['knb', [[54, 9.2], [60, 9.6], [75, 10.6], [90, 11.8], [105, 13], [116.5, 13.25]]], ['knc', [[42.3, -0.5], [52, -0.15], [64.1, 0.36]]], ['komsz', [[67, 2.4], [84.2, 2.2]]], ['komsz', [[110.1, 2.07], [130, 2.05], [150, 2], [165, 1.9], [178, 1.75], [187.6, 1.65]]]];
+/** …третье число — полушаг между линиями, если он другой (на участках сети 0,19). */
+const DOUBLES: [string, V2[], number?][] = [['engelsa-sever', [[0.02, 0], [-5.9, 0]], 0.19], ['knb', [[54, 9.2], [60, 9.6], [75, 10.6], [90, 11.8], [105, 13], [116.5, 13.25]]], ['knc', [[42.3, -0.5], [52, -0.15], [64.1, 0.36]]], ['komsz', [[67, 2.4], [84.2, 2.2]]], ['komsz', [[110.1, 2.07], [130, 2.05], [150, 2], [165, 1.9], [178, 1.75], [187.6, 1.65]]]];
 /** Стоп-линия у светофора: участок, s, o от и до; пятое — s на дальнем конце, если линия косая. */
 const STOPS: [string, number, number, number, number?][] = [['kna', 255.4, -6.6, 5, 254], ['knb', 28.4, -5.6, 4.2, 27], ['knb', 236.8, 5.3, 18, 238], ['knc', 31, -10, -1.6, 30.3], ['kin', -28.5, 1.6, 8.6], ['kii', 22.6, 2.4, 10.3],['inz', 16.5, 7.2, 12.9], ['mrk', 18.3, 1.8, 5.2], ['ulk', 25, -12.3, -9], ['mst', 93.5, 5, 8.7], ['mst', 100, 0.7, 3.1], ['kir', 16.5, -2.9, 0], ['pew', -7.6, 2.4, 8.75], ['peb', 30.05, -9.95, -4.05], ['komsz', 178.2, 1.85, 7.45], ['frp', 249.3, 0.1, 3.45]];
 /** Жёлтая сплошная у бордюра. */
@@ -292,6 +293,9 @@ const ARROWS: [string, number, 1 | -1, [Move, number][]][] = [
   ['prospekt-engelsa-kupaly', 387.1, 1, [['L', 2.05], ['S', 4.95], ['S', 7.65], ['SR', 10.3]]], ['prospekt-engelsa-kupaly', 406.7, 1, [['L', 2.05], ['S', 4.95], ['S', 7.65], ['SR', 10.3]]],
   ['prospekt-engelsa-kupaly', 18.9, -1, [['S', -1.6], ['S', -4.55], ['S', -7.25], ['SR', -9.75]]], ['prospekt-engelsa-kupaly', 39.1, -1, [['S', -1.6], ['S', -4.55], ['S', -7.25], ['SR', -9.75]]],
   ['prospekt-lenina-engelsa', 18.7, -1, [['S', -1.55], ['S', -4.6], ['S', -7.3], ['SR', -9.8]]], ['prospekt-lenina-engelsa', 39.5, -1, [['S', -1.55], ['S', -4.6], ['S', -7.3], ['SR', -9.8]]],
+  // За площадью Победы: к Козлова и от края карты к Козлова (31.12.2026) — места рядов по снимку Esri, вид по схеме z20 и панорамам 2026 года
+  ['prospekt-pobedy-sv', 141.2, 1, [['S', 1.75], ['S', 4.65], ['S', 7.35], ['SR', 9.9]]], ['prospekt-pobedy-sv', 160.9, 1, [['S', 1.75], ['S', 4.65], ['S', 7.35], ['SR', 9.9]]],
+  ['prospekt-kozlova-sv', 18.2, -1, [['S', -1.9], ['S', -4.7], ['S', -7.6], ['SR', -10.7]]], ['prospekt-kozlova-sv', 39.8, -1, [['S', -1.9], ['S', -4.7], ['S', -7.6], ['SR', -10.7]]],
   // Боковые улицы у проспекта: места рядов по снимку 07.06.2025, направления по схеме и панорамам
   ['engelsa-sever', 18.6, -1, [['L', -1.5], ['LSR', -4.6]]], ['engelsa-sever', 37, -1, [['L', -1.5], ['LSR', -4.6]]], ['engelsa-yug', 21.1, -1, [['LS', -1.7], ['R', -4.5]]], ['engelsa-yug', 40.4, -1, [['LS', -1.7], ['R', -4.5]]],
   // Янки Купалы к Карла Маркса: снимок и схема, до 0,5 м
@@ -374,8 +378,8 @@ export function streetMarks(mark: Mesher, dry: (x: number, z: number) => boolean
     for (let s = s0; s < s1; s += step) mark.ribbon([axisPoint(id, s, o), axisPoint(id, Math.min(s + len, s1), o)], 0.13, 0, white, false);
     registerPath('soft', [axisPoint(id, s0, o), axisPoint(id, s1, o)], 'survey');
   }
-  for (const [id, pts] of DOUBLES) {
-    for (const k of [-0.13, 0.13]) mark.ribbon(pts.map(([s, o]) => axisPoint(id, s, o + k)), 0.13, 0, white, false);
+  for (const [id, pts, half = 0.13] of DOUBLES) {
+    for (const k of [-half, half]) mark.ribbon(pts.map(([s, o]) => axisPoint(id, s, o + k)), 0.13, 0, white, false);
     registerPath('double', pts.map(([s, o]) => axisPoint(id, s, o)), 'survey');
   }
   for (const [id, s, o0, o1, end = s] of STOPS) { const at = [axisPoint(id, s, o0), axisPoint(id, end, o1)]; mark.ribbon(at, 0.4, 0, white, false); registerPath('stop', at, 'survey'); }
