@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
 import { HOUSE_PATCHES, HOUSE_SHIFTS } from './housePatches';
-import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inJunctionHole, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas, locate, SECTIONS } from './roadModel';
+import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inJunctionHole, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas, locate, SECTIONS, walkAreas, WALKWAYS } from './roadModel';
 import { EXTRA_SIGNALS, settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
@@ -86,6 +86,8 @@ const nightHooks: ((k: number) => void)[] = [], tickHooks: (() => void)[] = [];
 /** stage вызывается перед каждым этапом и даёт браузеру показать полосу загрузки. */
 export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: string) => Promise<void> = async () => {}): Promise<City> {
   { const gone = droppedRoads(); if (gone.size) map.roads = map.roads.filter((r) => !gone.has(r.id)); } // дороги, чьё место занял перекрёсток сети
+  // Проезды вровень с плиткой (WALKWAYS): из дорог — в дорожки, без асфальта и бордюров
+  { const flat = map.roads.filter((r) => WALKWAYS.has(r.id)); if (flat.length) { map.roads = map.roads.filter((r) => !WALKWAYS.has(r.id)); map.paths.push(...flat.map((r) => ({ w: r.width, area: false, pts: r.pts }))); } }
   for (const b of map.buildings) { const fix = HOUSE_PATCHES[b.id]; if (fix) b.outer = fix.map((q) => [q[0], q[1]] as V2); } // дома, чей контур заходил на проезжую часть
   for (const b of map.buildings) { const by = HOUSE_SHIFTS[b.id]; if (by) for (const ring of [b.outer, ...b.holes]) for (const q of ring) { q[0] += by[0]; q[1] += by[1]; } } // дома нужной формы, но не на своём месте
   for (const r of map.roads) { const fix = ROAD_PATCHES[r.id]; if (fix) r.pts = fix.map((q) => [q[0], q[1]] as V2); } // оси проездов, поправленные по замеру
@@ -219,6 +221,16 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const runs: V2[][] = []; for (const { outer: r } of map.surfaces) { if (!r.some((p) => toStar(p) < 35)) continue; const far = Math.max(0, r.findIndex((p) => toStar(p) > 130)); let run: V2[] = []; for (let i = 0; i <= r.length; i++) { const p = r[(far + i) % r.length]; if (toStar(p) < 130) run.push(p); else { if (run.length > 1) runs.push(run); run = []; } } if (run.length > 1) runs.push(run); }
   if (SIDEWALKS) for (const [w, c] of [[15, '#a9a7a1'], [3, '#a9685c'], [1.6, '#a9a7a1']] as const) for (const r of runs) brick.ribbon(r, w, 0, C(c));
   if (avenue.length) { const [dx, dz] = avenue.flatMap((r) => r.pts.slice(1).map((p, i) => [p[0] - r.pts[i][0], p[1] - r.pts[i][1]])).reduce((x, y) => (Math.hypot(...y) > Math.hypot(...x) ? y : x)); layer(brick, null, 0.9).map = tex.pavers(Math.atan2(dz, dx)); }
+  // Тротуары участков сети: серая мелкая плитка от бордюра наружу по таблицам walk (src/roadModel.ts), ряды поперёк своей улицы. Лежит поверх газонов и дорожек карты, под асфальтом
+  {
+    const walk = new Mesher(), grey = C('#b2afa8');
+    for (const a of walkAreas()) {
+      const n0 = walk.tris * 6; walk.flat(a.ring, [], 0, grey);
+      const uv = walk.uv, cs = Math.cos(a.angle), sn = Math.sin(a.angle);
+      for (let i = n0; i < uv.length; i += 2) { const x = uv[i], z = uv[i + 1]; uv[i] = x * cs + z * sn; uv[i + 1] = z * cs - x * sn; }
+    }
+    if (walk.tris) layer(walk, null, 0.9).map = tex.pavers(0);
+  }
   const island = victoryIsland(map);
   // Жёлтая рельефная плитка для незрячих вокруг фонарей площади
   if (SIDEWALKS && island.length) { const pads = new Mesher(); for (const l of squareLamps((x, z) => onSurface(map, x, z))) if (!inRing(l.p[0], l.p[1], island)) pads.quad(l.p[0], l.p[1], [Math.cos(l.a), -Math.sin(l.a)], 2.1, 2.1, 0, C('#cdb06a')); layer(pads, null, 0.9); }
