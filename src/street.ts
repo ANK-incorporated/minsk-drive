@@ -2,18 +2,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash } from './geom';
 import { underLamp } from './nightlight';
+import { placeAt } from './roadModel';
 import { painted } from './squareKit';
 import * as tex from './textures';
 import { CROWN, type Species, type Tree } from './trees';
-import type { CityMap, V2 } from './types';
+import type { V2 } from './types';
 
 /** Уличные объекты по фотографиям проспекта: фонари, деревья, приствольные клумбы, скамейки, остановки. */
 
-// Квартал вокруг дома 27: здесь вдоль проспекта стоят саженцы в клумбах
-const CENTRE: V2 = [-245, 250], RADIUS = 175;
-export const inQuarter = (p: V2) => Math.hypot(p[0] - CENTRE[0], p[1] - CENTRE[1]) < RADIUS;
 export type TreeKind = Species;
-export interface Plant { p: V2; kind: TreeKind; /** угол улицы: дерево стоит в клумбе, вытянутой вдоль неё */ bed?: number; /** множитель размера */ scale?: number; /** до стены, м: крона сужается, чтобы не войти в неё */ room?: number; /** сизая ель; иначе решает случай */ blue?: boolean; /** во сколько раз крона шире обычной */ stout?: number }
+export interface Plant { p: V2; kind: TreeKind; /** угол улицы: дерево стоит в клумбе, вытянутой вдоль неё */ bed?: number; /** молодое деревце без листвы: рисует bareTrees, а не лес */ bare?: boolean; /** множитель размера */ scale?: number; /** до стены, м: крона сужается, чтобы не войти в неё */ room?: number; /** сизая ель; иначе решает случай */ blue?: boolean; /** во сколько раз крона шире обычной */ stout?: number }
 
 type G = THREE.BufferGeometry;
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), UP = v3(0, 1, 0);
@@ -104,22 +102,40 @@ export function cornerLamps(): { p: V2; a: number; old: boolean }[] {
 }
 
 // ---------- Деревья ----------
-/** Саженцы в клумбах вдоль проспекта, как на фото: между фонарями, в полутора метрах от бордюра. */
-export function avenuePlants(map: CityMap, lamps: V2[], free: (x: number, z: number) => boolean): Plant[] {
-  const out: Plant[] = [];
-  for (const r of map.roads) {
-    if (r.cls < 4 || r.round || !/Независимости|Незалежнасці/.test(r.name)) continue;
-    for (let i = 1; i < r.pts.length; i++) {
-      const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), d: V2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], o = r.width / 2 + 1.75;
-      for (let s = 2; s < len; s += 2) {
-        const p: V2 = [a[0] + d[0] * s - d[1] * o, a[1] + d[1] * s + d[0] * o], away = (l: V2, k: number) => Math.hypot(l[0] - p[0], l[1] - p[1]) > k;
-        if (!inQuarter(p) || !free(p[0], p[1]) || !lamps.every((l) => away(l, 4)) || !out.every((q) => away(q.p, 8.4)) || !map.stops.every((q) => away(q.p, 11))) continue;
-        if (map.crossings.some((c) => Math.abs((p[0] - c.p[0]) * c.d[0] + (p[1] - c.p[1]) * c.d[1]) < 6 && !away(c.p, 24)) || map.signals.some((q) => !away(q.p, 13))) continue;
-        out.push({ p, kind: 'sapling', bed: Math.atan2(-d[1], d[0]) });
-      }
-    }
+/**
+ * Саженцы в шестиугольных газончиках вдоль проспекта: метры пути участка prospekt-engelsa-kupaly, каждое место снято с натуры.
+ * Слева (сторона дома 27) — пятна газона на Esri 34007 и 56102, привязаны к восьми измеренным фонарям; два снимка сошлись до 0,3 м.
+ * Справа часть закрыта тенью больших деревьев: панорамы 2026 года, развёрнутые в вид сверху (x-0334_z+0372, x-0296_z+0338, x-0262_z+0309,
+ * x-0237_z+0288, x-0213_z+0268, x-0166_z+0227), точность около метра. Западнее 190 и восточнее 404 их нет, у ворот и въездов — промежутки.
+ */
+const AVENUE_BEDS = {
+  left: [191.3, 197.8, 203.8, 209.9, 216.7, 224.1, 230.9, 237.4, 244.1, 251.4, 258.5, 265.4, 272, 279, 287.4, 295.3, 310.7, 318.9, 326.4, 334, 340.8, 348.8, 355.4, 373.9, 382.7, 389, 396.7, 403.2],
+  right: [190.3, 196.9, 203.5, 209.1, 217.3, 223.9, 230.3, 236.1, 241.8, 251.4, 256.5, 262.7, 269.8, 277.8, 285, 292.7, 301, 311, 317.9, 325.1, 332.6, 340.5, 349.2, 357.5, 374.1, 383.5, 389.9, 396.7, 403.5],
+};
+export const avenuePlants = (): Plant[] => (['left', 'right'] as const).flatMap((side) => AVENUE_BEDS[side].map((s): Plant => {
+  const { p, along } = placeAt('prospekt-engelsa-kupaly', s, side, side === 'left' ? 1.5 : 2.1);
+  return { p, kind: 'sapling', bed: Math.atan2(-along[1], along[0]), bare: true };
+}));
+/**
+ * Те же саженцы: на панорамах 2026 года это тонкие деревца без листвы, хотя вокруг всё зелёное, и знаки за ними видны. Размер по кадру x-0237_z+0288 h049:
+ * около 5 м, ствол чистый до 2 м, крона 3 м. Одна модель на всех (около 250 треугольников), отличаются поворотом и ростом.
+ */
+export function bareTrees(scene: THREE.Scene, plants: Plant[]) {
+  if (!plants.length) return;
+  const twig = (a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, sides: number) => {
+    const d = b.clone().sub(a), len = d.length();
+    return new THREE.CylinderGeometry(r1, r0, len, sides, 1, true).translate(0, len / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(a.x, a.y, a.z);
+  };
+  const top = v3(0.06, 3.6, -0.04), parts: G[] = [twig(v3(0, 0, 0), top, 0.05, 0.026, 6), twig(top, v3(0.02, 5, 0.03), 0.026, 0.005, 4)];
+  for (let i = 0; i < 13; i++) {
+    const y = 2 + i * 0.19 + hash(i * 3.7) * 0.12, a = i * 2.4 + hash(i * 1.3), len = 1.75 - i * 0.085, k = Math.min(1, y / 3.6);
+    const from = v3(0.06 * k, y, -0.04 * k), dir = v3(Math.cos(a) * 0.68, 0.73 + hash(i) * 0.2, Math.sin(a) * 0.68).normalize(), at = (t: number) => from.clone().addScaledVector(dir, len * t);
+    parts.push(twig(from, at(1), 0.016, 0.004, 3));
+    for (let j = 0; j < 3; j++) { const b = a + (j % 2 ? 0.75 : -0.75) + (hash(i * 5 + j) - 0.5) * 0.5, l = len * (0.5 - j * 0.09), p = at(0.35 + j * 0.2); parts.push(twig(p, p.clone().add(v3(Math.cos(b) * l * 0.7, l * 0.75, Math.sin(b) * l * 0.7)), 0.009, 0.003, 3)); }
   }
-  return out;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), o = new THREE.InstancedMesh(join(parts), new THREE.MeshStandardMaterial({ color: 0x5d5148, roughness: 0.95 }), plants.length);
+  plants.forEach((t, n) => { const h = hash(t.p[0] * 1.9 + t.p[1] * 5.3), k = 0.88 + h * 0.24; o.setMatrixAt(n, m.compose(v3(t.p[0], 0.1, t.p[1]), q.setFromAxisAngle(UP, h * 6.28), v3(k, k, k))); });
+  o.castShadow = o.receiveShadow = true; scene.add(o);
 }
 
 /** Дерево из паспорта дома, с площади или из клумбы. */

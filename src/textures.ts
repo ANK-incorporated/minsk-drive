@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { arrow } from './roadMarks';
 import type { Move } from './survey';
 
+// Случайность с постоянным началом: каждый рисунок у всех игроков и при каждом запуске одинаковый (окна домов раскрашивались каждый раз по-новому)
+let seed = 1;
+const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat = true, srgb = true) {
+  seed = 1;
   const el = document.createElement('canvas'); el.width = w; el.height = h; draw(el.getContext('2d')!);
   const t = new THREE.CanvasTexture(el); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -10,11 +14,11 @@ function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => voi
 }
 function grain(c: CanvasRenderingContext2D, w: number, h: number, amp: number) {
   const d = c.getImageData(0, 0, w, h);
-  for (let i = 0; i < d.data.length; i += 4) { const n = (Math.random() - 0.5) * amp; for (let k = 0; k < 3; k++) d.data[i + k] += n; }
+  for (let i = 0; i < d.data.length; i += 4) { const n = (rnd() - 0.5) * amp; for (let k = 0; k < 3; k++) d.data[i + k] += n; }
   c.putImageData(d, 0, 0);
 }
 function glass(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
-  const g = c.createLinearGradient(x, y, x + w, y + h), k = Math.random() * 25;
+  const g = c.createLinearGradient(x, y, x + w, y + h), k = rnd() * 25;
   g.addColorStop(0, `rgb(${70 + k},${92 + k},${112 + k})`); g.addColorStop(1, `rgb(${32 + k},${44 + k},${56 + k})`);
   c.fillStyle = g; c.fillRect(x, y, w, h);
 }
@@ -28,7 +32,7 @@ export const classic = () => canvas(1024, 1024, (c) => {
     c.fillStyle = '#0003'; c.fillRect(x + 58, y + 220, 140, 5);
     c.fillStyle = '#fffdf8'; c.fillRect(x + 56, y + 30, 144, 14); c.fillRect(x + 56, y + 208, 144, 12);
     glass(c, x + 80, y + 54, 96, 152);
-    if (Math.random() < 0.4) { c.fillStyle = '#e9e2d288'; c.fillRect(x + 80, y + 54, 30 + Math.random() * 60, 152); }
+    if (rnd() < 0.4) { c.fillStyle = '#e9e2d288'; c.fillRect(x + 80, y + 54, 30 + rnd() * 60, 152); }
     c.fillStyle = '#f2efe8'; c.fillRect(x + 124, y + 54, 7, 152); c.fillRect(x + 80, y + 96, 96, 6);
   }
 });
@@ -112,9 +116,9 @@ export const rust = () => canvas(256, 256, (c) => {
 /** Пучок листьев для кроны: светлые пятна на прозрачном фоне, цвет задаёт само дерево. */
 export const leaves = () => canvas(256, 256, (c) => {
   for (let i = 0; i < 70; i++) {
-    const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 104, x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r;
-    c.fillStyle = `hsl(${85 + Math.random() * 30},${15 + Math.random() * 25}%,${55 + Math.random() * 40}%)`;
-    c.beginPath(); c.ellipse(x, y, 9 + Math.random() * 9, 5 + Math.random() * 5, Math.random() * 3.14, 0, 6.28); c.fill();
+    const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 104, x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r;
+    c.fillStyle = `hsl(${85 + rnd() * 30},${15 + rnd() * 25}%,${55 + rnd() * 40}%)`;
+    c.beginPath(); c.ellipse(x, y, 9 + rnd() * 9, 5 + rnd() * 5, rnd() * 3.14, 0, 6.28); c.fill();
   }
 }, false);
 export const glow = () => canvas(128, 128, (c) => {
