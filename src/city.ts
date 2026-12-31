@@ -6,6 +6,7 @@ import { HOUSE_PATCHES, HOUSE_SHIFTS } from './housePatches';
 import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inJunctionHole, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas, locate, SECTIONS, walkAreas, WALKWAYS, placeAt } from './roadModel';
 import { EXTRA_SIGNALS, settleSites } from './realSignals';
 import { walkStripes } from './walkStripes';
+import { buildKerbBeds, kerbLawns } from './kerbBeds';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
 import { FAR_ONLY } from './tiles';
@@ -206,7 +207,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   // Вокруг площади Победы тротуары — мелкая серая брусчатка, как на панорамах
   const plazaSide = new Mesher(); if (SIDEWALKS) plazaSide.flat(Array.from({ length: 48 }, (_, i): V2 => [420 + Math.cos(i * 0.1309) * 112, -288 + Math.sin(i * 0.1309) * 112]), [], 0, C('#a9a7a1')); layer(plazaSide, null, 0.9).map = tex.pavers(-0.694);
   const green = new Mesher(), tint = { park: '#a9cf6e', grass: '#b3d877', wood: '#8cb060', pitch: '#74c47a', water: '' };
-  for (const k of ['park', 'grass', 'wood', 'pitch'] as const) for (const a of map.areas) if (a.kind === k) green.flat(a.outer, a.holes, 0, C(tint[k])); if (!ROADS_ONLY) promenadeLawns(green);
+  for (const k of ['park', 'grass', 'wood', 'pitch'] as const) for (const a of map.areas) if (a.kind === k) green.flat(a.outer, a.holes, 0, C(tint[k])); if (!ROADS_ONLY) { promenadeLawns(green); kerbLawns(green); }
   layer(green, tex.pbr('grass', 0.17), 1, 1.5);
   const water = new Mesher(); for (const a of map.areas) if (a.kind === 'water' && !a.river) water.flat(a.outer, a.holes, 0, C('#2f4d5c')); layer(water, null, 0.05);
   const pave = new Mesher(), setts = new Mesher(), slab = C('#e9e5dd'), sett = C('#a9a7a1'), toStar = (v: V2) => Math.hypot(v[0] - map.victory[0], v[1] - map.victory[1]), side = (p: V2) => (toStar(p) < 125 ? ([setts, sett] as const) : ([pave, slab] as const));
@@ -708,6 +709,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
     const deck = (k: 'star' | 'talk' | 'wire') => square.filter((l) => l[k]).map((l) => m.compose(new THREE.Vector3(l.p[0], 0, l.p[1]), q.setFromAxisAngle(up, l.a), one).clone()), vases = squareVases((x, z) => onSurface(map, x, z)).filter((p) => !inMetro(p[0], p[1], 0.8) && !square.some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 1.8));
     placeModel(scene, 'RingStar', deck('star')); placeModel(scene, 'Speakers', deck('talk')); placeModel(scene, 'Garland', deck('wire')); placeModel(scene, 'Vase', vases.map((p) => m.makeRotationY(hash(p[0] * 7) * 6.28).setPosition(p[0], 0, p[1]).clone())); for (const p of vases) note('vase', p[0], p[1]);
   }
+  if (!ROADS_ONLY) buildKerbBeds(scene);
   for (const l of lamps) note('lamp', l.p[0], l.p[1]);
   if (!ROADS_ONLY) plants.push(...(island.length ? [...victoryPlants(), ...streetSaplings((x, z) => onSurface(map, x, z)), ...gardenPlants((x, z) => !onRoad(x, z, 0.9) && !map.buildings.some((b) => inRing(x, z, b.outer)), wallAt)] : []), ...promenadePlants(), ...avenuePlants()); if (!ROADS_ONLY) plantBeds(scene, plants); lampPosts.push(...lamps.map((l) => ({ p: l.p, h: 7 }))); if (!ROADS_ONLY) tickHooks.push(plantForest(scene, [...trees, ...plants.filter((t) => !t.bare).map(treeOf)], walls));
   if (!ROADS_ONLY) { const bare = plants.filter((t) => t.bare); bareTrees(scene, bare); for (const { p } of bare) { walls.add([p[0] - 0.06, p[1]], [p[0] + 0.06, p[1]], { id: 0, kind: 'tree', h: 5, min: 0, outer: [p], holes: [] }, 2); } } // саженцы проспекта
