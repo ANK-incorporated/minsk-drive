@@ -5,6 +5,7 @@ import type { Signals } from './signals';
 import { midLine } from './survey';
 import { busLineClosed, junctionAt, laneAt } from './roadModel';
 import { laneArrows } from './streetMarks';
+import { signGates, type Gate } from './signGates';
 import type { CityMap, Road, Signal } from './types';
 
 export interface RoadInfo { road: Road | null; onRoad: boolean }
@@ -30,6 +31,8 @@ export class Rules {
   private last: [number, number] | null = null;
   private busRun = 0; private busTold = false;
   private arrows: ReturnType<typeof laneArrows> | null = null;
+  /** Въезды, закрытые знаками 3.1 и 3.2 (строятся при первом шаге: город к этому времени готов). */
+  gates: Gate[] | null = null;
   private turn: { id: string; run: number; arrow: ReturnType<typeof laneArrows>[0] | null } | null = null;
 
   update(car: Car, dt: number) {
@@ -49,6 +52,13 @@ export class Rules {
       else if (kind === 'island') this.fire('island', 'Заезд на направляющий островок', 4);
       else if (kind === 'bus') this.fire('bus', 'Пересечение сплошной линии у полосы для маршрутных транспортных средств', 4);
       else if (kind === 'solid') this.fire('solid', 'Пересечение сплошной линии разметки', 4);
+    }
+    // Въезд под знак «Въезд запрещён» или «Движение запрещено»: путь машины пересёк поперечник за знаком тем курсом, которым знак читается
+    if (this.last && Math.hypot(car.x - this.last[0], car.z - this.last[1]) < 3) for (const g of (this.gates ??= signGates(this.city))) {
+      if (Math.abs(car.x - g.a[0]) > 40 || Math.abs(car.z - g.a[1]) > 40 || g.d[0] * mx + g.d[1] * mz < 0.5) continue;
+      const ex = g.b[0] - g.a[0], ez = g.b[1] - g.a[1], px = car.x - this.last[0], pz = car.z - this.last[1], den = px * ez - pz * ex; if (Math.abs(den) < 1e-9) continue;
+      const u = ((g.a[0] - this.last[0]) * ez - (g.a[1] - this.last[1]) * ex) / den, w = ((g.a[0] - this.last[0]) * pz - (g.a[1] - this.last[1]) * px) / den;
+      if (u >= 0 && u <= 1 && w >= 0 && w <= 1) this.fire('gate', g.text, 6);
     }
     this.last = [car.x, car.z];
 

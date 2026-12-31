@@ -45,6 +45,18 @@ const out = await page.evaluate(async () => {
     from(4.95); turnLeft(); out.wrongLeft = found(); seen.clear();
     from(2.05); turnLeft(); out.rightLeft = found(); seen.clear();
   }
+  // Закрытые въезды (знаки 3.1 и 3.2): через каждый поперечник едем курсом знака — нарушение; навстречу (выезд из-под знака) — нет
+  {
+    car.v = 1; step(H); const gates = rules.gates ?? [], res = { n: gates.length, in: 0, out: 0, bad: [] };
+    for (const g of gates) for (const way of [1, -1]) {
+      // знак с двух сторон одного столба закрывает проезд в обе стороны: «выезда» у такого поперечника нет
+      if (way === -1 && gates.some((q) => q !== g && Math.hypot(q.post[0] - g.post[0], q.post[1] - g.post[1]) < 1 && q.d[0] * g.d[0] + q.d[1] * g.d[1] < -0.8)) { res.out++; continue; }
+      const m = [(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2], e = [g.d[0] * way, g.d[1] * way]; car.place([m[0] - e[0] * 7, m[1] - e[1] * 7], e); fresh(); let seen = 0;
+      run(2.2, () => { car.v = 6; if (/Въезд под знак/.test(toast())) seen = 1; });
+      if (way === 1 ? seen : !seen) res[way === 1 ? 'in' : 'out']++; else res.bad.push([way, g.post]);
+    }
+    out.gates = res;
+  }
   // Согласованность: в группе не горит зелёный обеим фазам сразу
   let conflict = 0; for (let t = 0; t < 60; t += 0.5) { signals.time = t; const m = {}; for (const s of map.signals) if (['green','blink','yellow'].includes(signals.state(s))) (m[s.g] ??= new Set()).add(s.phase); conflict += Object.values(m).filter(x => x.size > 1).length; } out.conflict = conflict;
   // Столкновение: в стену самого длинного здания
@@ -72,6 +84,8 @@ want(out.busTurn === '', 'заезд на полосу через прерыви
 want(out.straight === '', 'прямо с полосы «только прямо» — не нарушение' + (out.straight ? ': ' + out.straight : ''));
 want(/Поворот налево с полосы/.test(out.wrongLeft), 'поворот налево с полосы «только прямо» замечен: ' + out.wrongLeft);
 want(out.rightLeft === '', 'поворот налево с полосы «налево» — не нарушение' + (out.rightLeft ? ': ' + out.rightLeft : ''));
+want(out.gates.n > 10 && out.gates.in === out.gates.n, `въезд под знаки 3.1 и 3.2 замечен: ${out.gates.in} из ${out.gates.n}` + (out.gates.bad.length ? ' ' + JSON.stringify(out.gates.bad) : ''));
+want(out.gates.out === out.gates.n, `выезд из-под этих знаков — не нарушение: ${out.gates.out} из ${out.gates.n}`);
 want(out.rightTurn > 0.3, 'руль вправо уводит машину вправо');
 want(out.to60 > 2 && out.to60 < 12, `разгон до 60 км/ч за ${out.to60} с`);
 want(out.brake60 > 5 && out.brake60 < 40, `тормозной путь с 60 км/ч: ${out.brake60} м`);
