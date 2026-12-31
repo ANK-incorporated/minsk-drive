@@ -53,3 +53,36 @@ export function slimTextures(scene: THREE.Scene, dynamic: THREE.Object3D, limit 
   }
   return saved / 1048576;
 }
+
+/** Холсты, память которых уже отдана. */
+const released = new WeakSet<Src>();
+/**
+ * Телефон: холст, с которого текстура уже отправлена в видеокарту, больше не нужен — обнуляем его размер, и память уходит сразу
+ * (в телефонном виде таких холстов на 60 МБ; сама уборка мусора их не трогает, пока жива текстура). Отдаётся только холст,
+ * все текстуры которого уже залиты; ночные огни и всё, что ещё ни разу не рисовалось, подберут следующие вызовы.
+ * Холсты под dynamic (приборы машины перерисовываются) не трогаются. После этого перезалить текстуру нечем: если видеокарта
+ * потеряет контекст, страницу нужно перезагрузить (см. main.ts). Возвращает, сколько мегабайт отдано.
+ */
+export function releasePictures(scene: THREE.Scene, renderer: THREE.WebGLRenderer, dynamic: THREE.Object3D) {
+  const users = new Map<Src, THREE.Texture[]>(), keep = new Set<Src>();
+  const see = (v: unknown, live: boolean) => {
+    const t = v as THREE.Texture; if (!t || !t.isTexture || !t.source || !(t.source.data instanceof HTMLCanvasElement)) return;
+    if (live) { keep.add(t.source); return; }
+    const list = users.get(t.source); if (list) { if (!list.includes(t)) list.push(t); } else users.set(t.source, [t]);
+  };
+  scene.traverse((o) => {
+    const mats = (o as THREE.Mesh).material; if (!mats) return;
+    let live = false; for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === dynamic) { live = true; break; }
+    for (const m of [mats].flat() as (THREE.Material & { uniforms?: Record<string, { value: unknown }> })[]) {
+      const bag = m as unknown as Record<string, unknown>; for (const k in bag) see(bag[k], live);
+      if (m.uniforms) for (const k in m.uniforms) see(m.uniforms[k]?.value, live);
+    }
+  });
+  const sent = (t: THREE.Texture) => { const p = renderer.properties.get(t) as { __webglTexture?: unknown; __version?: number }; return !!p.__webglTexture && p.__version === t.version; };
+  let bytes = 0;
+  for (const [source, list] of users) {
+    const el = source.data as HTMLCanvasElement; if (keep.has(source) || released.has(source) || !el.width || !list.every(sent)) continue;
+    bytes += el.width * el.height * 4; el.width = el.height = 0; released.add(source);
+  }
+  return bytes / 1048576;
+}

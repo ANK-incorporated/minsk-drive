@@ -10,7 +10,7 @@ import { JUNCTIONS, NODES, SECTIONS, spawnLane } from './roadModel';
 import { squareAt, squareBox } from './squares';
 import { mirrors } from './mirrors';
 import { cullTiles, tiles, warmAll } from './tiles';
-import { HALF_TEXTURES, slimTextures } from './slim';
+import { HALF_TEXTURES, releasePictures, slimTextures } from './slim';
 import { FAR_GROUND, PHONE, SHORT } from './device';
 import { farGround } from './farGround';
 import { pbrLoaded } from './textures';
@@ -320,11 +320,15 @@ async function start() {
   // Видеокарта иногда «теряет» страницу (телефон в фоне): копий геометрии в памяти страницы больше нет, поэтому при возврате страница перезагружается
   renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault()); renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
   let last = performance.now(), acc = 0; const H = 1 / 120;
+  let lostHook = false;
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt; nowSec = now / 1000; skids.tick(nowSec); sound.tick({ v: car.v, rpm: car.rpm, throttle: car.throttle, slide: car.slide, bump: car.bumps }, dt, !overview && !document.hidden);
     drawn++; if (drawn === 1) warmAll(scene, true); else if (drawn === 4) warmAll(scene, false);
     // картинки, которые догрузились позже (листва, модель машины), уменьшаются следующими вызовами
-    if (HALF_TEXTURES && drawn < 3000 && drawn % 120 === 5) slimTextures(scene, car.mesh); if (TILES) { cullTiles(camera.position, plan ? Infinity : (scene.fog as THREE.Fog).far, overview ? orbit.target : camera.position); }
+    if (HALF_TEXTURES && drawn < 3000 && drawn % 120 === 5) slimTextures(scene, car.mesh);
+    // Холсты уже залитых текстур отдаются сразу после первых кадров и потом изредка (ночные огни, поздние картинки). Перезалить их после потери контекста нечем — тогда перезагрузка
+    if (HALF_TEXTURES && drawn < 6000 && (drawn === 9 || drawn % 120 === 30) && releasePictures(scene, renderer, car.mesh) > 0 && !lostHook) { lostHook = true; renderer.domElement.addEventListener('webglcontextrestored', () => location.reload()); }
+    if (TILES) { cullTiles(camera.position, plan ? Infinity : (scene.fog as THREE.Fog).far, overview ? orbit.target : camera.position); }
     if (meter) { frames++; if (now - since >= 1000) { meter.textContent = `${Math.round((frames * 1000) / (now - since))} кадров/с · ${(renderer.info.render.triangles / 1e6).toFixed(2)} млн треугольников · ${renderer.info.render.calls} вызовов${TILES ? '' : ' · без нарезки'}${BUILD ? ` · сборка ${BUILD}` : ''}`; frames = 0; since = now; } renderer.info.reset(); }
     if (overview) { acc = 0; signals.update(dt); moveOverview(dt); }
     else { while (acc >= H) { step(H); acc -= H; } moveCamera(dt); hud(); drawMini(); }
