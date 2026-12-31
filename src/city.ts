@@ -3,8 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
 import { HOUSE_PATCHES, HOUSE_SHIFTS } from './housePatches';
-import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inJunctionHole, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas, locate, SECTIONS, walkAreas, WALKWAYS } from './roadModel';
+import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inJunctionHole, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas, locate, SECTIONS, walkAreas, WALKWAYS, placeAt } from './roadModel';
 import { EXTRA_SIGNALS, settleSites } from './realSignals';
+import { walkStripes } from './walkStripes';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
 import { FAR_ONLY } from './tiles';
@@ -221,7 +222,7 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
   const runs: V2[][] = []; for (const { outer: r } of map.surfaces) { if (!r.some((p) => toStar(p) < 35)) continue; const far = Math.max(0, r.findIndex((p) => toStar(p) > 130)); let run: V2[] = []; for (let i = 0; i <= r.length; i++) { const p = r[(far + i) % r.length]; if (toStar(p) < 130) run.push(p); else { if (run.length > 1) runs.push(run); run = []; } } if (run.length > 1) runs.push(run); }
   if (SIDEWALKS) for (const [w, c] of [[15, '#a9a7a1'], [3, '#a9685c'], [1.6, '#a9a7a1']] as const) for (const r of runs) brick.ribbon(r, w, 0, C(c));
   if (avenue.length) { const [dx, dz] = avenue.flatMap((r) => r.pts.slice(1).map((p, i) => [p[0] - r.pts[i][0], p[1] - r.pts[i][1]])).reduce((x, y) => (Math.hypot(...y) > Math.hypot(...x) ? y : x)); layer(brick, null, 0.9).map = tex.pavers(Math.atan2(dz, dx)); }
-  // Тротуары участков сети: серая мелкая плитка от бордюра наружу по таблицам walk (src/roadModel.ts), ряды поперёк своей улицы. Лежит поверх газонов и дорожек карты, под асфальтом
+  // Тротуары участков сети: серая мелкая плитка от бордюра наружу по таблицам walk (src/roadModel.ts), картинка повёрнута по оси своей улицы (длинные швы вдоль бордюра). Лежит поверх газонов и дорожек карты, под асфальтом
   {
     const walk = new Mesher(), grey = C('#b2afa8');
     for (const a of walkAreas()) {
@@ -229,6 +230,8 @@ function buildGround(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>) {
       const uv = walk.uv, cs = Math.cos(a.angle), sn = Math.sin(a.angle);
       for (let i = n0; i < uv.length; i += 2) { const x = uv[i], z = uv[i + 1]; uv[i] = x * cs + z * sn; uv[i + 1] = z * cs - x * sn; }
     }
+    // Красная и жёлтая полосы, площадки под фонарями — «Здания» (src/walkStripes.ts), в тот же слой
+    if (!ROADS_ONLY) walkStripes(walk, (id, s, side, offset) => placeAt(id, s, side, offset).p);
     if (walk.tris) layer(walk, null, 0.9).map = tex.pavers(0);
   }
   const island = victoryIsland(map);
@@ -645,6 +648,13 @@ function buildBuildings(map: CityMap, scene: THREE.Scene, walls: SegGrid<Buildin
  * в src/street.ts, каждый снят с натуры. Настоящие скамейки возвращать так же, поштучно по снимку или панораме.
  */
 const AVENUE_BY_RULE = false, AVENUE = /Независимости|Незалежнасці/;
+// Павильоны остановок проспекта: участок сети, метр пути, сторона, от бордюра до середины павильона, м. Снимки Esri трёх лет и панорамы 2026 года
+// (сверка 31.12.2026 и «Здания»). У Октябрьской площади слева павильона нет — только знак; у площади Победы слева и за Козлова не выяснено — не ставится.
+const SHELTERS: [id: string, s: number, side: 'left' | 'right', off: number][] = [
+  ['prospekt-engelsa-kupaly', 177.5, 'right', 3.3],
+  ['prospekt-kupaly-cirk', 48, 'right', 3.6], ['prospekt-kupaly-cirk', 50, 'left', 3.9],
+  ['prospekt-cirk-pobedy', 235.5, 'right', 1.95], // по снимку 12,7–15,5 м от осевой; уверенность низкая
+];
 function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, walls: SegGrid<Building>) {
   const island = victoryIsland(map);
   const onRoad = (x: number, z: number, pad: number) => roads.near(x, z).some((s) => s.dist < s.o.width / 2 + pad) || onSurface(map, x, z) || (!ROADS_ONLY && (inMetro(x, z, pad) || inExit(x, z, pad)));
@@ -679,7 +689,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   const fixedLamps = island.length ? [...avenueLamps(), ...cornerLamps()] : [];
   const lamps: { p: V2; a: number; y?: number; old?: boolean }[] = [...square.map(({ p, a }) => ({ p, a })), ...BRIDGE_LAMPS, ...fixedLamps, ...tramLamps((x, z) => onSurface(map, x, z) || roads.near(x, z).some((s) => s.dist < s.o.width / 2 + 0.4 && !onSurface(map, s.q[0], s.q[1]))), ...map.lamps.filter((p) => !tramStreet(p[0], p[1]) && !onRoad(p[0], p[1], 0) && !fixedLamps.some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 6)).map((p) => { const s = roads.near(p[0], p[1]).filter((e) => e.o.cls >= 2).sort((a, b) => a.dist - b.dist)[0]; return { p, a: s ? Math.atan2(s.q[0] - p[0], s.q[1] - p[1]) - Math.PI / 2 : 0 }; })];
   for (const r of map.roads) {
-    if (r.cls < 4) continue; let next = 12;
+    if (r.cls < 4 || (!AVENUE_BY_RULE && AVENUE.test(r.name ?? ''))) continue; let next = 12; // на проспекте фонари только измеренные (списки в src/realSigns.ts, мост, площадь)
     for (let i = 1, s = 0; i < r.pts.length; i++) {
       const [a, b] = [r.pts[i - 1], r.pts[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], o = r.width / 2 + 1.1;
       for (; next < s + len; next += 26) { const t = next - s, p = offKerb(a[0] + d[0] * t - d[1] * o, a[1] + d[1] * t + d[0] * o, [-d[1], d[0]], 0.8); if (!(island.length && surveyed(p[0], p[1])) && !onAvenueBridge(p[0], p[1], 6) && !tramStreet(p[0], p[1]) && !onRoad(p[0], p[1], 0.5) && !lamps.some((l) => Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < 18)) lamps.push({ p, a: Math.atan2(d[1], -d[0]) - Math.PI / 2 }); } // кронштейн — к дороге
@@ -775,9 +785,13 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
     const k = s.side > 0 ? 1 : -1, d: V2 = s.o.oneway ? s.d : [s.d[0] * k, s.d[1] * k], out: V2 = [-s.d[1] * k, s.d[0] * k], off = s.o.width / 2 + 3;
     const [x, z] = offKerb(s.q[0] + out[0] * off, s.q[1] + out[1] * off, out, 2.6); if (onRoad(x, z, 1) || boxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1)) continue;
     m.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, Math.atan2(-out[0], -out[1])), new THREE.Vector3(1, 1, 1)); // местная ось z смотрит на дорогу
-    note('stop', x, z);
-    kit.shelter(m); kit.bin(m.clone().multiply(new THREE.Matrix4().makeTranslation(2.9, 0, 0.3)));
+    // На проспекте павильоны стоят только по замеру (SHELTERS ниже): точка остановки в карте бывает в 13–19 м от настоящего павильона, а где-то его нет вовсе
+    if (AVENUE_BY_RULE || !AVENUE.test(s.o.name ?? '')) { note('stop', x, z); kit.shelter(m); kit.bin(m.clone().multiply(new THREE.Matrix4().makeTranslation(2.9, 0, 0.3))); }
     sign('bus', tex.busStopSign, [s.q[0] + s.d[0] * 4, s.q[1] + s.d[1] * 4], s.side > 0 ? s.d : d, s.o.width);
+  }
+  for (const [id, at, side, off] of SHELTERS) {
+    const { p, out } = placeAt(id, at, side, off); m.compose(new THREE.Vector3(p[0], 0, p[1]), q.setFromAxisAngle(up, Math.atan2(-out[0], -out[1])), new THREE.Vector3(1, 1, 1));
+    if (ROADS_ONLY) continue; note('stop', p[0], p[1]); kit.shelter(m); kit.bin(m.clone().multiply(new THREE.Matrix4().makeTranslation(2.9, 0, 0.3)));
   }
   kit.flush(scene);
   const unit = (a: V2, b: V2): V2 => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
