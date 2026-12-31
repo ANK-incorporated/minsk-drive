@@ -169,6 +169,90 @@
    "license": "Public domain",
    "author": "Belarus",
    "page": "https://commons.wikimedia.org/wiki/File:BY_RS_5171.svg"
+  },
+  "noRight": {
+   "file": "RU road sign 3.18.1.svg",
+   "license": "Public domain",
+   "author": "Nikolaev ec06ffa5",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_3.18.1.svg"
+  },
+  "noLeft": {
+   "file": "RU road sign 3.18.2.svg",
+   "license": "Public domain",
+   "author": "Nikolaev ec06ffa5",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_3.18.2.svg"
+  },
+  "noUturn": {
+   "file": "RU road sign 3.19.svg",
+   "license": "Public domain",
+   "author": "Nikolaev ec06ffa5",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_3.19.svg"
+  },
+  "v10": {
+   "file": "RU road sign 3.24-10.svg",
+   "license": "CC BY-SA 3.0",
+   "author": "Nikolaev_ec06ffa5",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_3.24-10.svg"
+  },
+  "noPark": {
+   "file": "RU road sign 3.28.svg",
+   "license": "CC BY-SA 3.0",
+   "author": "3.28.png: User:Юкатан derivative work: Beao",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_3.28.svg"
+  },
+  "oneWay": {
+   "file": "RU road sign 5.5.svg",
+   "license": "Public domain",
+   "author": "Life of Riley",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_5.5.svg"
+  },
+  "oneWayEnd": {
+   "file": "RU road sign 5.6.svg",
+   "license": "Public domain",
+   "author": "Life of Riley",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_5.6.svg"
+  },
+  "busLane": {
+   "file": "RU road sign 5.14.1.svg",
+   "license": "CC BY-SA 3.0",
+   "author": "Nikolaev_ec06ffa5",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_5.14.1.svg"
+  },
+  "uturn": {
+   "file": "RU road sign 6.3.1.svg",
+   "license": "CC BY-SA 3.0",
+   "author": "Nikolaev_ec06ffa5",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_6.3.1.svg"
+  },
+  "bus": {
+   "file": "RU road sign 5.16.svg",
+   "license": "CC BY-SA 3.0",
+   "author": "Nikolaev ec06ffa5",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_5.16.svg"
+  },
+  "tramStop": {
+   "file": "RU road sign 5.17.svg",
+   "license": "Public domain",
+   "author": "Popadius",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_5.17.svg"
+  },
+  "park": {
+   "file": "RU road sign 6.4 A.svg",
+   "license": "CC BY-SA 3.0",
+   "author": "Nikolaev_ec06ffa5",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_6.4_A.svg"
+  },
+  "deadEnd": {
+   "file": "RU road sign 6.8.1.svg",
+   "license": "CC BY-SA 3.0",
+   "author": "Nikolaev ec06ffa5",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_6.8.1.svg"
+  },
+  "deadEndRight": {
+   "file": "RU road sign 6.8.2.svg",
+   "license": "CC BY-SA 3.0",
+   "author": "Nikolaev ec06ffa5",
+   "page": "https://commons.wikimedia.org/wiki/File:RU_road_sign_6.8.2.svg"
   }
  }
 }

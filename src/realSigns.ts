@@ -11,7 +11,7 @@ import type { Move } from './survey';
 import type { V2 } from './types';
 import { buildRoadPosts } from './roadPosts';
 import { PHONE } from './device';
-import { signArt } from './signArt';
+import { releaseSignArt, signArt } from './signArt';
 
 /**
  * Дорожные знаки проспекта от цирка до площади Победы и самой площади: что висит на месте, а не что следует из правил.
@@ -820,14 +820,16 @@ function sheet() {
   r.drawImage(el, 0, 0, rear.width, rear.height); r.globalCompositeOperation = 'source-in'; r.fillStyle = '#9aa0a3'; r.fillRect(0, 0, rear.width, rear.height);
   r.globalCompositeOperation = 'source-atop'; r.fillStyle = '#70767a'; for (let row = 0; row < ROWS; row++) for (const y of [38, 84]) r.fillRect(0, (row * STEP + PAD + (y * CELL) / 128) / 4, rear.width, (7 * CELL) / 128 / 4);
   // whole — на телефоне лицевой лист не уменьшается вдвое (src/slim.ts): иначе цифры на табличках не читаются
+  releaseSignArt(); // последний, кто берёт готовые рисунки: знаки по правилам построены раньше (src/city.ts)
   return [el, rear].map((e, i) => { const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.whole = !i; return t; });
 }
 /**
- * Во сколько раз щитки в игре крупнее настоящих (решение владельца 31.12.2026: круг 105 см вместо 70).
+ * Во сколько раз щитки в игре крупнее настоящих (решение владельца 31.12.2026: круг 90 см вместо 70 —
+ * следующий стандартный размер; сначала пробовали 105 см, на телефоне соседние знаки заслоняли друг друга).
  * Камера игры берёт широкий угол, и знак настоящего размера на экране мельче, чем его видит водитель.
  * SIZE и высоты в POSTS остаются настоящими: низ щитка стоит на измеренной высоте, вынос считается от кромки у столба.
  */
-export const SIGN_SCALE = 1.5;
+export const SIGN_SCALE = 0.9 / 0.7;
 const pending: { mesh: THREE.Mesh; runs: [number, number, number, number][] }[] = [];
 /** Поднимает знаки на рельеф: каждый столб со всеми щитками — на высоту земли у своего основания. Вызывать один раз перед drape. */
 export function settleSigns(groundAt: (x: number, z: number) => number) {

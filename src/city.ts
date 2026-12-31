@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailAsphalt } from './asphalt';
 import { ISLANDS, LANES, RING_FIXES, SURFACE_PATCHES, SURFACE_SKIP } from './markings';
 import { HOUSE_PATCHES, HOUSE_SHIFTS } from './housePatches';
-import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inJunctionHole, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas } from './roadModel';
+import { alignRoads, barrierAt, drawSections, droppedRoads, inJunction, inJunctionHole, inSection, JUNCTIONS, junctionSurfaceId, lowEdge, nearJunction, nodeFindings, openEdge, ownStops, ROAD_PATCHES, sectionCuts, sectionEndEdge, sectionLow, sectionOsm, sectionSurfaces, settsAreas, locate, SECTIONS } from './roadModel';
 import { EXTRA_SIGNALS, settleSites } from './realSignals';
 import { registerLine, registerPath } from './lines';
 import { buildFacade, lite, type FacadeMeshers } from './facade';
@@ -23,7 +23,7 @@ import { buildPromenade, onPromenade, promenadeLawns, promenadePlants, promenade
 import { buildTram, tramGround, tramLamps, tramPlatforms, tramStop, tramStreet, tramWalls } from './tram';
 import { avenueLamps, buildRealSigns, signsKnown } from './realSigns';
 import { signalBlocks } from './signals';
-import { loadSignArt } from './signArt';
+import { hasSignArt, loadSignArt, releaseSignArt, signArt } from './signArt';
 import { detailNear, scatter as placeModel } from './squareKit';
 import { StreetKit, avenuePlants, cornerLamps, lampKinds, lampPaint, plantBeds, treeOf, type LampKind, type Plant } from './street';
 import * as tex from './textures';
@@ -141,7 +141,7 @@ export async function buildCity(map: CityMap, scene: THREE.Scene, stage: (name: 
   if (ROADS_ONLY) noFall(); carveRiver(map); await stage('Дороги и разметка'); buildGround(map, scene, roads);
   for (const [a, b] of barrierWalls) walls.add(a, b, { id: 0, kind: 'barrier', h: 0.7, min: 0, outer: [a, b], holes: [] }, 3);
   await stage('Здания'); if (DETAIL === 4) buildBuildings(map, scene, walls); else if (DETAIL >= 2) buildBoxes(map, scene, walls);
-  await stage('Деревья, знаки, фонари'); await Promise.all(ROADS_ONLY ? [loadSquare(false), loadSignArt()] : [loadSquare(true), loadTrees(), loadMetro(), loadSignArt()]); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
+  await stage('Деревья, знаки, фонари'); await Promise.all(ROADS_ONLY ? [loadSquare(false)] : [loadSquare(true), loadTrees(), loadMetro()]); await loadSignArt(); const flow = buildRiver(map, scene, walls); buildProps(map, scene, roads, walls); // река раньше деревьев: им нужны её фонари
   const victory = ROADS_ONLY ? { tick: () => {}, night: () => {} } : buildVictory(scene, (x, z) => onSurface(map, x, z), note); nightHooks.push(victory.night, flow.night); if (!ROADS_ONLY) buildScreen(scene, note); if (!ROADS_ONLY) nightHooks.push(buildPark(map, scene, walls), buildMetro(scene, walls));
   if (!ROADS_ONLY) { blockSquare((a, b, o) => walls.add(a, b, o, 3)); promenadeWalls((a, b, o) => walls.add(a, b, o, 3)); tickHooks.push(buildPromenade(scene, note)); tramWalls((a, b, o) => walls.add(a, b, o, 3)); buildTram(scene, note); }
   // Глубина захода на проезжую часть, м: внутри настоящего контура — расстояние до его края, иначе — до края ленты дороги
@@ -715,15 +715,32 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   }
   // ---------- Дорожные знаки: щитки одного вида собраны в одну сетку ----------
   const kinds = new Map<string, { t: THREE.Texture; m: Mesher; back: Mesher }>(), white = C('#ffffff');
-  const poles: { x: number; z: number; n: number }[] = [], placed: { k: string; x: number; z: number }[] = [];
+  const poles: { x: number; z: number; n: number; d: V2; top: number }[] = [], placed: { k: string; x: number; z: number }[] = [];
+  // Знаки по правилам берут те же готовые рисунки, что и знаки по панорамам (src/signArt.ts): иначе рядом стоят знаки двух стилей.
+  // «Остановка автобуса» остаётся своей: готовый рисунок вытянут по высоте, а щиток здесь квадратный.
+  const ART: Record<string, string> = { cross: 'cross', give: 'give', main: 'main', stop: 'halt', ahead: 'ahead', noLeft: 'noLeft', noRight: 'noRight', lim40: 'v40', lim50: 'v50', oneway: 'oneWay', noentry: 'noEntry', round: 'round' };
+  const drawn = (k: string) => {
+    if (!ART[k] || !hasSignArt(ART[k])) return null;
+    const el = document.createElement('canvas'); el.width = el.height = 128; signArt(el.getContext('2d')!, ART[k]);
+    const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  // Улица, построенная по замерам (участок или перекрёсток сети): там правила не придумывают места знакам, которых нет в данных, —
+  // «Главная дорога» через 14 м от начала куска дороги и щит полос за 45 м до светофора. На проспекте у цирка такие знаки
+  // стояли там, где в жизни их нет (панорама владельца, 31.12.2026). Настоящие знаки приходят из съёмки (src/realSigns.ts).
+  // Знаки от объектов карты (переход, остановка, «уступите дорогу», ограничение скорости) и знаки у светофоров из обследования остаются.
+  const measured = (p: V2) => !!locate(p[0], p[1]) || inJunction(p[0], p[1]);
   /** Знак справа от дороги, лицом к водителю, едущему в направлении d. apart — не ближе к такому же знаку. */
   const sign = (k: string, make: () => THREE.Texture, p: V2, d: V2, w: number, apart = 0) => {
     const [x, z] = offKerb(p[0] - d[1] * (w / 2 + 1.1), p[1] + d[0] * (w / 2 + 1.1), [-d[1], d[0]], 0.8);
     if ((island.length && signsKnown(k, x, z)) || onRoad(x, z, 0.6) || placed.some((s) => s.k === k && Math.hypot(s.x - x, s.z - z) < apart)) return;
     placed.push({ k, x, z });
-    let pole = poles.find((q) => Math.hypot(q.x - x, q.z - z) < 1.2); if (!pole) { poles.push((pole = { x, z, n: 0 })); note('sign', x, z); }
-    let e = kinds.get(k); if (!e) kinds.set(k, (e = { t: make(), m: new Mesher(), back: new Mesher() }));
-    const h = 0.525, y = 3.1 - pole.n++ * 1.15, at = (side: number, fwd: number): V2 => [pole.x - d[1] * side + d[0] * fwd, pole.z + d[0] * side + d[1] * fwd];
+    // Знаки одного направления, которым правила назначили места в нескольких метрах друг за другом, вешаются на один столбик стопкой:
+    // отдельные столбики цепочкой с места водителя сливались в ряд и заслоняли друг друга (снимок владельца 31.12.2026, проспект у цирка).
+    let pole = poles.find((q) => q.n < 4 && q.d[0] * d[0] + q.d[1] * d[1] > 0.9 && Math.abs((x - q.x) * d[0] + (z - q.z) * d[1]) < 8 && Math.abs((x - q.x) * -d[1] + (z - q.z) * d[0]) < 1.5);
+    if (!pole) { poles.push((pole = { x, z, n: 0, d, top: 0 })); note('sign', x, z); }
+    let e = kinds.get(k); if (!e) kinds.set(k, (e = { t: drawn(k) ?? make(), m: new Mesher(), back: new Mesher() }));
+    // щиток 90 см (как у знаков по панорамам, SIGN_SCALE); низ нижнего — 2,1 м над землёй, следующие выше с зазором 6 см
+    const h = 0.45, y = 2.1 + h + pole.n++ * (h * 2 + 0.06), at = (side: number, fwd: number): V2 => [pole.x - d[1] * side + d[0] * fwd, pole.z + d[0] * side + d[1] * fwd]; pole.top = y + h + 0.1;
     e.m.wall(at(h, -0.06), at(-h, -0.06), y - h, at(h, -0.06), at(-h, -0.06), y + h, white, [1, 0], [0, 1]);
     e.back.wall(at(-h, -0.04), at(h, -0.04), y - h, at(-h, -0.04), at(h, -0.04), y + h, white, [0, 1], [0, 1]);
   };
@@ -732,7 +749,7 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   const POST = { main: tex.mainRoadSign, give: tex.giveWaySign, stop: tex.stopSign, ahead: tex.aheadRightSign, noLeft: () => tex.noTurnSign(true), noRight: () => tex.noTurnSign(false) };
   for (const s of map.signals) for (const k of signsAt(s)) sign(k, POST[k], [s.p[0] - s.d[0] * 1.5, s.p[1] - s.d[1] * 1.5], s.d, s.w + 2.2, 12); // на столбе у светофора
   for (const s of map.signals) if (s.w > 7) { // «Направления движения по полосам» перед большими перекрёстками
-    const moves = movesAt(s); if (moves.length > 1) sign('lanes' + moves.join('-'), () => tex.lanesSign(moves), [s.p[0] - s.d[0] * 45, s.p[1] - s.d[1] * 45], s.d, s.w, 30);
+    const moves = movesAt(s), at: V2 = [s.p[0] - s.d[0] * 45, s.p[1] - s.d[1] * 45]; if (moves.length > 1 && !measured(at)) sign('lanes' + moves.join('-'), () => tex.lanesSign(moves), at, s.d, s.w, 30);
   }
   // Остановки: павильон со скамейкой стоит лицом к дороге, рядом знак
   for (const st of map.stops) { if (!ROADS_ONLY && tramStop(st.p[0], st.p[1])) continue;
@@ -748,15 +765,18 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   const unit = (a: V2, b: V2): V2 => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
   const same = (a: V2, b: V2) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.6, move = (p: V2, d: V2, k: number): V2 => [p[0] + d[0] * k, p[1] + d[1] * k];
   const oneways = map.roads.filter((r) => r.oneway && r.name && r.cls >= 2 && !r.round), circles = map.roads.filter((r) => r.round);
+  // Широкая улица в карте — две односторонние проезжие части, и по карте каждая выглядит «односторонней улицей»: знаки 5.5 и 3.1
+  // вставали на двустороннем проспекте. Если точка лежит на участке сети с полосами в обе стороны, улица двусторонняя.
+  const twoWay = (p: V2) => { const at = locate(p[0], p[1]), sec = at && SECTIONS.find((q) => q.id === at.id); return !!sec && !sec.oneway && sec.left.length > 0 && sec.right.length > 0; };
   for (const r of map.roads) {
     if (r.cls < 2 || r.round || r.pts.length < 2) continue;
     const s = r.pts[0], e = r.pts[r.pts.length - 1], d0 = unit(s, r.pts[1]), d1 = unit(r.pts[r.pts.length - 2], e), back: V2 = [-d1[0], -d1[1]];
     if ([30, 40, 50].includes(r.limit)) { sign('lim' + r.limit, () => tex.speedSign(r.limit), move(s, d0, 6), d0, r.width, 120); if (!r.oneway) sign('lim' + r.limit, () => tex.speedSign(r.limit), move(e, back, 6), back, r.width, 120); }
-    if (r.oneway && r.name) { // начало и конец улицы, а не каждого её отрезка
+    if (r.oneway && r.name && !twoWay(s) && !twoWay(e)) { // начало и конец улицы, а не каждого её отрезка
       if (!oneways.some((o) => o !== r && o.name === r.name && same(o.pts[o.pts.length - 1], s))) sign('oneway', tex.oneWaySign, move(s, d0, 8), d0, r.width, 60);
       if (!oneways.some((o) => o !== r && o.name === r.name && same(o.pts[0], e))) sign('noentry', tex.noEntrySign, move(e, back, 3), back, r.width, 25);
     }
-    if (r.cls === 5 && r.name) sign('main', tex.mainRoadSign, move(s, d0, 14), d0, r.width, 220);
+    if (r.cls === 5 && r.name && !measured(move(s, d0, 14))) sign('main', tex.mainRoadSign, move(s, d0, 14), d0, r.width, 220);
     for (const [p, d] of (r.oneway ? [[e, d1]] : [[e, d1], [s, [-d0[0], -d0[1]]]]) as [V2, V2][]) if (circles.some((o) => o.pts.some((q) => same(q, p)))) {
       const a = move(p, d, -12); sign('round', tex.roundaboutSign, a, d, r.width, 12); sign('give', tex.giveWaySign, a, d, r.width, 12);
     }
@@ -786,7 +806,8 @@ function buildProps(map: CityMap, scene: THREE.Scene, roads: SegGrid<Road>, wall
   }
   // проспект от моста и площадь: знаки по панорамам; им нужно знать, где встанут светофоры (те строятся после города)
   if (island.length) buildRealSigns(scene, lamps.map((l) => l.p), note, signalBlocks(map.signals, signalGround(map, roads)));
-  const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 3.7, 6).translate(0, 1.85, 0), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 }), poles.length);
-  poles.forEach((p, i) => post.setMatrixAt(i, m.makeTranslation(p.x, 0, p.z))); post.castShadow = true; scene.add(post);
+  releaseSignArt(); // рисунки знаков больше никому не нужны
+  const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 6).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x8d9498, metalness: 0.5, roughness: 0.5 }), poles.length);
+  poles.forEach((p, i) => post.setMatrixAt(i, m.makeScale(1, p.top, 1).setPosition(p.x, 0, p.z))); post.castShadow = true; scene.add(post);
   if (import.meta.env.DEV) console.info('Знаков:', placed.length);
 }
