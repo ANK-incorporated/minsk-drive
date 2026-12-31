@@ -47,3 +47,25 @@ export function signGates(city: City): Gate[] {
   }
   return out;
 }
+
+/** Знак у перекрёстка, который разрешает не все направления: место столба, курс водителя, разрешённые манёвры (S — прямо, L, R, U — разворот). */
+export interface TurnSign { p: V2; d: V2; allow: string; name: string }
+const TURN: Record<string, [allow: string, name: string]> = {
+  noLeft: ['SRU', 'Поворот налево запрещён'], noRight: ['SLU', 'Поворот направо запрещён'], noUturn: ['SLR', 'Разворот запрещён'],
+  straight: ['S', 'Движение прямо'], turnRight: ['R', 'Движение направо'], turnLeft: ['LU', 'Движение налево'], ahead: ['SR', 'Движение прямо или направо'],
+};
+// Таблички, с которыми знак действует не всегда или не для всех: зона, время, дни, исключения — такие стороны правило не читает
+const PART = /^(zone|hours|weekend|except|to(Right|Left)|left\d)/;
+/**
+ * Знаки 3.18.1, 3.18.2, 3.19 и 4.1.1–4.1.4 из обследования (POSTS): какие манёвры они оставляют на ближайшем перекрёстке.
+ * Знак над отдельной полосой (у щитка заданы lanes) и знак с табличкой зоны, времени или исключений не берётся.
+ */
+export function turnSigns(): TurnSign[] {
+  const out: TurnSign[] = [];
+  for (const post of POSTS) for (const face of post.faces) {
+    if (face.plates.some((p) => PART.test(p.k))) continue;
+    const t = (face.to * Math.PI) / 180, d: V2 = [Math.sin(t), -Math.cos(t)];
+    for (const p of face.plates) { const k = TURN[p.k]; if (k && !p.lanes) out.push({ p: post.p, d, allow: k[0], name: k[1] }); }
+  }
+  return out;
+}

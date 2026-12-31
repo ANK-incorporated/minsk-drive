@@ -45,6 +45,14 @@ const out = await page.evaluate(async () => {
     from(4.95); turnLeft(); out.wrongLeft = found(); seen.clear();
     from(2.05); turnLeft(); out.rightLeft = found(); seen.clear();
   }
+  // Знак 4.1.4 «Движение прямо или направо» на подъезде проспекта к Янки Купалы с востока: налево — нарушение по знаку, прямо — нет
+  {
+    const P = game.SECTIONS.find((q) => q.id === 'prospekt-kupaly-cirk'), b = P.ref[0], c = P.ref[1], L = Math.hypot(c[0] - b[0], c[1] - b[1]), e = [(b[0] - c[0]) / L, (b[1] - c[1]) / L], left = [e[1], -e[0]];
+    const seen = new Set(), watch = () => { car.v = 9; if (toast()) seen.add(toast()); }, found = () => [...seen].filter((t) => /вопреки знаку|разметка разрешает/.test(t)).join(' | ');
+    const from = () => { car.place([b[0] - e[0] * 17 + left[0] * 1.75, b[1] - e[1] * 17 + left[1] * 1.75], e); fresh(); };
+    from(); run(7, watch); out.signStraight = found(); seen.clear();
+    from(); run(2.6, watch); car.place([b[0] + e[0] * 10 + left[0] * 4, b[1] + e[1] * 10 + left[1] * 4], left); run(4, watch); out.signLeft = found(); seen.clear();
+  }
   // Закрытые въезды (знаки 3.1 и 3.2): через каждый поперечник едем курсом знака — нарушение; навстречу (выезд из-под знака) — нет
   {
     car.v = 1; step(H); const gates = rules.gates ?? [], res = { n: gates.length, in: 0, out: 0, bad: [] };
@@ -86,6 +94,8 @@ want(/Поворот налево с полосы/.test(out.wrongLeft), 'пов�
 want(out.rightLeft === '', 'поворот налево с полосы «налево» — не нарушение' + (out.rightLeft ? ': ' + out.rightLeft : ''));
 want(out.gates.n > 10 && out.gates.in === out.gates.n, `въезд под знаки 3.1 и 3.2 замечен: ${out.gates.in} из ${out.gates.n}` + (out.gates.bad.length ? ' ' + JSON.stringify(out.gates.bad) : ''));
 want(out.gates.out === out.gates.n, `выезд из-под этих знаков — не нарушение: ${out.gates.out} из ${out.gates.n}`);
+want(out.signStraight === '', 'прямо при знаке «Движение прямо или направо» — не нарушение' + (out.signStraight ? ': ' + out.signStraight : ''));
+want(/вопреки знаку/.test(out.signLeft), 'поворот налево вопреки знаку замечен: ' + out.signLeft);
 want(out.rightTurn > 0.3, 'руль вправо уводит машину вправо');
 want(out.to60 > 2 && out.to60 < 12, `разгон до 60 км/ч за ${out.to60} с`);
 want(out.brake60 > 5 && out.brake60 < 40, `тормозной путь с 60 км/ч: ${out.brake60} м`);

@@ -5,7 +5,7 @@ import type { Signals } from './signals';
 import { midLine } from './survey';
 import { busLineClosed, junctionAt, laneAt } from './roadModel';
 import { laneArrows } from './streetMarks';
-import { signGates, type Gate } from './signGates';
+import { signGates, turnSigns, type Gate, type TurnSign } from './signGates';
 import type { CityMap, Road, Signal } from './types';
 
 export interface RoadInfo { road: Road | null; onRoad: boolean }
@@ -33,7 +33,8 @@ export class Rules {
   private arrows: ReturnType<typeof laneArrows> | null = null;
   /** Въезды, закрытые знаками 3.1 и 3.2 (строятся при первом шаге: город к этому времени готов). */
   gates: Gate[] | null = null;
-  private turn: { id: string; run: number; arrow: ReturnType<typeof laneArrows>[0] | null } | null = null;
+  private turn: { id: string; run: number; d: [number, number]; arrow: ReturnType<typeof laneArrows>[0] | null; signs: TurnSign[] } | null = null;
+  private signs: TurnSign[] | null = null;
 
   update(car: Car, dt: number) {
     for (const k in this.quiet) this.quiet[k] -= dt;
@@ -84,20 +85,27 @@ export class Rules {
         const rx = car.x - a.p[0], rz = car.z - a.p[1], along = rx * a.d[0] + rz * a.d[1], side = Math.abs(rz * a.d[0] - rx * a.d[1]);
         if (along > 0 && along < far - 0.5 && side < 1.6 && a.d[0] * mx + a.d[1] * mz > 0.8) { best = a; far = along; }
       }
-      this.turn = { id: cross.id, run: 0, arrow: best };
+      // Знаки запрета поворота и обязательного направления этого подъезда: столб с тем же курсом не дальше 50 м позади и 25 м впереди точки въезда, до 26 м вбок
+      const signs = cross.id.startsWith('ploshchad-pobedy') ? [] : (this.signs ??= turnSigns()).filter((g) => { const rx = g.p[0] - car.x, rz = g.p[1] - car.z, along = rx * mx + rz * mz; return g.d[0] * mx + g.d[1] * mz > 0.9 && along > -50 && along < 25 && Math.abs(rz * mx - rx * mz) < 26; });
+      this.turn = { id: cross.id, run: 0, d: [mx, mz], arrow: best, signs };
     }
     if (this.turn) {
       this.turn.run += Math.abs(car.v) * dt;
-      const a = this.turn.arrow;
-      if (a && (!cross || this.turn.run > 70)) {
-        this.turn.arrow = null;
-        const deg = (Math.atan2(a.d[0] * mz - a.d[1] * mx, a.d[0] * mx + a.d[1] * mz) * 180) / Math.PI, abs = Math.abs(deg);
+      const a = this.turn.arrow, list = this.turn.signs, from = a ? a.d : this.turn.d;
+      if ((a || list.length) && (!cross || this.turn.run > 70)) {
+        this.turn.arrow = null; this.turn.signs = [];
+        const deg = (Math.atan2(from[0] * mz - from[1] * mx, from[0] * mx + from[1] * mz) * 180) / Math.PI, abs = Math.abs(deg);
         const did = abs < 30 ? 'S' : abs > 150 ? 'U' : abs > 45 && abs < 135 ? (deg > 0 ? 'R' : 'L') : '';
+        // Знак старше стрелки на асфальте (прил. 3, п. 8): сначала он
+        const bad = this.turn.run > 8 && did ? list.find((g) => !g.allow.includes(did)) : undefined;
+        if (bad) { this.fire('arrow', `${{ S: 'Движение прямо', R: 'Поворот направо', L: 'Поворот налево', U: 'Разворот' }[did as 'S']} вопреки знаку «${bad.name}»`, 3); }
+        else if (a) {
         const ok = did === 'U' ? a.move === 'U' || (a.move.includes('L') && a.leftmost) : a.move.includes(did);
         if (this.turn.run > 8 && did && !ok) {
           const only: Record<string, string> = { S: 'движение только прямо', R: 'только поворот направо', L: 'только поворот налево', SR: 'только прямо и направо', LS: 'только прямо и налево', LR: 'только повороты налево и направо', U: 'только разворот' };
           const what = { S: 'Движение прямо', R: 'Поворот направо', L: 'Поворот налево', U: 'Разворот' }[did as 'S'];
           this.fire('arrow', did === 'U' && a.move.includes('L') ? 'Разворот не с крайней левой полосы' : `${what} с полосы, где разметка разрешает ${only[a.move] ?? 'другое направление'}`, 3);
+        }
         }
       }
       if (!cross) this.turn = null;
