@@ -4,6 +4,7 @@ import { dark, lampTouched } from './nightlight';
 import { joined, lampSpots, loadSquare, look, scatter, veined } from './squareKit';
 import type { Plant } from './street';
 import { groundAt } from './terrain';
+import { sheet } from './sheet';
 import * as tex from './textures';
 import type { Building, CityMap, V2 } from './types';
 
@@ -80,7 +81,7 @@ export function slabDetail(m: THREE.MeshStandardMaterial) {
 }
 /** Плиты островка. Картинка накрывает прямоугольник местных осей X0…X1 на Z0…Z1. */
 function paving() {
-  const X0 = -27, X1 = 29, Z0 = -29, Z1 = 77, W = 1024, H = 2048, el = document.createElement('canvas'); el.width = W; el.height = H; const c = el.getContext('2d')!, sx = W / (X1 - X0), sz = H / (Z1 - Z0);
+  const X0 = -27, X1 = 29, Z0 = -29, Z1 = 77, { el, c, mark } = sheet(1024, 2048), sx = el.width / (X1 - X0), sz = el.height / (Z1 - Z0);
   c.setTransform(sx, 0, 0, sz, -X0 * sx, -Z0 * sz); c.fillStyle = '#a3a5a0'; c.fillRect(X0, Z0, X1 - X0, Z1 - Z0);
   const slab = (x: number, z: number, w: number, h: number, [r, g, b]: number[], n: number) => { const v = (hash(n) - 0.5) * 17; c.fillStyle = `rgb(${r + v},${g + v},${b + v})`; c.fillRect(x + 0.012, z + 0.012, w - 0.024, h - 0.024); };
   for (let j = 0, z = Z0; z < Z1; z += 0.6, j++) for (let x = X0 - (j % 2) * 0.6, i = 0; x < X1; x += 1.2, i++) slab(x, z, 1.2, 0.6, [163, 165, 160], i * 7.3 + j * 131);
@@ -97,7 +98,7 @@ function paving() {
   // Каменная кромка газонов и следы времени
   c.lineWidth = 0.44; c.strokeStyle = '#8d8e88'; for (const l of lawns(0.3)) { c.beginPath(); for (const p of l) c.lineTo(...p); c.closePath(); c.stroke(); }
   for (let i = 0; i < 260; i++) { const x = X0 + hash(i) * (X1 - X0), z = Z0 + hash(i + 500) * (Z1 - Z0), r = 0.8 + hash(i + 900) * 3.4, g = c.createRadialGradient(x, z, 0, x, z, r); g.addColorStop(0, hash(i + 70) < 0.6 ? 'rgba(60,62,58,0.09)' : 'rgba(235,235,225,0.1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x - r, z - r, r * 2, r * 2); }
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false;
+  const t = mark(new THREE.CanvasTexture(el)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false;
   // Развёртка земли — метры карты: переводим их в местные оси, а те — в доли картинки
   const kx = 1 / (X1 - X0) / K, kz = 1 / (Z1 - Z0) / K; t.matrixAutoUpdate = false;
   t.matrix.set(COS * kx, -SIN * kx, (-COS * CENTRE[0] + SIN * CENTRE[1] - X0 * K) * kx, SIN * kz, COS * kz, (-SIN * CENTRE[0] - COS * CENTRE[1] - Z0 * K) * kz, 0, 0, 1); return t;
@@ -158,12 +159,12 @@ function cafe(pad = 0) {
 }
 /** Зал за стеклом: тёмные стены, полки, тёплые лампы, столы и люди в глубине. */
 function interior() {
-  const W = 1024, H = 256, el = document.createElement('canvas'); el.width = W; el.height = H; const c = el.getContext('2d')!, g = c.createLinearGradient(0, 0, 0, H);
+  const W = 1024, H = 256, { el, c, mark } = sheet(W, H), g = c.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#6e4c2c'); g.addColorStop(0.35, '#4a3320'); g.addColorStop(0.75, '#241a13'); g.addColorStop(1, '#120e0b'); c.fillStyle = g; c.fillRect(0, 0, W, H);
   for (let i = 0; i < 9; i++) { const x = i * 114 + hash(i) * 30; c.fillStyle = i % 3 ? '#33251a' : '#7d5a35'; c.fillRect(x, 60, 58 + hash(i + 9) * 24, 92); c.fillStyle = 'rgba(255,205,140,0.25)'; for (let k = 0; k < 4; k++) c.fillRect(x + 6 + k * 13, 74 + (k % 2) * 34, 8, 20); }
   for (let i = 0; i < 16; i++) { const x = (i + 0.5) * 64, y = 40 + hash(i * 3) * 22, r = c.createRadialGradient(x, y, 1, x, y, 44); r.addColorStop(0, 'rgba(255,226,170,1)'); r.addColorStop(0.16, 'rgba(255,196,120,0.75)'); r.addColorStop(1, 'rgba(255,170,90,0)'); c.fillStyle = r; c.fillRect(x - 46, y - 46, 92, 92); }
   for (let i = 0; i < 14; i++) { const x = i * 73 + hash(i + 40) * 30; c.fillStyle = '#17110d'; c.fillRect(x, 188, 46, 7); c.fillRect(x + 20, 194, 6, 60); if (hash(i + 77) < 0.6) { c.beginPath(); c.arc(x - 6, 150, 9, 0, 7); c.fill(); c.fillRect(x - 18, 160, 24, 60); } }
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
+  const t = mark(new THREE.CanvasTexture(el)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
 }
 const UMBRELLAS: V2[] = [[456.8, -362.6], [461.2, -368.3]];
 /** Стеклянная терраса с маркизой и ящиками цветов, летние зонты у дома 37. Возвращает ночной свет. */

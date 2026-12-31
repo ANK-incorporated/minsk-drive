@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { arrow } from './roadMarks';
+import { sheet } from './sheet';
 import type { Move } from './survey';
 
 // Случайность с постоянным началом: каждый рисунок у всех игроков и при каждом запуске одинаковый (окна домов раскрашивались каждый раз по-новому)
@@ -7,13 +8,14 @@ let seed = 1;
 const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat = true, srgb = true) {
   seed = 1;
-  const el = document.createElement('canvas'); el.width = w; el.height = h; draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const { el, c, mark } = sheet(w, h); draw(c);
+  const t = mark(new THREE.CanvasTexture(el)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
 function grain(c: CanvasRenderingContext2D, w: number, h: number, amp: number) {
-  const d = c.getImageData(0, 0, w, h);
+  // холст бывает уменьшен (sheet): точек вчетверо меньше, и зерно вдвое слабее — как после усреднения четырёх точек в одну
+  amp *= c.canvas.width / w; w = c.canvas.width; h = c.canvas.height; const d = c.getImageData(0, 0, w, h);
   for (let i = 0; i < d.data.length; i += 4) { const n = (rnd() - 0.5) * amp; for (let k = 0; k < 3; k++) d.data[i + k] += n; }
   c.putImageData(d, 0, 0);
 }

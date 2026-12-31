@@ -5,6 +5,7 @@ import { lampTouched } from './nightlight';
 import { groundAt } from './terrain';
 import * as tex from './textures';
 import type { Building, V2 } from './types';
+import { sheet } from './sheet';
 
 // Трамвай: улицы Козлова и Машерова у проспекта и Первомайская. Два пути, бетонное полотно вровень с асфальтом, остановка
 // «Проспект Независимости», ограда между путями, опоры-фонари и провода. Замеры и их точность — references/zamery/tramvay.md:
@@ -59,15 +60,15 @@ const C = (s: string) => new THREE.Color(s);
 // ---------- Полотно и рельсы: слои земли поверх асфальта, под разметкой ----------
 /** Бетонные плиты на половину полотна (один путь): 6 м вдоль, поперёк — вся половина; у рельсов плиты темнее. */
 function slabMap(width: number, gap: number) {
-  const W = 1024, H = 512, el = document.createElement('canvas'); el.width = W; el.height = H; const c = el.getContext('2d', { willReadFrequently: true })!, px = H / width;
+  const W = 1024, H = 512, { el, c, mark } = sheet(W, H, true), px = H / width;
   c.fillStyle = '#b3a58b'; c.fillRect(0, 0, W, H);
   const axis = gap / 2, r0 = axis - (GAUGE + HEAD) / 2, r1 = axis + (GAUGE + HEAD) / 2, cuts = [0, r0, r1, width];
   for (let k = 0; k < 3; k++) for (let i = 0; i < 4; i++) { const v = (hash(i * 3.7 + k * 9.1) - 0.5) * 26; c.fillStyle = `rgba(${v > 0 ? '255,240,210' : '70,55,35'},${Math.abs(v) / 100})`; c.fillRect((i * W) / 4, cuts[k] * px, W / 4, (cuts[k + 1] - cuts[k]) * px); }
   for (let i = 0; i < 260; i++) { const x = hash(i * 1.3) * W, y = hash(i * 2.9) * H, r = 6 + hash(i * 4.1) * 46; const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${hash(i) < 0.6 ? '92,74,48' : '214,200,172'},0.10)`); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; for (const s of [0, W, -W]) { c.save(); c.translate(s, 0); c.fillRect(x - r, y - r, 2 * r, 2 * r); c.restore(); } }
   for (const r of [r0, r1]) { const g = c.createLinearGradient(0, (r - 0.42) * px, 0, (r + 0.42) * px); g.addColorStop(0, 'rgba(66,48,30,0)'); g.addColorStop(0.5, 'rgba(58,42,27,0.62)'); g.addColorStop(1, 'rgba(66,48,30,0)'); c.fillStyle = g; c.fillRect(0, (r - 0.42) * px, W, 0.84 * px); }
-  const d = c.getImageData(0, 0, W, H); for (let i = 0; i < d.data.length; i += 4) { const n = (hash(i * 0.73) - 0.5) * 22; for (let k = 0; k < 3; k++) d.data[i + k] += n; } c.putImageData(d, 0, 0);
+  const d = c.getImageData(0, 0, el.width, el.height); for (let i = 0; i < d.data.length; i += 4) { const n = (hash(i * 0.73) - 0.5) * (22 * el.width) / W; for (let k = 0; k < 3; k++) d.data[i + k] += n; } c.putImageData(d, 0, 0);
   c.fillStyle = 'rgba(48,38,26,0.75)'; for (let i = 0; i < 4; i++) c.fillRect((i * W) / 4, 0, 3, H); for (const y of [0.02, width - 0.04]) c.fillRect(0, y * px, W, 3);
-  const t = new THREE.CanvasTexture(el); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;
+  const t = mark(new THREE.CanvasTexture(el)); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;
 }
 export function tramGround(layer: (m: Mesher, maps: tex.Pbr | null, rough?: number, tint?: number) => THREE.MeshStandardMaterial) {
   const white = C('#ffffff'), rail = new Mesher(), groove = new Mesher(), steel = C('#a9adb0'), dirt = C('#1d1a17');
@@ -151,7 +152,7 @@ const tube = (pts: THREE.Vector3[], r: number, seg = 8, sides = 6) => new THREE.
 const bars = () => { const el = document.createElement('canvas'); el.width = 256; el.height = 8; const c = el.getContext('2d')!; c.fillStyle = 'rgba(255,255,255,0.02)'; c.fillRect(0, 0, 256, 8); c.fillStyle = '#fff'; for (let i = 0; i < 8; i++) c.fillRect(i * 32 + 13, 0, 5, 8); const t = new THREE.CanvasTexture(el); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
 /** Щиты в навесах: свои условные виды города, четыре рядом (на месте — фотографии, их не копируем). */
 const posters = () => {
-  const el = document.createElement('canvas'); el.width = 1024; el.height = 192; const c = el.getContext('2d')!;
+  const { el, c, mark } = sheet(1024, 192);
   // небо, дальняя застройка в дымке, ближняя темнее, деревья; у каждого щита своё время суток
   [['#16386f', '#7f9cc0', '#8b8a86', '#4d4a47'], ['#0a1230', '#2b3f73', '#3a3442', '#1d1a24'], ['#48566a', '#a3a8ad', '#7c7f83', '#34373b'], ['#27336a', '#b9764f', '#6b4a4a', '#35242a']].forEach(([a, b, far, near], i) => {
     const x = i * 256, g = c.createLinearGradient(0, 0, 0, 150); g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.fillRect(x, 0, 256, 192);
@@ -160,7 +161,7 @@ const posters = () => {
     for (const [col, base, tall] of [[far, 138, 30], [near, 158, 46]] as const) for (let k = 0; k < 9; k++) { const w = 20 + hash(i * 7 + k + tall) * 30, h = tall * (0.5 + hash(i * 11 + k * 3 + tall)), u = x - 8 + k * 30; c.fillStyle = col; c.fillRect(u, base - h, w, h + 40); if (hash(i * 5 + k + tall) > 0.72) { c.fillRect(u + w / 2 - 5, base - h - 20, 10, 20); c.beginPath(); c.arc(u + w / 2, base - h - 20, 6, Math.PI, 0); c.fill(); c.fillRect(u + w / 2 - 0.7, base - h - 38, 1.4, 14); } c.fillStyle = i % 2 ? 'rgba(255,205,120,0.55)' : 'rgba(20,24,30,0.35)'; for (let y = base - h + 5; y < base + 10; y += 7) for (let q = u + 3; q < u + w - 3; q += 5) if (hash(q * 1.3 + y * 2.7) > 0.35) c.fillRect(q, y, 2, 3); }
     c.fillStyle = '#141d14'; for (let k = 0; k < 26; k++) { c.beginPath(); c.arc(x + k * 10.4, 172 + hash(k) * 6, 9 + hash(k + i) * 9, 0, 7); c.fill(); } c.fillRect(x, 176, 256, 16); c.restore();
   });
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const t = mark(new THREE.CanvasTexture(el)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 };
 export function tramWalls(add: (a: V2, b: V2, o: Building) => void) {
   const [k] = tracks();

@@ -3,6 +3,7 @@ import { hash } from './geom';
 import type { Plant } from './street';
 import { CROWN } from './trees';
 import type { V2 } from './types';
+import { sheet } from './sheet';
 
 // Сквер на южной стороне площади Победы, деревья во дворах за колоннадой и уличный экран.
 // Деревья сняты со снимка Esri 2023 года (выпуск 56102): место ствола и радиус кроны, 1–2 м; породы — по цвету кроны и панорамам 2026 года.
@@ -17,11 +18,11 @@ export const gardenPlants = (free: (x: number, z: number) => boolean, wall: (x: 
 const SCREEN = { p: [400.5, -199.4] as V2, w: 9.2, h: 5, y: 5.7, to: [-0.64, -0.77] as V2 };
 /** На экране — своя картинка, а не чужая реклама: закат над городом и слово «Мінск». */
 function poster() {
-  const el = document.createElement('canvas'); el.width = 1024; el.height = 560; const c = el.getContext('2d')!, g = c.createLinearGradient(0, 0, 0, 560);
+  const { el, c, mark } = sheet(1024, 560), g = c.createLinearGradient(0, 0, 0, 560);
   g.addColorStop(0, '#3a1d6e'); g.addColorStop(0.55, '#c2408c'); g.addColorStop(1, '#f7a35c'); c.fillStyle = g; c.fillRect(0, 0, 1024, 560); c.fillStyle = 'rgba(255,226,170,0.9)'; c.beginPath(); c.arc(760, 330, 74, 0, 7); c.fill();
   for (const [col, base, k] of [['#7a2a6c', 430, 1], ['#3b1648', 500, 2]] as const) for (let i = 0; i < 26; i++) { const w = 30 + hash(i * k * 3.1) * 40, h = 40 + hash(i * 7.3 + k) * 120; c.fillStyle = col; c.fillRect(i * 41 - 10, base - h, w, 600); }
   c.fillStyle = '#ffffff'; c.font = '700 150px sans-serif'; c.fillText('Мінск', 70, 220);
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const t = mark(new THREE.CanvasTexture(el)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 export function buildScreen(scene: THREE.Scene, note: (kind: string, x: number, z: number) => void) {
   const { p, w, h, y, to } = SCREEN, g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0x74797c, roughness: 0.5, metalness: 0.4 }), pic = poster();

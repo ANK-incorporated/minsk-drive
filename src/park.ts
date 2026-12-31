@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Edge, quad } from './facade';
 import { Mesher, inRing, type SegGrid } from './geom';
 import { flood, rooted } from './nightlight';
+import { sheet } from './sheet';
 import { bar, block, lathe } from './ornament';
 import { groundAt } from './terrain';
 import { pbr } from './textures';
@@ -99,9 +100,9 @@ export function buildPark(map: CityMap, scene: THREE.Scene, walls: SegGrid<Build
   rooted(add(m, flood(new THREE.MeshStandardMaterial({ vertexColors: true, ...pbr('plaster', 1, false), side: THREE.DoubleSide }), { name: 'park', power: 1.3, step: 3.4, reach: 11 })).geometry); add(iron, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 })); add(tin, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide }));
 
   // Вывеска: три цветные буквицы, остальное синим
-  const el = document.createElement('canvas'); el.width = 3072; el.height = 288; const c = el.getContext('2d')!; c.textBaseline = 'alphabetic'; let x = 14;
+  const { el, c, mark } = sheet(3072, 288); c.textBaseline = 'alphabetic'; let x = 14;
   for (const [text, colour, big, gap] of [['Ц', '#e8c52a', 1, 4], ['ентральный', '#2f73b8', 0, 46], ['Д', '#b3204a', 1, 6], ['етский', '#2f73b8', 0, 40], ['П', '#2b4fa8', 1, 6], ['арк', '#2f73b8', 0, 0]] as const) { c.font = big ? 'italic 700 262px "Times New Roman", serif' : '700 142px "Trebuchet MS", "DejaVu Sans", sans-serif'; c.fillStyle = colour; c.fillText(text, x, big ? 222 : 178); x += c.measureText(text).width + gap; }
-  const map2 = new THREE.CanvasTexture(el); map2.colorSpace = THREE.SRGBColorSpace; map2.anisotropy = 8; map2.repeat.x = Math.min(1, (x + 14) / 3072);
+  const map2 = mark(new THREE.CanvasTexture(el)); map2.colorSpace = THREE.SRGBColorSpace; map2.anisotropy = 8; map2.repeat.x = Math.min(1, (x + 14) / 3072);
   const W = 19.6, h = (W * 288) / (x + 14), sign = new THREE.MeshStandardMaterial({ map: map2, emissiveMap: map2, emissive: 0xffffff, emissiveIntensity: 0, alphaTest: 0.5, roughness: 0.5, side: THREE.DoubleSide }), plate = new THREE.Mesh(new THREE.PlaneGeometry(W, h), sign), p = at(0, 2.7 + 0.24);
   plate.position.set(p[0], Y + H + 0.75, p[1]); plate.rotation.y = Math.atan2(N[0], N[1]); plate.castShadow = true; plate.userData.level = true; scene.add(plate);
   return (k: number) => { sign.emissiveIntensity = k * 1.2; };

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { lite, quad, type Edge } from './facade';
 import { Mesher, hash } from './geom';
 import { flood, rooted } from './nightlight';
+import { sheet } from './sheet';
 import { pbr } from './textures';
 import type { V2 } from './types';
 
@@ -13,8 +14,8 @@ export function build(simple: boolean, make: () => void) { lite.on = simple; Obj
 const WHITE = new THREE.Color('#ffffff');
 
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, srgb = true) {
-  const el = document.createElement('canvas'); el.width = w; el.height = h; draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const { el, c, mark } = sheet(w, h); draw(c);
+  const t = mark(new THREE.CanvasTexture(el)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 const tiled = (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 

@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash } from './geom';
 import { flood, lampTouched } from './nightlight';
 import { granite, weathered } from './passportLook';
+import { sheet } from './sheet';
 
 // Модели площади Победы из Blender (tools/blender/make-square.py): обелиск, блоки с венками, камни городов-героев, огонь,
 // фонарь, вазон, цветы, выход метро. В файле у каждой грани имя материала, сами материалы заводятся здесь.
@@ -38,11 +39,11 @@ const grain = () => tiled(512, 512, (c) => {
 });
 /** Тёмный полированный камень, 3 м на картинку, стыки через 1,5 м; прожилки еле заметны — так на панорамах 2026 года. */
 export const veined = () => tiled(1024, 1024, (c) => {
-  c.fillStyle = '#54585e'; c.fillRect(0, 0, 1024, 1024); const d = c.getImageData(0, 0, 1024, 1024); for (let i = 0; i < d.data.length; i += 4) { const n = (hash(i * 0.37) - 0.5) * 34; for (let k = 0; k < 3; k++) d.data[i + k] += n; } c.putImageData(d, 0, 0); c.lineCap = 'round';
+  c.fillStyle = '#54585e'; c.fillRect(0, 0, 1024, 1024); const W = c.canvas.width, d = c.getImageData(0, 0, W, W); for (let i = 0; i < d.data.length; i += 4) { const n = (hash(i * 0.37) - 0.5) * (34 * W) / 1024; for (let k = 0; k < 3; k++) d.data[i + k] += n; } c.putImageData(d, 0, 0); c.lineCap = 'round';
   for (let i = 0; i < 60; i++) { let x = hash(i * 7.7) * 1024, y = hash(i * 3.9) * 1024, a = -0.9 + (hash(i * 5.3) - 0.5) * 0.7; const thick = 0.8 + hash(i * 9.1) ** 4 * 9; for (let k = 0; k < 14; k++) { const u = x + Math.cos(a) * 15, v = y + Math.sin(a) * 15; a += (hash(i * 31 + k) - 0.5) * 0.7; c.strokeStyle = `rgba(214,216,220,${0.04 + hash(i * 17 + k * 3) * 0.12})`; c.lineWidth = thick * (0.4 + hash(i * 13 + k)); for (const dx of [0, -1024, 1024]) for (const dy of [0, -1024, 1024]) { c.beginPath(); c.moveTo(x + dx, y + dy); c.lineTo(u + dx, v + dy); c.stroke(); } x = u; y = v; } }
   c.fillStyle = 'rgba(20,22,25,0.8)'; for (const x of [0, 512]) c.fillRect(x, 0, 2.5, 1024);
 });
-function tiled(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) { const el = document.createElement('canvas'); el.width = w; el.height = h; draw(el.getContext('2d', { willReadFrequently: true })!); const t = new THREE.CanvasTexture(el); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+function tiled(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) { const { el, c, mark } = sheet(w, h, true); draw(c); const t = mark(new THREE.CanvasTexture(el)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 let mats: Record<string, THREE.MeshStandardMaterial> | null = null;
 /** Материалы площади — общие для всех предметов. */
 export function look() {

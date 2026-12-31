@@ -6,6 +6,7 @@ import { placeAt } from './roadModel';
 import { detailNear, lampSpots, piece, scatter } from './squareKit';
 import { groundAt } from './terrain';
 import type { V2 } from './types';
+import { sheet } from './sheet';
 
 // Мост проспекта через Свислочь: перила, тумбы, тротуары, места фонарей. Мерки — со снимка Esri (07.06.2025) и панорам 2026 года.
 // Ось — двойная сплошная; s — метры вдоль неё к площади Победы, o — вправо (к парку Горького).
@@ -31,7 +32,7 @@ lampSpots.push(...BRIDGE_LAMPS.map((l) => l.p));
 
 /** Старый асфальт: пятна и сетка трещин, 6 × 6 м. */
 function cracked() {
-  const n = 768, k = n / 6, cv = document.createElement('canvas'); cv.width = cv.height = n; const g = cv.getContext('2d')!; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const n = 768, k = n / 6, { el, c: g, mark } = sheet(n, n); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   g.fillStyle = '#746c63'; g.fillRect(0, 0, n, n);
   for (let i = 0; i < 9000; i++) { const v = 75 + rnd() * 65; g.fillStyle = `rgba(${v + 6},${v},${v - 7},0.35)`; g.fillRect(rnd() * n, rnd() * n, 1 + rnd() * 2, 1 + rnd() * 2); }
   for (let i = 0; i < 26; i++) { const x = rnd() * n, y = rnd() * n, r = (0.3 + rnd()) * k; for (const [dx, dy] of [[0, 0], [n, 0], [-n, 0], [0, n], [0, -n]]) { const q = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); q.addColorStop(0, i % 2 ? 'rgba(60,54,48,0.16)' : 'rgba(190,182,170,0.12)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, n, n); } }
@@ -40,7 +41,7 @@ function cracked() {
     g.lineWidth = 1 + rnd() * 1.3; g.strokeStyle = 'rgba(38,34,31,0.75)';
     for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) { g.beginPath(); pts.forEach(([x, y], j) => (j ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy))); g.stroke(); }
   }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const t = mark(new THREE.CanvasTexture(el)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 /** Асфальтовый тротуар моста: приподнятая плита от отбойника до края полотна, у концов сходит к земле. */
 function walks(scene: THREE.Scene) {

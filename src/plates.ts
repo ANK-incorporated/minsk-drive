@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Edge, quad } from './facade';
 import { Mesher, hash } from './geom';
+import { sheet } from './sheet';
 import { groundAt } from './terrain';
 import type { CityMap, V2 } from './types';
 
@@ -113,11 +114,11 @@ export function buildPlates(map: CityMap, scene: THREE.Scene, solid: Mesher[], g
   }
 
   // Полотна с табличками и сами щитки
-  const SHEET = 2048, sheets: { c: CanvasRenderingContext2D; m: Mesher; x: number; y: number }[] = [], body = new Mesher(), white = new THREE.Color('#fff'), edge = new THREE.Color('#8d9094'), H = Math.ceil(1.05 * PX) + 4;
+  const SHEET = 2048, sheets: { c: CanvasRenderingContext2D; mark: (t: THREE.Texture) => THREE.Texture; m: Mesher; x: number; y: number }[] = [], body = new Mesher(), white = new THREE.Color('#fff'), edge = new THREE.Color('#8d9094'), H = Math.ceil(1.05 * PX) + 4;
   const placed: { дом: string; p: number[]; n: V2 }[] = [];
   for (const [i, list] of best) {
     const a = addresses[i], look = lookOf(a.s, a.n), [w, h] = SIZE[look.kind], pw = Math.round(w * PX), ph = Math.round(h * PX); list.sort((p, q) => p.cost - q.cost);
-    let t = sheets.at(-1); if (t && t.x + pw + 4 > SHEET) { t.x = 0; t.y += H; } if (!t || t.y + H > SHEET) { const el = document.createElement('canvas'); el.width = el.height = SHEET; sheets.push(t = { c: el.getContext('2d')!, m: new Mesher(), x: 0, y: 0 }); }
+    let t = sheets.at(-1); if (t && t.x + pw + 4 > SHEET) { t.x = 0; t.y += H; } if (!t || t.y + H > SHEET) { const { c, mark } = sheet(SHEET, SHEET); sheets.push(t = { c, mark, m: new Mesher(), x: 0, y: 0 }); }
     t.c.save(); t.c.translate(t.x + 2, t.y + 2); draw(t.c, pw, ph, look, a.s, a.n); t.c.restore();
     const u0 = (t.x + 2) / SHEET, u1 = (t.x + 2 + pw) / SHEET, v1 = 1 - (t.y + 2) / SHEET, v0 = 1 - (t.y + 2 + ph) / SHEET; t.x += pw + 4;
     // Длинному дому — вторая табличка у другого угла того же фасада
@@ -129,7 +130,7 @@ export function buildPlates(map: CityMap, scene: THREE.Scene, solid: Mesher[], g
     }
   }
   for (const t of sheets) {
-    const map2 = new THREE.CanvasTexture(t.c.canvas); map2.colorSpace = THREE.SRGBColorSpace; map2.anisotropy = 8;
+    const map2 = t.mark(new THREE.CanvasTexture(t.c.canvas)); map2.colorSpace = THREE.SRGBColorSpace; map2.anisotropy = 8;
     const o = new THREE.Mesh(t.m.geometry(), new THREE.MeshStandardMaterial({ map: map2, alphaTest: 0.5, roughness: 0.45 })); o.receiveShadow = true; o.userData.level = true; o.userData.plates = placed; scene.add(o);
   }
   const o = new THREE.Mesh(body.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); o.receiveShadow = true; o.userData.level = true; scene.add(o);
